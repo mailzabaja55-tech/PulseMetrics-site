@@ -584,12 +584,28 @@ function renderWsBar(){
   if (bar) bar.innerHTML = '';
 }
 
-function renderNav(){
+let _navOpen = {};
+const CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+
+function renderNavItems(){
+  const host = $('nav-items');
+  if (!host) return;
+  const prevScroll = host.scrollTop;
   const groups = getGroups(), map = getItemsMap();
   const itemHtml = k => {
     const it = map[k]; if (!it) return '';
     const bd = badgeOf(k);
-    return `<a class="${k===curTab?'on':''}" data-nav="${k}" title="${E(it.title)}">${svg(it.ic)}<span class="sb-lbl">${E(it.title)}</span>${bd?`<span class="nbadge">${bd}</span>`:''}</a>`;
+    const mod = getSubNavModel(k);
+    const hasSub = !!(mod && mod.sections && mod.sections.length);
+    const isOpen = hasSub && (_navOpen[k] !== undefined ? !!_navOpen[k] : k === curTab);
+    let out = `<a class="${k===curTab?'on':''}" data-nav="${k}" title="${E(it.title)}">${svg(it.ic)}<span class="sb-lbl">${E(it.title)}</span>${bd?`<span class="nbadge">${bd}</span>`:''}${hasSub?`<span class="sb-chev ${isOpen?'open':''}" data-chev="${k}" title="${isOpen?'พับเมนูย่อย':'เปิดเมนูย่อย'}">${CHEV_SVG}</span>`:''}</a>`;
+    if (isOpen) {
+      out += `<div class="sb-subwrap">${mod.sections.map(sec =>
+        (mod.sections.length > 1 || sec.label ? `<div class="sb-subgrp">${E(sec.label)}</div>` : '') +
+        sec.items.map(sub => `<button type="button" class="sb-subit ${k===curTab && sub.on ? 'on' : ''}" data-subtab="${k}" data-subact="${E(sub.id)}">${svg(sub.ic)}<span class="ell">${E(sub.label)}</span>${sub.bd?`<span class="sbd">${E(sub.bd)}</span>`:''}</button>`).join('')
+      ).join('')}</div>`;
+    }
+    return out;
   };
   let html = '';
   groups.forEach(([gname, items], gi) => {
@@ -597,21 +613,58 @@ function renderNav(){
     html += `<div class="sb-glabel">${E(gname || 'ทางลัดหลัก')}</div>`;
     html += items.map(x => itemHtml(x[0])).join('');
   });
-  $('nav-items').innerHTML = html;
-  $('nav-items').querySelectorAll('[data-nav]').forEach(a => a.onclick = () => nav(a.dataset.nav));
+  host.innerHTML = html;
+  host.scrollTop = prevScroll;
+  host.querySelectorAll('[data-chev]').forEach(ch => ch.onclick = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const k = ch.dataset.chev;
+    const cur = _navOpen[k] !== undefined ? !!_navOpen[k] : k === curTab;
+    _navOpen[k] = !cur;
+    renderNavItems();
+  });
+  host.querySelectorAll('[data-nav]').forEach(a => a.onclick = () => {
+    const k = a.dataset.nav;
+    if (k === curTab) {
+      const mod = getSubNavModel(k);
+      if (mod && mod.sections && mod.sections.length) {
+        const cur = _navOpen[k] !== undefined ? !!_navOpen[k] : true;
+        _navOpen[k] = !cur;
+        renderNavItems();
+        return;
+      }
+    }
+    _navOpen = { [k]: true };
+    nav(k);
+  });
+  host.querySelectorAll('[data-subact]').forEach(b => b.onclick = () => {
+    const subtab = b.dataset.subtab, subact = b.dataset.subact;
+    if ($('nav')) $('nav').classList.remove('open');
+    if (subtab && subtab !== curTab) {
+      _navOpen = { [subtab]: true };
+      nav(subtab, true);
+      setTimeout(() => handleSubAction(subact), 10);
+    } else {
+      handleSubAction(subact);
+    }
+  });
+}
+
+function renderNav(){
+  const map = getItemsMap();
+  renderNavItems();
   renderWsTabs(map);
-  renderSubNav(map);
   renderWsBar();
   renderBell(map);
   renderStatusBar();
 }
 
-function getSubNavModel(){
+function getSubNavModel(tabKey = curTab){
   const openCm = APP.comments.filter(c => !c.replied).length;
   const newDm = Number((APP.leadSummary && APP.leadSummary.new) || 0);
   const allDm = (APP.leads || []).length;
   const st = window.PM_SUB_STATE || {};
-  if (curTab === 'home') {
+  if (tabKey === 'home') {
     const hs = prefs.homeSub || 'overview';
     return {
       title:'แดชบอร์ดหลัก', sub:'เปิดดูทีละหน้าต่าง',
@@ -631,7 +684,7 @@ function getSubNavModel(){
       ],
     };
   }
-  if (curTab === 'post') return {
+  if (tabKey === 'post') return {
     title:'ปฏิทิน & ลงคลิป', sub:'ตั้งเวลา & ปฏิทินคิวลงคลิป',
     sections:[
       {label:'สตูดิโอลงคลิป', items:[
@@ -644,7 +697,7 @@ function getSubNavModel(){
       ]},
     ],
   };
-  if (curTab === 'stats') return {
+  if (tabKey === 'stats') return {
     title:'สถิติ & วิเคราะห์', sub:'เปรียบเทียบยอดวิวปกติ',
     sections:[
       {label:'โหมดวิเคราะห์', items:[
@@ -664,7 +717,7 @@ function getSubNavModel(){
       ]},
     ],
   };
-  if (curTab === 'marketing') {
+  if (tabKey === 'marketing') {
     const mkView = prefs.mkView || 'tool';
     const mkSub = prefs.mkSub || 'captions';
     const mkPlat = prefs.mkPlat || '';
@@ -688,7 +741,7 @@ function getSubNavModel(){
       ],
     };
   }
-  if (curTab === 'goal') return {
+  if (tabKey === 'goal') return {
     title:'เป้าหมาย & YPP', sub:'เส้นทางเปิดสร้างรายได้',
     sections:[
       {label:'เป้าหมายช่อง', items:[
@@ -698,7 +751,7 @@ function getSubNavModel(){
       ]},
     ],
   };
-  if (curTab === 'dm') return {
+  if (tabKey === 'dm') return {
     title:'แชท & ติดต่องาน', sub:'DM สปอนเซอร์ & เรทการ์ด',
     sections:[
       {label:'กล่องข้อความ', items:[
@@ -714,7 +767,7 @@ function getSubNavModel(){
       ]},
     ],
   };
-  if (curTab === 'inbox') return {
+  if (tabKey === 'inbox') return {
     title:'คอมเมนต์ & แฟนคลับ', sub:'ตอบไว · ขุดไอเดีย · VIP',
     sections:[
       {label:'มุมมองคอมเมนต์', items:[
@@ -730,7 +783,7 @@ function getSubNavModel(){
       ]},
     ],
   };
-  if (curTab === 'settings') return {
+  if (tabKey === 'settings') return {
     title:'ตั้งค่า & ระบบ', sub:'API · แบรนด์ · ทีม · NAS',
     sections:[
       {label:'หมวดตั้งค่า', items:[
@@ -742,45 +795,11 @@ function getSubNavModel(){
       ]},
     ],
   };
-  const m = getItemsMap()[curTab] || {title:'PulseMetrics'};
-  return {
-    title:m.title, sub:'PulseMetrics Studio',
-    sections:[
-      {label:'ทางลัดระบบ', items:[
-        {id:'nav:reports', ic:'file', label:'รายงาน & ส่งออก', on:curTab==='reports'},
-        {id:'nav:settings', ic:'settings', label:'ตั้งค่า & เชื่อมต่อ API', on:curTab==='settings'},
-        {id:'nav:guide', ic:'bulb', label:'คู่มือ & เริ่มใช้งานจริง', on:curTab==='guide'},
-        {id:'nav:about', ic:'info', label:'สถานะระบบ & Doctor', on:curTab==='about'},
-      ]},
-    ],
-  };
+  return null;
 }
 
 function renderSubNav(){
-  const box = $('subnav');
-  if (!box) return;
-  const mod = getSubNavModel();
-  const map = getItemsMap();
-  const recItems = recentTabs.filter(k => !!map[k] && k !== curTab).slice(0, 4);
-  const recHtml = recItems.length ? `<div class="sub-sec" style="margin-top:auto;padding-top:10px;border-top:1px solid var(--bd)">
-    <div class="sub-st">เปิดล่าสุด</div>
-    ${recItems.map(k => `<button type="button" class="sub-it" data-subact="nav:${E(k)}">${svg(map[k].ic)}<span class="ell">${E(map[k].title)}</span></button>`).join('')}
-  </div>` : '';
-  box.innerHTML = `
-    <div class="sub-hd">
-      <div style="min-width:0"><b>${E(mod.title)}</b><div class="dim ell" style="font-size:11px">${E(mod.sub||'')}</div></div>
-      <button type="button" class="icon-btn" id="sub-close" title="พับแถบเมนูย่อย" style="width:26px;height:26px;flex:none">${svg('x')}</button>
-    </div>
-    <div class="sub-body">
-      ${mod.sections.map(sec => `<div class="sub-sec">
-        <div class="sub-st">${E(sec.label)}</div>
-        ${sec.items.map(it => `<button type="button" class="sub-it ${it.on?'on':''}" data-subact="${E(it.id)}">${svg(it.ic)}<span class="ell">${E(it.label)}</span>${it.bd?`<span class="sbd">${E(it.bd)}</span>`:''}</button>`).join('')}
-      </div>`).join('')}
-      ${recHtml}
-    </div>
-    <div class="sub-foot">Hover ซ้ายสุดเพื่อขยายแถบไอคอน</div>`;
-  if ($('sub-close')) $('sub-close').onclick = () => { prefs.sub_open = false; applyPrefs(); toast('พับแถบเมนูย่อยแล้ว — กดปุ่ม "เปิดเมนูย่อย" ด้านซ้ายบนเพื่อเปิดกลับมา'); };
-  box.querySelectorAll('[data-subact]').forEach(b => b.onclick = () => handleSubAction(b.dataset.subact));
+  renderNavItems();
 }
 
 function handleSubAction(act){
@@ -832,7 +851,7 @@ function nav(tab, pushHist=true){
   if (!map[tab]) tab = defaultTab(map);
   const changed = curTab !== tab;
   if (pushHist && curTab && changed) hist.push(curTab);
-  if (changed) navRecord(tab);
+  if (changed) { navRecord(tab); _navOpen = { [tab]: true }; }
   curTab = tab;
   try { location.hash = '#' + tab; } catch(e){}
   $('nav').classList.remove('open');

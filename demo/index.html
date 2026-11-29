@@ -51,8 +51,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ac-bd);border-co
 ::-webkit-scrollbar-track{background:transparent}
 svg.ic{width:18px;height:18px;flex:none;vertical-align:-.18em}
 
-/* Supabase Studio Shell: Fixed Collapsible Icon Rail (56px -> 232px on hover/pin) + Contextual Sub-Sidebar (236px) + Main */
-:root{--rail-w:56px;--rail-exp:232px;--sub-w:236px}
+/* Unified Collapsible Icon Rail (56px -> 256px on hover/pin) with Nested Sub-Menus */
+:root{--rail-w:56px;--rail-exp:256px}
 .app{
   display:flex;min-height:100vh;padding-left:var(--rail-w);
   transition:padding-left .2s cubic-bezier(.22,1,.36,1);position:relative;z-index:1;
@@ -148,35 +148,48 @@ nav#nav.sb-rail:hover .sb-act .sb-lbl,html.nav-pinned nav#nav.sb-rail .sb-act .s
 .foot-meta{text-align:center;font-size:10.5px;color:var(--dim);white-space:nowrap;opacity:0;height:0;overflow:hidden;transition:opacity .16s}
 nav#nav.sb-rail:hover .foot-meta,html.nav-pinned nav#nav.sb-rail .foot-meta{opacity:1;height:16px}
 
-/* 2) Contextual Sub-Sidebar (Supabase Studio Secondary Drawer) */
-aside#subnav.sb-sub{
-  width:var(--sub-w);flex:none;position:sticky;top:0;height:calc(100vh - 28px);
-  background:var(--surf3);border-right:1px solid var(--bd);
-  display:flex;flex-direction:column;overflow-y:auto;z-index:30;
-  transition:width .2s cubic-bezier(.22,1,.36,1),opacity .18s ease,border-color .18s;
+/* 2) Nested Sub-Menus inside Main Sidebar (replaces separate second sidebar) */
+aside#subnav.sb-sub{display:none!important}
+.sb-chev{
+  margin-left:auto;width:22px;height:22px;border-radius:6px;flex:none;
+  display:grid;place-items:center;color:var(--dim);
+  opacity:0;transition:opacity .16s ease,transform .2s cubic-bezier(.22,1,.36,1),background .14s,color .14s;
 }
-html[data-theme="supabase"] aside#subnav.sb-sub{background:#171717;border-right-color:#262626}
-html.sub-closed aside#subnav.sb-sub{width:0;opacity:0;border-right-color:transparent;overflow:hidden;pointer-events:none}
-.sub-hd{
-  height:52px;padding:0 14px;border-bottom:1px solid var(--bd);
-  display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;
+.sb-chev svg{width:13px;height:13px}
+nav#nav.sb-rail:hover .sb-chev,html.nav-pinned nav#nav.sb-rail .sb-chev,nav#nav.sb-rail.open .sb-chev{opacity:1}
+.sb-chev:hover{background:var(--surf);color:var(--ac-ink)}
+.sb-chev.open{transform:rotate(180deg);color:var(--ac-ink)}
+nav#nav.sb-rail a .nbadge + .sb-chev{margin-left:2px}
+
+.sb-subwrap{
+  margin:2px 0 6px 19px;padding:2px 0 2px 9px;border-left:1.5px solid var(--bd);
+  display:flex;flex-direction:column;gap:2px;
 }
-.sub-hd b{font-size:14px;font-weight:800;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sub-body{padding:12px 10px;display:flex;flex-direction:column;gap:14px;flex:1}
-.sub-sec{display:flex;flex-direction:column;gap:2px}
-.sub-st{padding:0 8px 5px;font-size:10.5px;font-weight:700;letter-spacing:.55px;text-transform:uppercase;color:var(--dim)}
-.sub-it{
-  display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border-radius:8px;
-  background:transparent!important;color:var(--tx2)!important;border:0;box-shadow:none!important;
-  font-size:13px;font-weight:500;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+nav#nav.sb-rail:not(:hover):not(.is-pinned):not(.open) .sb-subwrap{display:none!important}
+.sb-subgrp{
+  padding:5px 8px 2px;font-size:10px;font-weight:700;letter-spacing:.45px;
+  color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-.sub-it svg.ic{width:15px;height:15px;color:var(--dim);flex:none}
-.sub-it:hover{background:var(--surf2)!important;color:var(--tx)!important;filter:none}
-.sub-it.on{background:var(--ac-soft)!important;color:var(--ac-ink)!important;font-weight:700}
-.sub-it.on svg.ic{color:var(--ac-ink)}
-.sub-it .sbd{margin-left:auto;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--surf2);color:var(--dim)}
-.sub-it.on .sbd{background:var(--ac);color:var(--on-ac)}
-.sub-foot{padding:10px 12px;border-top:1px solid var(--bd);font-size:11.5px;color:var(--dim)}
+.sb-subgrp:first-child{padding-top:2px}
+.sb-subit{
+  position:relative;display:flex;align-items:center;gap:8px;width:100%;
+  padding:6px 9px;border-radius:8px;border:0;background:transparent!important;
+  color:var(--tx2)!important;box-shadow:none!important;
+  font-size:12.5px;font-weight:500;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:background .16s ease,color .16s ease,transform .18s cubic-bezier(.22,1,.36,1),box-shadow .18s ease;
+}
+.sb-subit::before{
+  content:"";position:absolute;left:0;top:5px;bottom:5px;width:2.5px;border-radius:0 3px 3px 0;
+  background:var(--ac);transform:scaleY(0);opacity:0;transition:transform .18s cubic-bezier(.22,1,.36,1),opacity .16s ease;
+}
+.sb-subit svg.ic{width:14px;height:14px;color:var(--dim);flex:none;transition:color .16s ease,transform .18s cubic-bezier(.22,1,.36,1)}
+.sb-subit:hover{background:var(--surf2)!important;color:var(--tx)!important;transform:translateX(3px);box-shadow:inset 0 0 0 1px var(--ac-bd)!important;filter:none}
+.sb-subit:hover::before,.sb-subit.on::before{transform:scaleY(1);opacity:1}
+.sb-subit:hover svg.ic{color:var(--ac-ink);transform:scale(1.1)}
+.sb-subit.on{background:var(--ac-soft)!important;color:var(--ac-ink)!important;font-weight:700}
+.sb-subit.on svg.ic{color:var(--ac-ink)}
+.sb-subit .sbd{margin-left:auto;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--surf2);color:var(--dim);flex:none}
+.sb-subit.on .sbd{background:var(--ac);color:var(--on-ac)}
 
 /* Main area */
 main{flex:1;min-width:0;padding:16px 24px 52px;position:relative}
@@ -770,11 +783,9 @@ table tbody tr:hover td{background:var(--ac-soft)!important}
       <div class="foot-meta" id="foot-meta">PulseMetrics Studio v3.5</div>
     </div>
   </nav>
-  <aside id="subnav" class="sb-sub" aria-label="เมนูย่อย"></aside>
   <main>
     <div class="top-row">
       <button type="button" class="ghost" id="mtog" aria-label="เปิดเมนู"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg></button>
-      <button type="button" class="ghost" id="subtog" title="พับ/กางแถบเมนูย่อย (Sub-sidebar)" style="min-width:32px;height:32px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;gap:6px"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg><span class="subtog-lbl" style="display:none;font-size:12px;font-weight:700">เปิดเมนูย่อย</span></button>
       <span id="top-crumb" class="dim" style="font-size:12.5px;font-weight:600"></span>
     </div>
     <div id="page"></div>
@@ -822,10 +833,10 @@ table tbody tr:hover td{background:var(--ac-soft)!important}
 <div id="mailToasts"></div>
 <div id="chartTip"></div>
 <script src="../site-config.js"></script>
-<script src="./demo-engine.js?v=362"></script>
-<script src="./theme_fx.js?v=362"></script>
-<script src="./suite_core.js?v=362"></script>
-<script src="./suite_pages.js?v=362"></script>
-<script src="./suite_ops.js?v=362"></script>
+<script src="./demo-engine.js?v=363"></script>
+<script src="./theme_fx.js?v=363"></script>
+<script src="./suite_core.js?v=363"></script>
+<script src="./suite_pages.js?v=363"></script>
+<script src="./suite_ops.js?v=363"></script>
 </body>
 </html>
