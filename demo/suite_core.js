@@ -169,6 +169,7 @@ try {
   Object.assign(prefs, prev);
 } catch(e){}
 if (!THEMES.some(t => t.id === prefs.theme)) prefs.theme = 'dark';
+if (!prefs._sub_v2) { prefs.sub_open = true; prefs._sub_v2 = 1; }
 prefs.nav_pill = prefs.nav_pill !== false;
 prefs.theme_ripple = prefs.theme_ripple !== false;
 prefs.card_land = prefs.card_land !== false;
@@ -381,6 +382,13 @@ function applyPrefs(){
   h.classList.toggle('nav-mini', !!prefs.mini);
   h.classList.toggle('nav-pinned', !!prefs.rail_pin);
   h.classList.toggle('sub-closed', prefs.sub_open === false);
+  const stg = $('subtog');
+  if (stg) {
+    const closed = prefs.sub_open === false;
+    stg.title = closed ? 'เปิดแถบเมนูย่อย (Sub-sidebar)' : 'พับแถบเมนูย่อย (Sub-sidebar)';
+    const lbl = stg.querySelector('.subtog-lbl');
+    if (lbl) lbl.style.display = closed ? 'inline' : 'none';
+  }
   if ($('nav')) $('nav').classList.toggle('is-pinned', !!prefs.rail_pin);
   h.classList.toggle('focus-on', !!prefs.focus);
   applyCustomAc(prefs.accent, !!curObj.dark);
@@ -771,7 +779,7 @@ function renderSubNav(){
       ${recHtml}
     </div>
     <div class="sub-foot">Hover ซ้ายสุดเพื่อขยายแถบไอคอน</div>`;
-  if ($('sub-close')) $('sub-close').onclick = () => { prefs.sub_open = false; applyPrefs(); };
+  if ($('sub-close')) $('sub-close').onclick = () => { prefs.sub_open = false; applyPrefs(); toast('พับแถบเมนูย่อยแล้ว — กดปุ่ม "เปิดเมนูย่อย" ด้านซ้ายบนเพื่อเปิดกลับมา'); };
   box.querySelectorAll('[data-subact]').forEach(b => b.onclick = () => handleSubAction(b.dataset.subact));
 }
 
