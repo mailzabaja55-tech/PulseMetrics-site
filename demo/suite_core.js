@@ -61,7 +61,6 @@ const THEMES = (FX && FX.THEMES) || [
   {id:'mint',name:'เขียวมินต์',sub:'Mint Fresh',dark:false,anim:false,sw1:'#f2faf7',sw2:'#0d9488'},
   {id:'warm',name:'ครีมอุ่น',sub:'Warm Cream',dark:false,anim:false,sw1:'#f6f0e4',sw2:'#c2552d'},
   {id:'clay',name:'กลาส & เคลย์',sub:'Glass Clay',dark:false,anim:false,sw1:'#eef2ff',sw2:'#4f7cff'},
-  {id:'verdelo',name:'มรกตดาร์ก',sub:'Verdelo Mint',dark:true,anim:false,sw1:'#0d1311',sw2:'#34d399'},
   {id:'obsidian',name:'โอบซิเดียนมะนาว',sub:'Obsidian Lime',dark:true,anim:false,sw1:'#11140f',sw2:'#a3e635'},
   {id:'stone',name:'สโตน & ส้มอิฐ',sub:'Stone Bento',dark:false,anim:false,sw1:'#f7f5f2',sw2:'#d9521e'},
   {id:'mono',name:'โมโนโครม',sub:'Corbel Mono',dark:false,anim:false,sw1:'#f5f6f8',sw2:'#111111'},
@@ -130,17 +129,16 @@ function expIcon(kind){
   return '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="2.5" fill="#2563EB"/><path d="M7.5 9h9M7.5 13h9M7.5 17h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>';
 }
 
-// Sidebar Menu Groups (Website & Google GA kept separate per user preference)
+// Sidebar Menu Groups (7 Core Mail Menus + Reports & System)
 const GROUPS = [
   ['', [
     ['home', 'home', 'แดชบอร์ดหลัก', 'dashboard'],
-    ['website', 'globe', 'เว็บเพจ & Google GA', 'website'],
-    ['post', 'upload', 'ปฏิทิน & โพสต์วัดผล', 'posts'],
     ['stats', 'chart', 'สถิติ & วิเคราะห์', 'dashboard'],
-    ['roi', 'trend', 'ยิงแอด & ROAS', 'roi'],
-    ['marketing', 'megaphone', 'กลยุทธ์ & คู่แข่ง', 'strategy'],
-    ['goal', 'target', 'เป้าหมายบริษัท KPI', 'goals'],
-    ['inbox', 'chats', 'คอมเมนต์ & ตอบกลับ', 'comments'],
+    ['marketing', 'megaphone', 'การตลาด & กลยุทธ์', 'strategy'],
+    ['goal', 'target', 'เป้าหมาย & YPP', 'goals'],
+    ['post', 'upload', 'ปฏิทิน & ลงคลิป', 'posts'],
+    ['dm', 'send', 'แชท & ติดต่องาน', 'leads'],
+    ['inbox', 'chats', 'คอมเมนต์ & แฟนคลับ', 'comments'],
   ]],
   ['รายงาน & ส่งออก', [
     ['reports', 'file', 'รายงาน & ส่งออก', 'exports'],
@@ -151,17 +149,18 @@ const GROUPS = [
     ['about', 'info', 'สถานะระบบ & Doctor', 'dashboard'],
   ]],
 ];
-const PINNED = ['home', 'website', 'post', 'stats', 'roi', 'marketing', 'goal', 'inbox'];
+const PINNED = ['home', 'stats', 'marketing', 'goal', 'post', 'dm', 'inbox'];
 
 // ---------- Prefs & Persisted UI State ----------
 const PREFS_KEY = 'pulsemetrics_suite_prefs';
 let prefs = {
-  theme:'pink', font:'noto', size:'md', density:'normal', accent:'',
-  mini:false, focus:false, dock_mini:true, nav_pill:true, theme_ripple:true, card_land:true, fx_mouse:true,
-  brandTitle:'PulseMetrics',
+  theme:'dark', font:'noto', size:'md', density:'normal', accent:'',
+  mini:false, rail_pin:false, sub_open:true, focus:false, dock_mini:true, nav_pill:true, theme_ripple:true, card_land:true, fx_mouse:true,
+  brandTitle:'PulseMetrics', sb_v1:1,
   rangePreset:'month', rangeCompare:'auto', rangeStart:'', rangeEnd:'',
-  postSub:'cal', mkSub:'advisor', setSub:'connectors', webSub:'overview', webMetric:'visitors',
-  crmView:'kanban',
+  postSub:'cal', postFold:false, calView:'week', stTab:'overview', stPf:'', mkPlat:'', mkSub:'captions',
+  setSub:'connectors', webSub:'overview', webMetric:'visitors',
+  crmView:'kanban', homeSub:'overview', homeHide:{},
 };
 try {
   const prev = JSON.parse(localStorage.getItem(PREFS_KEY) || localStorage.getItem('pulsemetrics_lite_prefs') || '{}');
@@ -169,7 +168,7 @@ try {
   delete prev.mode;
   Object.assign(prefs, prev);
 } catch(e){}
-if (!THEMES.some(t => t.id === prefs.theme)) prefs.theme = 'pink';
+if (!THEMES.some(t => t.id === prefs.theme)) prefs.theme = 'dark';
 prefs.nav_pill = prefs.nav_pill !== false;
 prefs.theme_ripple = prefs.theme_ripple !== false;
 prefs.card_land = prefs.card_land !== false;
@@ -188,11 +187,13 @@ const APP = {
   posts: [], calendar: [], evergreen: [],
   leads: [], leadPosts: [], leadSummary: {total:0,new:0,talking:0,won:0,won_thb:0,pipeline_thb:0},
   leadQ: '', leadStage: '', leadCh: '',
+  dmSelId: 0, dmNotes: {}, dmCh: '', dmQ: '',
   comments: [], quickReplies: [], commentIntent: '', commentSelId: 0,
   roi: null, roiKey: '',
   goals: [],
   competitors: [],
   ideas: [],
+  statsReport: null,
   feedbacks: [], fbSummary: {total:0,new:0,reviewing:0,done:0,avg_rating:0}, fbStatus: '',
   adminSettings: null, license: null,
   users: [],
@@ -250,8 +251,10 @@ function resetWorkspaceCache(){
   APP.ws = null; APP.syncLogs = [];
   APP.posts = []; APP.calendar = []; APP.evergreen = [];
   APP.leads = []; APP.comments = []; APP.quickReplies = [];
+  APP.dmSelId = 0; APP.dmNotes = {};
   APP.roi = null; APP.roiKey = '';
   APP.goals = []; APP.competitors = []; APP.ideas = [];
+  APP.statsReport = null;
   APP.loaded = {};
 }
 
@@ -341,25 +344,9 @@ function measureNavItem(wrap, el){
   return {top, right: Math.max(0, W - left - er.width), bottom: Math.max(0, H - top - er.height), left, H};
 }
 function syncNavPill(animate){
-  const wrap = $('nav-items');
-  if (!wrap) return;
-  let pill = $('pmNavPill');
-  if (!pill) {
-    pill = document.createElement('div');
-    pill.id = 'pmNavPill';
-    pill.setAttribute('aria-hidden', 'true');
-    if (wrap.prepend) wrap.prepend(pill); else wrap.appendChild(pill);
-  }
-  if (!prefs.nav_pill) { pill.style.opacity = '0'; return; }
-  const onA = wrap.querySelector && wrap.querySelector('a.on');
-  const toR = measureNavItem(wrap, onA);
-  if (!toR) { pill.style.opacity = '0'; return; }
-  pill.style.height = toR.H + 'px';
-  pill.style.opacity = '1';
-  const prev = animate ? _lastNavRect : null;
-  const moved = prev && (Math.abs(prev.top - toR.top) > 2 || Math.abs(prev.left - toR.left) > 2);
-  pmSlidePill(pill, moved ? prev : null, toR, 10, !!moved);
-  _lastNavRect = toR;
+  // Supabase Studio Rail uses clean emerald active indicator directly on nav links
+  const pill = $('pmNavPill');
+  if (pill) pill.style.opacity = '0';
 }
 
 function pmLandCards(){
@@ -392,6 +379,9 @@ function applyPrefs(){
   h.setAttribute('data-ripple', prefs.theme_ripple !== false ? '1' : '0');
   h.setAttribute('data-land', prefs.card_land !== false ? '1' : '0');
   h.classList.toggle('nav-mini', !!prefs.mini);
+  h.classList.toggle('nav-pinned', !!prefs.rail_pin);
+  h.classList.toggle('sub-closed', prefs.sub_open === false);
+  if ($('nav')) $('nav').classList.toggle('is-pinned', !!prefs.rail_pin);
   h.classList.toggle('focus-on', !!prefs.focus);
   applyCustomAc(prefs.accent, !!curObj.dark);
   if (FX && typeof FX.sync === 'function') FX.sync(curObj.id, !!curObj.anim, prefs.fx_mouse !== false);
@@ -548,8 +538,15 @@ function wireRangeBar(onReload){
 }
 
 // ---------- Navigation, Top Workspace Bar, Status Bar, Bell ----------
-let curTab = 'home', recentTabs = ['home','website','post','stats'], hist = [];
-const NAV_NEVER = ['guide', 'settings', 'about'], NAV_MAX = 9, NAV_USAGE = 'pulsemetrics_nav_usage';
+let curTab = 'home', recentTabs = ['home','post','stats','dm'], hist = [];
+const NAV_NEVER = ['reports', 'guide', 'settings', 'about'], NAV_MAX = 9, NAV_USAGE = 'pulsemetrics_nav_usage';
+function defaultTab(map){
+  const m = map || getItemsMap();
+  if (m.home) return 'home';
+  if (m.reports) return 'reports';
+  if (m.settings) return 'settings';
+  return Object.keys(m)[0] || 'home';
+}
 function navDecay(last){ const d = (Date.now() - new Date(last || 0).getTime()) / 864e5; return isFinite(d) ? Math.pow(0.5, d / 14) : 1; }
 function navUsage(){ try { return JSON.parse(localStorage.getItem(NAV_USAGE) || '{}'); } catch(e){ return {}; } }
 function navRecord(k){
@@ -567,6 +564,7 @@ function navFavorites(map){
 }
 
 function badgeOf(k){
+  if (k === 'dm') { const n = Number((APP.leadSummary && APP.leadSummary.new) || 0); return n ? String(n) : ''; }
   if (k === 'inbox') { const n = APP.comments.filter(c => !c.replied).length; return n ? String(n) : ''; }
   if (k === 'crm') { const n = Number((APP.leadSummary && APP.leadSummary.new) || 0); return n ? String(n) : ''; }
   if (k === 'feedback') { const n = Number((APP.fbSummary && APP.fbSummary.new) || 0); return n ? String(n) : ''; }
@@ -575,89 +573,257 @@ function badgeOf(k){
 
 function renderWsBar(){
   const bar = $('wsBar');
-  if (!bar) return;
-  const curWsId = (APP.me && APP.me.workspace_id) || 1;
-  const curWs = APP.workspaces.find(w => w.id === curWsId) || APP.ws || {id:1, name:'PulseMetrics', demo_mode:1};
-  const isDemo = Number(curWs.demo_mode) === 1;
-  const roleMap = {executive:'Executive', marketing:'Marketing', chat_admin:'Sales/Chat'};
-  const roleLbl = APP.me ? (roleMap[APP.me.role] || APP.me.role) : '';
-  bar.innerHTML = `
-    ${APP.workspaces.length ? `<select id="ws-sel" title="สลับบริษัท / Workspace">${APP.workspaces.map(w => `<option value="${w.id}" ${w.id===curWsId?'selected':''}>${E(w.name)}</option>`).join('')}</select>` : ''}
-    <span class="ws-pill ${isDemo?'demo':'live'}" id="ws-mode-pill" title="${isDemo?'คลิกเพื่อไปตั้งค่าล้างข้อมูลตัวอย่างและเริ่มใช้งานจริง':'กำลังทำงานบนข้อมูลจริง (Live Mode)'}">
-      ${isDemo ? 'โหมดตัวอย่าง · เริ่มใช้จริง →' : '● Live Mode'}
-    </span>
-    ${APP.me ? `<span class="ws-pill" title="${E(APP.me.email)}">${svg('users')} ${E(APP.me.name)} (${E(roleLbl)})</span>` : ''}
-    ${(APP.me && (APP.me.authenticated || APP.requireLogin)) ? `<button type="button" class="ghost" id="btn-logout" style="padding:4px 9px;font-size:12px" title="ออกจากระบบ">${svg('logout')} ออก</button>` : ''}`;
-  if ($('ws-sel')) $('ws-sel').onchange = async e => {
-    const id = Number(e.target.value);
-    const r = await api('/api/auth/switch-workspace', {method:'POST', body:{workspace_id: id}});
-    if (r && r.ok) {
-      if (APP.me) APP.me.workspace_id = id;
-      resetWorkspaceCache();
-      toast('สลับบริษัทเรียบร้อยแล้ว', 'ok');
-      renderWsBar();
-      renderPage();
-    } else {
-      toast((r && r.error) || 'สลับบริษัทไม่สำเร็จ', 'warn');
-    }
-  };
-  if ($('ws-mode-pill') && isDemo) $('ws-mode-pill').onclick = () => { prefs.setSub = 'connectors'; savePrefs(); nav('settings'); };
-  if ($('btn-logout')) $('btn-logout').onclick = async () => {
-    await api('/api/auth/logout', {method:'POST'});
-    location.reload();
-  };
+  if (bar) bar.innerHTML = '';
 }
 
 function renderNav(){
   const groups = getGroups(), map = getItemsMap();
-  const itemHtml = (k, cls='') => {
+  const itemHtml = k => {
     const it = map[k]; if (!it) return '';
     const bd = badgeOf(k);
-    return `<a class="${k===curTab?'on':''} ${cls}" data-nav="${k}" title="${E(it.title)}">${svg(it.ic)}<span>${E(it.title)}</span>${bd?`<span class="nbadge">${bd}</span>`:''}</a>`;
+    return `<a class="${k===curTab?'on':''}" data-nav="${k}" title="${E(it.title)}">${svg(it.ic)}<span class="sb-lbl">${E(it.title)}</span>${bd?`<span class="nbadge">${bd}</span>`:''}</a>`;
   };
-  const fav = navFavorites(map);
-  let html = '<div class="navsec">ทางลัดหลัก</div>' + fav.map(k => itemHtml(k, 'fav')).join('');
-  for (const [gname, items] of groups) {
-    const rest = items.map(x => x[0]).filter(k => !fav.includes(k));
-    if (!rest.length) continue;
-    const nums = rest.map(k => badgeOf(k)).filter(b => /^\d+$/.test(b)).map(Number);
-    const gcount = nums.reduce((a,b) => a + b, 0);
-    const gb = gcount ? `<span class="nbadge gsum">${gcount}</span>` : '';
-    html += `<details class="ngrp" data-g="${E(gname || 'อื่นๆ')}"><summary>${E(gname || 'อื่นๆ')}${gb}</summary>${rest.map(k => itemHtml(k)).join('')}</details>`;
-  }
-  $('nav-items').innerHTML = html;
-  $('nav-items').querySelectorAll('details.ngrp').forEach(d => {
-    const key = 'pulsenav_' + d.dataset.g;
-    try {
-      const sv = localStorage.getItem(key);
-      if (d.querySelector('a.on')) { d.open = true; localStorage.setItem(key, '1'); }
-      else if (sv === '1') d.open = true;
-      else if (sv === null && (d.dataset.g === 'ตั้งค่า & ระบบ' || d.dataset.g === 'รายงาน & ฟีดแบค')) d.open = true;
-    } catch(e){}
-    d.addEventListener('toggle', () => {
-      try { localStorage.setItem(key, d.open ? '1' : '0'); } catch(e){}
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => syncNavPill(false));
-    });
+  let html = '';
+  groups.forEach(([gname, items], gi) => {
+    if (gi > 0) html += '<div class="sb-sep"></div>';
+    html += `<div class="sb-glabel">${E(gname || 'ทางลัดหลัก')}</div>`;
+    html += items.map(x => itemHtml(x[0])).join('');
   });
+  $('nav-items').innerHTML = html;
   $('nav-items').querySelectorAll('[data-nav]').forEach(a => a.onclick = () => nav(a.dataset.nav));
   renderWsTabs(map);
+  renderSubNav(map);
   renderWsBar();
   renderBell(map);
   renderStatusBar();
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => syncNavPill(true));
+}
+
+function getSubNavModel(){
+  const openCm = APP.comments.filter(c => !c.replied).length;
+  const newDm = Number((APP.leadSummary && APP.leadSummary.new) || 0);
+  const allDm = (APP.leads || []).length;
+  const st = window.PM_SUB_STATE || {};
+  if (curTab === 'home') {
+    const hs = prefs.homeSub || 'overview';
+    return {
+      title:'แดชบอร์ดหลัก', sub:'เปิดดูทีละหน้าต่าง',
+      sections:[
+        {label:'หน้าต่างแดชบอร์ด', items:[
+          {id:'home:overview', ic:'home', label:'ภาพรวมวันนี้', on:hs==='overview'},
+          {id:'home:kpis', ic:'chart', label:'สถิติ 6 แพลตฟอร์ม', on:hs==='kpis'},
+          {id:'home:kanban', ic:'clipboard', label:'สายพานคอนเทนต์', on:hs==='kanban'},
+          {id:'home:plan', ic:'check-circle', label:'แผนงานวันนี้', on:hs==='plan'},
+          {id:'home:digest', ic:'file', label:'สรุปประจำสัปดาห์', on:hs==='digest'},
+          {id:'home:spikes', ic:'flame', label:'คลิปกำลังพุ่ง', on:hs==='spikes'},
+        ]},
+        {label:'คำสั่งด่วน', items:[
+          {id:'home:mail_sync', ic:'download', label:'ซิงก์จาก Mail (1 คลิก)'},
+          {id:'home:layout', ic:'settings', label:'จัดหน้านี้'},
+        ]},
+      ],
+    };
+  }
+  if (curTab === 'post') return {
+    title:'ปฏิทิน & ลงคลิป', sub:'ตั้งเวลา & ปฏิทินคิวลงคลิป',
+    sections:[
+      {label:'สตูดิโอลงคลิป', items:[
+        {id:'post:form', ic:'upload', label:prefs.postFold?'ขยายฟอร์มลงคลิป':'ฟอร์มลงคลิป', on:!prefs.postFold},
+        {id:'post:batch', ic:'sparkles', label:'จัดคิวเหมาชุด (Batch)'},
+      ]},
+      {label:'มุมมองปฏิทิน', items:[
+        {id:'post:week', ic:'calendar', label:'ปฏิทิน 7 วัน', on:(prefs.calView||'week')==='week'},
+        {id:'post:month', ic:'calendar', label:'ปฏิทินทั้งเดือน', on:prefs.calView==='month', bd:APP.calendar.length||''},
+      ]},
+    ],
+  };
+  if (curTab === 'stats') return {
+    title:'สถิติ & วิเคราะห์', sub:'เปรียบเทียบยอดวิวปกติ',
+    sections:[
+      {label:'โหมดวิเคราะห์', items:[
+        {id:'stats:overview', ic:'chart', label:'ภาพรวมช่อง', on:(prefs.stTab||'overview')==='overview'},
+        {id:'stats:pivot', ic:'sparkles', label:'จำลองเปลี่ยนแนว (What-If)', on:prefs.stTab==='pivot'},
+        {id:'stats:timing', ic:'clock', label:'เวลา & สูตรคอนเทนต์', on:prefs.stTab==='timing'},
+        {id:'stats:optimize', ic:'wrench', label:'ปรับปก & ทดลอง A/B', on:prefs.stTab==='optimize'},
+        {id:'stats:report', ic:'sparkles', label:'แผนจาก Claude', on:prefs.stTab==='report', bd:(APP.statsReport && APP.statsReport.actions && APP.statsReport.actions.length) || 6},
+        {id:'stats:clips', ic:'file', label:'รายชื่อคลิปทั้งหมด', on:prefs.stTab==='clips', bd:APP.posts.length||''},
+      ]},
+      {label:'กรองแพลตฟอร์ม', items:[
+        {id:'stpf:', ic:'globe', label:'ทุกแพลตฟอร์ม', on:!(prefs.stPf||'')},
+        {id:'stpf:youtube', ic:'trend', label:'YouTube', on:prefs.stPf==='youtube'},
+        {id:'stpf:tiktok', ic:'trend', label:'TikTok', on:prefs.stPf==='tiktok'},
+        {id:'stpf:facebook', ic:'trend', label:'Facebook', on:prefs.stPf==='facebook'},
+        {id:'stpf:instagram', ic:'trend', label:'Instagram', on:prefs.stPf==='instagram'},
+      ]},
+    ],
+  };
+  if (curTab === 'marketing') {
+    const mkView = prefs.mkView || 'tool';
+    const mkSub = prefs.mkSub || 'captions';
+    const mkPlat = prefs.mkPlat || '';
+    return {
+      title:'การตลาด & กลยุทธ์', sub:'กดเลือกดูทีละหน้า · ฟรี 0 โทเคน',
+      sections:[
+        {label:'เครื่องมือการตลาด', items:[
+          {id:'mk:captions', ic:'pen', label:'แคปชันแบบไหนได้ผล', on:mkView==='tool'&&mkSub==='captions'},
+          {id:'mk:consistency', ic:'calendar', label:'ความสม่ำเสมอ 30 วัน', on:mkView==='tool'&&mkSub==='consistency'},
+          {id:'mk:cta', ic:'send', label:'CTA ปักหมุด 1 คลิก', on:mkView==='tool'&&mkSub==='cta'},
+          {id:'mk:swipe', ic:'flame', label:'คลังฮุก & ชื่อปัง', on:mkView==='tool'&&mkSub==='swipe'},
+          {id:'mk:radar', ic:'trophy', label:'ส่องคู่แข่ง & คิวรีโพสต์', on:mkView==='tool'&&mkSub==='radar'},
+        ]},
+        {label:'แพลตฟอร์ม', items:[
+          {id:'mkp:', ic:'globe', label:'ทุกช่อง', on:mkView==='platform'&&!mkPlat},
+          {id:'mkp:youtube', ic:'trend', label:'YouTube', on:mkView==='platform'&&mkPlat==='youtube'},
+          {id:'mkp:tiktok', ic:'trend', label:'TikTok', on:mkView==='platform'&&mkPlat==='tiktok'},
+          {id:'mkp:facebook', ic:'trend', label:'Facebook', on:mkView==='platform'&&mkPlat==='facebook'},
+          {id:'mkp:instagram', ic:'trend', label:'Instagram', on:mkView==='platform'&&mkPlat==='instagram'},
+        ]},
+      ],
+    };
+  }
+  if (curTab === 'goal') return {
+    title:'เป้าหมาย & YPP', sub:'เส้นทางเปิดสร้างรายได้',
+    sections:[
+      {label:'เป้าหมายช่อง', items:[
+        {id:'goal:ypp', ic:'target', label:'YouTube Partner (YPP)', on:true},
+        {id:'goal:sim', ic:'sparkles', label:'What-If Simulator'},
+        {id:'goal:edit', ic:'settings', label:'ปรับตัวเลขช่อง YPP'},
+        {id:'goal:sync', ic:'refresh', label:'อัปเดตตัวเลข YouTube'},
+      ]},
+    ],
+  };
+  if (curTab === 'dm') return {
+    title:'แชท & ติดต่องาน', sub:'DM สปอนเซอร์ & เรทการ์ด',
+    sections:[
+      {label:'กล่องข้อความ', items:[
+        {id:'dmf:all', ic:'inbox', label:'แชททั้งหมด', on:(st.dmF||'all')==='all', bd:allDm||''},
+        {id:'dmf:unread', ic:'bell', label:'ยังไม่อ่าน / ทักใหม่', on:st.dmF==='unread', bd:newDm||''},
+        {id:'dmf:work', ic:'coins', label:'ติดต่องาน / สปอน', on:st.dmF==='work'},
+        {id:'dmf:deals', ic:'trophy', label:'ดีลสปอนเซอร์ & ภาษี 3%', on:st.dmF==='deals'},
+      ]},
+      {label:'เครื่องมือปิดงาน', items:[
+        {id:'dm:new', ic:'plus', label:'เพิ่มแชท / ดีลใหม่'},
+        {id:'dm:quick', ic:'pen', label:'จัดการคำตอบด่วน'},
+        {id:'dm:kit', ic:'download', label:'สร้างภาพ Media Kit'},
+      ]},
+    ],
+  };
+  if (curTab === 'inbox') return {
+    title:'คอมเมนต์ & แฟนคลับ', sub:'ตอบไว · ขุดไอเดีย · VIP',
+    sections:[
+      {label:'มุมมองคอมเมนต์', items:[
+        {id:'ib:open', ic:'chats', label:'ยังไม่ตอบ', on:(st.ibView||'list')==='list'&&(st.ibF||'open')==='open', bd:openCm||''},
+        {id:'ib:all', ic:'inbox', label:'ทั้งหมด', on:(st.ibView||'list')==='list'&&st.ibF==='all', bd:APP.comments.length||''},
+        {id:'ib:miner', ic:'bulb', label:'ขุดไอเดียจากคนดู', on:st.ibView==='miner'},
+        {id:'ib:viplb', ic:'trophy', label:'อันดับแฟนคลับ VIP', on:st.ibView==='viplb'},
+      ]},
+      {label:'ตัวกรองด่วน', items:[
+        {id:'ib:q', ic:'search', label:'เฉพาะคำถาม (?)', on:!!st.ibQ},
+        {id:'ib:req', ic:'sparkles', label:'คำขอจากคนดู', on:!!st.ibReq},
+        {id:'ib:vip', ic:'users', label:'★ VIP แฟนประจำ', on:!!st.ibVip},
+      ]},
+    ],
+  };
+  if (curTab === 'settings') return {
+    title:'ตั้งค่า & ระบบ', sub:'API · แบรนด์ · ทีม · NAS',
+    sections:[
+      {label:'หมวดตั้งค่า', items:[
+        {id:'set:connectors', ic:'link', label:'เชื่อมต่อ API & Live Mode', on:(prefs.setSub||'connectors')==='connectors'},
+        {id:'set:brand', ic:'shield', label:'แบรนด์, ลิขสิทธิ์ & รหัสผ่าน', on:prefs.setSub==='brand'},
+        {id:'set:team', ic:'users', label:'ทีมงาน (RBAC) & บริษัท', on:prefs.setSub==='team'},
+        {id:'set:alerts', ic:'bell', label:'แจ้งเตือนมือถือ', on:prefs.setSub==='alerts'},
+        {id:'set:nas', ic:'wrench', label:'สำรองข้อมูล NAS & Doctor', on:prefs.setSub==='nas'},
+      ]},
+    ],
+  };
+  const m = getItemsMap()[curTab] || {title:'PulseMetrics'};
+  return {
+    title:m.title, sub:'PulseMetrics Studio',
+    sections:[
+      {label:'ทางลัดระบบ', items:[
+        {id:'nav:reports', ic:'file', label:'รายงาน & ส่งออก', on:curTab==='reports'},
+        {id:'nav:settings', ic:'settings', label:'ตั้งค่า & เชื่อมต่อ API', on:curTab==='settings'},
+        {id:'nav:guide', ic:'bulb', label:'คู่มือ & เริ่มใช้งานจริง', on:curTab==='guide'},
+        {id:'nav:about', ic:'info', label:'สถานะระบบ & Doctor', on:curTab==='about'},
+      ]},
+    ],
+  };
+}
+
+function renderSubNav(){
+  const box = $('subnav');
+  if (!box) return;
+  const mod = getSubNavModel();
+  const map = getItemsMap();
+  const recItems = recentTabs.filter(k => !!map[k] && k !== curTab).slice(0, 4);
+  const recHtml = recItems.length ? `<div class="sub-sec" style="margin-top:auto;padding-top:10px;border-top:1px solid var(--bd)">
+    <div class="sub-st">เปิดล่าสุด</div>
+    ${recItems.map(k => `<button type="button" class="sub-it" data-subact="nav:${E(k)}">${svg(map[k].ic)}<span class="ell">${E(map[k].title)}</span></button>`).join('')}
+  </div>` : '';
+  box.innerHTML = `
+    <div class="sub-hd">
+      <div style="min-width:0"><b>${E(mod.title)}</b><div class="dim ell" style="font-size:11px">${E(mod.sub||'')}</div></div>
+      <button type="button" class="icon-btn" id="sub-close" title="พับแถบเมนูย่อย" style="width:26px;height:26px;flex:none">${svg('x')}</button>
+    </div>
+    <div class="sub-body">
+      ${mod.sections.map(sec => `<div class="sub-sec">
+        <div class="sub-st">${E(sec.label)}</div>
+        ${sec.items.map(it => `<button type="button" class="sub-it ${it.on?'on':''}" data-subact="${E(it.id)}">${svg(it.ic)}<span class="ell">${E(it.label)}</span>${it.bd?`<span class="sbd">${E(it.bd)}</span>`:''}</button>`).join('')}
+      </div>`).join('')}
+      ${recHtml}
+    </div>
+    <div class="sub-foot">Hover ซ้ายสุดเพื่อขยายแถบไอคอน</div>`;
+  if ($('sub-close')) $('sub-close').onclick = () => { prefs.sub_open = false; applyPrefs(); };
+  box.querySelectorAll('[data-subact]').forEach(b => b.onclick = () => handleSubAction(b.dataset.subact));
+}
+
+function handleSubAction(act){
+  const [ns, val] = act.split(':');
+  if (ns === 'nav') { nav(val); return; }
+  if (ns === 'set') { prefs.setSub = val; savePrefs(); renderPage(); return; }
+  if (ns === 'stats') { prefs.stTab = val; savePrefs(); renderPage(); return; }
+  if (ns === 'stpf') { prefs.stPf = val; savePrefs(); renderPage(); return; }
+  if (ns === 'mk') { prefs.mkView = 'tool'; prefs.mkSub = val; savePrefs(); renderPage(); if (typeof window.scrollTo === 'function') window.scrollTo(0, 0); return; }
+  if (ns === 'mkp') { prefs.mkView = 'platform'; prefs.mkPlat = val; savePrefs(); renderPage(); if (typeof window.scrollTo === 'function') window.scrollTo(0, 0); return; }
+  if (ns === 'post') {
+    if (val === 'form') { prefs.postFold = !prefs.postFold; savePrefs(); renderPage(); }
+    else if (val === 'week' || val === 'month') { prefs.calView = val; savePrefs(); renderPage(); const c = $('cal-sec'); if (c) c.scrollIntoView({behavior:'smooth'}); }
+    else if (val === 'batch' && $('bt-tog')) $('bt-tog').click();
+    return;
+  }
+  if (ns === 'home') {
+    if (val === 'mail_sync') {
+      if (prefs.homeSub !== 'kpis') { prefs.homeSub = 'kpis'; savePrefs(); renderPage(); }
+      setTimeout(() => { if ($('home-mail-sync')) $('home-mail-sync').click(); }, 30);
+    } else if (val === 'layout') {
+      if (prefs.homeSub !== 'overview') { prefs.homeSub = 'overview'; savePrefs(); renderPage(); }
+      setTimeout(() => { if ($('h-layout-btn')) $('h-layout-btn').click(); }, 30);
+    } else {
+      prefs.homeSub = val; savePrefs(); renderPage();
+      if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+    }
+    return;
+  }
+  if (ns === 'goal') {
+    if (val === 'edit' && $('ypp-edit-btn')) $('ypp-edit-btn').click();
+    else if (val === 'sync' && $('goal-sync-yt')) $('goal-sync-yt').click();
+    else if (val === 'sim') { const el = $('sim-f'); if (el) el.scrollIntoView({behavior:'smooth', block:'center'}); }
+    else window.scrollTo({top:0, behavior:'smooth'});
+    return;
+  }
+  if (window.PM_SUB_HANDLER) window.PM_SUB_HANDLER(ns, val);
 }
 
 function renderWsTabs(map){
   recentTabs = recentTabs.filter(k => !!map[k]);
   if (!recentTabs.includes(curTab) && map[curTab]) recentTabs.unshift(curTab);
   recentTabs = recentTabs.slice(0, 6);
-  $('mailWstabs').innerHTML = recentTabs.map(k => `<button type="button" class="wstab ${k===curTab?'on':''}" data-nav="${k}">${svg(map[k].ic)}<span>${E(map[k].title)}</span></button>`).join('');
-  $('mailWstabs').querySelectorAll('[data-nav]').forEach(b => b.onclick = () => nav(b.dataset.nav));
+  const cr = $('top-crumb');
+  if (cr && map[curTab]) cr.textContent = map[curTab].g + ' / ' + map[curTab].title;
 }
 
 function nav(tab, pushHist=true){
   const map = getItemsMap();
-  if (!map[tab]) tab = 'home';
+  if (!map[tab]) tab = defaultTab(map);
   const changed = curTab !== tab;
   if (pushHist && curTab && changed) hist.push(curTab);
   if (changed) navRecord(tab);
@@ -677,8 +843,9 @@ function renderBell(map){
   const nl = Number((APP.leadSummary && APP.leadSummary.new) || 0);
   const nf = Number((APP.fbSummary && APP.fbSummary.new) || 0);
   const sla = APP.leads.filter(l => l.sla_overdue).length;
-  if (sla && map.crm) items.push(['crm','bad',`มีลูกค้าทักใหม่เกิน 4 ชม. ยังไม่ได้ตอบ ${sla} ราย (SLA)`]);
-  if (nl && map.crm) items.push(['crm','warn',`ลูกค้าทักใหม่ใน CRM รอรับงาน ${nl} ราย`]);
+  const dmKey = map.dm ? 'dm' : (map.crm ? 'crm' : '');
+  if (sla && dmKey) items.push([dmKey,'bad',`มีลูกค้าทักใหม่เกิน 4 ชม. ยังไม่ได้ตอบ ${sla} ราย (SLA)`]);
+  if (nl && dmKey) items.push([dmKey,'warn',`แชท & ติดต่องานใหม่รอตอบ ${nl} ราย`]);
   if (ic && map.inbox) items.push(['inbox','ac',`คอมเมนต์ที่ยังไม่ได้ตอบ ${ic} รายการ`]);
   if (nf && map.feedback) items.push(['feedback','ac',`ฟีดแบคลูกค้าใหม่ ${nf} รายการ`]);
   if (!APP.requireLogin && map.settings) items.push(['settings','warn','Login Gate ยังปิดอยู่ — แนะนำเปิดก่อนใช้งานจริง']);
@@ -728,7 +895,7 @@ function renderThemePanel(){
   }
   $('thpanel').innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-      <div><b>ตกแต่งหน้าตาแอป (24 ธีม)</b><div class="dim" style="font-size:11px">${E(curObj.name)} · ชุดเดียวกับแอป Mail</div></div>
+      <div><b>ตกแต่งหน้าตาแอป (${THEMES.length} ธีม)</b><div class="dim" style="font-size:11px">${E(curObj.name)}</div></div>
       <button type="button" class="ghost" style="padding:3px 9px;font-size:11.5px" id="th-rst">รีเซ็ต</button>
     </div>
     <div class="th-tabs">
@@ -765,12 +932,12 @@ function renderThemePanel(){
   if ($('th-land')) $('th-land').onclick = e => { e.stopPropagation(); prefs.card_land = !prefs.card_land; applyPrefs(); renderThemePanel(); };
   if ($('th-flip')) $('th-flip').onclick = e => {
     e.stopPropagation();
-    withThemeRipple(e, () => { prefs.theme = curObj.dark ? 'pink' : 'verdelo'; prefs.accent = ''; applyPrefs(); renderThemePanel(); });
+    withThemeRipple(e, () => { prefs.theme = curObj.dark ? 'pink' : 'dark'; prefs.accent = ''; applyPrefs(); renderThemePanel(); });
   };
-  if ($('th-mini')) $('th-mini').onclick = e => { e.stopPropagation(); prefs.mini = !prefs.mini; applyPrefs(); renderThemePanel(); };
+  if ($('th-mini')) $('th-mini').onclick = e => { e.stopPropagation(); prefs.rail_pin = !prefs.rail_pin; applyPrefs(); renderThemePanel(); };
   if ($('th-rst')) $('th-rst').onclick = e => {
     e.stopPropagation();
-    withThemeRipple(e, () => { prefs.theme='pink'; prefs.font='noto'; prefs.size='md'; prefs.density='normal'; prefs.accent=''; prefs.nav_pill=true; prefs.theme_ripple=true; prefs.card_land=true; prefs.fx_mouse=true; applyPrefs(); renderThemePanel(); });
+    withThemeRipple(e, () => { prefs.theme='dark'; prefs.font='noto'; prefs.size='md'; prefs.density='normal'; prefs.accent=''; prefs.rail_pin=false; prefs.sub_open=true; prefs.nav_pill=true; prefs.theme_ripple=true; prefs.card_land=true; prefs.fx_mouse=true; applyPrefs(); renderThemePanel(); });
   };
 }
 
@@ -854,9 +1021,10 @@ function renderCmd(q, remote){
 
   const extra = [];
   if (remote) {
-    (remote.posts || []).forEach(p => extra.push({kind:'โพสต์', label:`[${p.platform}] ${p.title} (${p.leads_count} ทัก)`, fn:()=>nav('post')}));
-    (remote.keywords || []).forEach(k => extra.push({kind:'GSC คีย์เวิร์ด', label:`${k.keyword} (#${k.avg_position})`, fn:()=>{ prefs.webSub='gsc'; APP.webQuery=k.keyword; savePrefs(); nav('website'); }}));
-    (remote.campaigns || []).forEach(c => extra.push({kind:'แคมเปญแอด', label:`${c.campaign_name} (${c.platform})`, fn:()=>nav('roi')}));
+    if (map.dm) (remote.leads || []).forEach(l => extra.push({kind:'แชท & ติดต่องาน', label:`${l.customer_name} (${l.channel})`, fn:()=>{ APP.dmSelId = l.id; nav('dm'); }}));
+    if (map.post) (remote.posts || []).forEach(p => extra.push({kind:'โพสต์', label:`[${p.platform}] ${p.title} (${p.leads_count} ทัก)`, fn:()=>nav('post')}));
+    if (map.website) (remote.keywords || []).forEach(k => extra.push({kind:'GSC คีย์เวิร์ด', label:`${k.keyword} (#${k.avg_position})`, fn:()=>{ prefs.webSub='gsc'; APP.webQuery=k.keyword; savePrefs(); nav('website'); }}));
+    if (map.roi) (remote.campaigns || []).forEach(c => extra.push({kind:'แคมเปญแอด', label:`${c.campaign_name} (${c.platform})`, fn:()=>nav('roi')}));
   }
   const list = [...extra, ...base].slice(0, 28);
   $('cmdlist').innerHTML = list.map((x,i) => `<button type="button" class="cmd-it ${i===0?'sel':''}" data-ci="${i}"><span class="ck">${E(x.kind)}</span><span class="cl">${E(x.label)}</span></button>`).join('') || '<div class="dim" style="padding:12px">ไม่พบรายการที่ค้นหา</div>';
@@ -868,11 +1036,15 @@ function renderStatusBar(){
   const mm = String(Math.floor(pomoSec/60)).padStart(2,'0'), ss = String(pomoSec%60).padStart(2,'0');
   const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || {};
   const licStatus = (APP.license && APP.license.status === 'verified') ? 'ลิขสิทธิ์แท้ ✓' : 'โหมดทดลอง';
+  const map = getItemsMap();
+  const quickBtns = [
+    map.dm ? `<button type="button" class="sb-it" data-nav="dm">แชท &amp; ติดต่องาน ${Number((APP.leadSummary && APP.leadSummary.new) || 0)}</button>` : '',
+    map.inbox ? `<button type="button" class="sb-it" data-nav="inbox">คอมเมนต์รอตอบ ${APP.comments.filter(c=>!c.replied).length}</button>` : '',
+    map.reports ? `<button type="button" class="sb-it" data-nav="reports">รายงาน &amp; ส่งออก</button>` : '',
+  ].filter(Boolean).join('');
   $('mailStatusBar').innerHTML = `
     <span class="sb-it"><span class="sb-dot"></span>${E(curWs.name || 'PulseMetrics')} · ${licStatus}</span>
-    <span class="sb-sep"></span>
-    <button type="button" class="sb-it" data-nav="website">เว็บเพจ &amp; GA4</button>
-    <button type="button" class="sb-it" data-nav="inbox">คอมเมนต์รอตอบ ${APP.comments.filter(c=>!c.replied).length}</button>
+    ${quickBtns ? '<span class="sb-sep"></span>' + quickBtns : ''}
     <span class="sb-sp"></span>
     <button type="button" class="sb-pomo ${pomoOn?'run':''}" id="sb-pomo">${svg('clock')} ${mm}:${ss}</button>`;
   $('mailStatusBar').querySelectorAll('[data-nav]').forEach(b => b.onclick = () => nav(b.dataset.nav));
@@ -894,10 +1066,11 @@ function togglePop(id, fn){
 function renderPage(){
   const R = window.PM_RENDERERS || {};
   const W = window.PM_WIRE || {};
-  $('page').innerHTML = (R[curTab] || R.home || (() => '<div class="card">กำลังโหลด…</div>'))();
+  $('page').innerHTML = (R[curTab] || R[defaultTab()] || R.home || (() => '<div class="card">กำลังโหลด…</div>'))();
   const b = $('btn-back'); if (b) b.onclick = () => { if (hist.length) nav(hist.pop(), false); };
   $('page').querySelectorAll('[data-nav]').forEach(el => el.onclick = () => nav(el.dataset.nav));
   if (W[curTab]) W[curTab]();
+  renderSubNav();
   wireChartTips();
 }
 
@@ -913,9 +1086,19 @@ window.PM = {
 };
 
 // ---------- Shell Event Listeners ----------
-$('navtog').onclick = () => { prefs.mini = !prefs.mini; applyPrefs(); };
+$('navtog').onclick = () => { prefs.rail_pin = !prefs.rail_pin; applyPrefs(); toast(prefs.rail_pin ? 'ปักหมุดแถบเมนูหลักแล้ว' : 'โหมดหดเป็นไอคอน (Hover เพื่อขยาย)', 'ok'); };
+if ($('subtog')) $('subtog').onclick = () => { prefs.sub_open = !(prefs.sub_open !== false); applyPrefs(); };
 $('mtog').onclick = () => $('nav').classList.toggle('open');
-$('btn-refresh').onclick = () => { resetWorkspaceCache(); renderPage(); toast('กำลังรีเฟรชข้อมูลล่าสุดจากฐานข้อมูล…', 'ok'); };
+$('btn-refresh').onclick = () => {
+  toast('กำลังรีเฟรชหน้าแอปและข้อมูลล่าสุด…', 'ok');
+  try {
+    const u = new URL(location.href);
+    u.searchParams.set('_r', String(Date.now()));
+    location.replace(u.toString());
+  } catch (e) {
+    location.reload();
+  }
+};
 $('docktog').onclick = e => { e.stopPropagation(); prefs.dock_mini = !(prefs.dock_mini !== false); applyPrefs(); };
 $('copbtn').onclick = () => { closePops(); $('copDrawer').classList.add('open'); $('drawerBg').classList.add('open'); renderCopilot(); };
 $('cmdbtn').onclick = openCmd;
@@ -944,16 +1127,76 @@ document.addEventListener('click', e => {
   if (!e.target.closest('#utildock') && !e.target.closest('.pop-panel') && !e.target.closest('#set-th')) closePops();
 });
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmd(); }
+  if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r')) {
+    e.preventDefault();
+    location.reload();
+  }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmd(); }
   else if (e.altKey && e.key.toLowerCase() === 't') {
     e.preventDefault();
     const curObj = THEMES.find(t => t.id === prefs.theme) || THEMES[0];
-    withThemeRipple(null, () => { prefs.theme = curObj.dark ? 'pink' : 'verdelo'; prefs.accent = ''; applyPrefs(); });
+    withThemeRipple(null, () => { prefs.theme = curObj.dark ? 'pink' : 'dark'; prefs.accent = ''; applyPrefs(); });
   }
   else if (e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); togglePop('ideapanel', () => renderIdeas(true)); }
   else if (e.key === 'Escape') { closePops(); $('copDrawer').classList.remove('open'); $('drawerBg').classList.remove('open'); $('cmdov').classList.remove('open'); closeModal(); }
 });
 if (window.addEventListener) window.addEventListener('resize', () => syncNavPill(false));
+
+// ---------- Mouse-Hover Spotlight & 3D Micro-Tilt Engine ----------
+(function initHoverFx(){
+  if (typeof document === 'undefined' || !document.addEventListener) return;
+  const HOVER_SEL = '.card,.m-tile,.m-hero,.hero,.mb-card,.rp-sim,.rp-pcard,.rp-act,.pipe-col,.dg-box,.m-hm,.mb-it,.dmc,.cm,.kb-card,.cal-cell,.gpath,.gp-it,.sp-row,.pop-panel,.modal-box';
+  const TILT_SEL = '.m-tile,.rp-pcard,.pipe-col,.dg-box,.m-hm,.mb-it,.kb-card,.cal-cell,.kpi';
+  let activeEl = null, pendingEv = null, rafId = 0;
+
+  function clearActive(){
+    if (!activeEl) return;
+    activeEl.classList.remove('pm-hov');
+    activeEl.style.removeProperty('--rx');
+    activeEl.style.removeProperty('--ry');
+    activeEl = null;
+  }
+
+  function applyMove(){
+    rafId = 0;
+    const e = pendingEv;
+    pendingEv = null;
+    if (!e || prefs.fx_mouse === false || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      clearActive();
+      return;
+    }
+    const target = e.target && e.target.closest ? e.target.closest(HOVER_SEL) : null;
+    if (target !== activeEl) {
+      clearActive();
+      activeEl = target;
+      if (activeEl) activeEl.classList.add('pm-hov');
+    }
+    if (!activeEl) return;
+    const r = activeEl.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    activeEl.style.setProperty('--mx', x.toFixed(1) + 'px');
+    activeEl.style.setProperty('--my', y.toFixed(1) + 'px');
+    if (activeEl.matches && activeEl.matches(TILT_SEL)) {
+      const nx = (x / r.width) - 0.5;
+      const ny = (y / r.height) - 0.5;
+      const rx = (-ny * 4.2).toFixed(2);
+      const ry = (nx * 4.2).toFixed(2);
+      activeEl.style.setProperty('--rx', rx + 'deg');
+      activeEl.style.setProperty('--ry', ry + 'deg');
+    }
+  }
+
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    pendingEv = e;
+    if (!rafId && typeof requestAnimationFrame === 'function') rafId = requestAnimationFrame(applyMove);
+  }, {passive: true});
+  document.addEventListener('pointerleave', clearActive, {passive: true});
+  window.addEventListener('blur', clearActive, {passive: true});
+  window.addEventListener('scroll', clearActive, {passive: true, capture: true});
+})();
 
 // ---------- Boot ----------
 window.PM_BOOT = async function(){
@@ -975,7 +1218,7 @@ window.PM_BOOT = async function(){
       hasPerm('settings') ? api('/api/admin/settings').then(r => { if (r && r.ok) { APP.adminSettings = r.settings; APP.license = r.license; } }).catch(()=>{}) : null,
     ]).then(() => renderNav()).catch(()=>{});
   } catch(e){}
-  const startTab = (location.hash || '').replace(/^#/, '') || 'home';
+  const startTab = (location.hash || '').replace(/^#/, '') || defaultTab();
   nav(startTab, false);
 };
 })();

@@ -1,8 +1,8 @@
-/* PulseMetrics Business Suite — Live Analytics, Website/GA4, Content, Strategy & Goals */
+/* PulseMetrics Business Suite — Mail-Style Core 5 Pages (Home, Post/Calendar, Stats, Marketing, Goal/YPP) backed by Live PulseMetrics DB/API */
 (function(){
 'use strict';
 const {
-  PL, $, E, fmt, svg, plogo, plStrip, expIcon,
+  PL, $, E, fmt, svg, plogo, expIcon,
   prefs, savePrefs, APP, hasPerm, api, rangeQuery,
   toast, copyTextSafe, openModal, closeModal, deltaChip, multiLineChart, donutSvg, gradeTitle,
   pageHead, rangeBarHtml, wireRangeBar, nav, renderNav, renderPage, getCurTab,
@@ -11,8 +11,40 @@ const {
 const R = window.PM_RENDERERS = window.PM_RENDERERS || {};
 const W = window.PM_WIRE = window.PM_WIRE || {};
 
-let pkgTitle = 'เปิดตัวระบบแดชบอร์ดการตลาดองค์กร — วัดยอดลูกค้าทักจาก Facebook + GA4 ในจอเดียว!';
-let statsMetric = 'visitors';
+const PLAT_LIST = [
+  {k:'youtube', name:'YouTube', col:'#FF0000'},
+  {k:'tiktok', name:'TikTok', col:'#1fb8c0'},
+  {k:'facebook', name:'Facebook', col:'#1877F2'},
+  {k:'instagram', name:'Instagram', col:'#E1306C'},
+];
+const PLAT_NAME = {youtube:'YouTube', tiktok:'TikTok', facebook:'Facebook', instagram:'Instagram', website:'Website', line:'LINE OA'};
+const PLAT_COL = {youtube:'#FF0000', tiktok:'#1fb8c0', facebook:'#1877F2', instagram:'#E1306C', website:'#2563EB', line:'#06C755'};
+
+function wsKey(k){ return 'pm_ws' + ((APP.me && APP.me.workspace_id) || 1) + '_' + k; }
+function lsGet(k, def){ try { const v = localStorage.getItem(wsKey(k)); return v ? JSON.parse(v) : def; } catch(e){ return def; } }
+function lsSet(k, v){ try { localStorage.setItem(wsKey(k), JSON.stringify(v)); } catch(e){} }
+function medianOf(arr){
+  const a = arr.map(Number).filter(x => Number.isFinite(x) && x > 0).sort((x,y) => x - y);
+  if (!a.length) return 0;
+  const m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : Math.round((a[m-1] + a[m]) / 2);
+}
+function todayIso(){ return new Date().toISOString().slice(0, 10); }
+function thDate(iso){
+  if (!iso) return '—';
+  const d = new Date(iso.length <= 10 ? iso + 'T12:00:00' : iso);
+  if (isNaN(d)) return iso;
+  const MO = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  return `${d.getDate()} ${MO[d.getMonth()]} ${String(d.getFullYear()+543).slice(-2)}`;
+}
+function sparkSvg(vals, col){
+  if (!vals || vals.length < 2) return '';
+  const mn = Math.min(...vals), mx = Math.max(...vals), sp = mx - mn || 1, Wd = 160, Ht = 28, pd = 3;
+  const xy = vals.map((v,i) => [+(i/(vals.length-1)*(Wd-pd*2)+pd).toFixed(1), +(Ht-pd-((v-mn)/sp)*(Ht-pd*2)).toFixed(1)]);
+  const ln = xy.map((p,i) => (i?'L':'M') + p[0] + ',' + p[1]).join(' ');
+  const last = xy[xy.length - 1];
+  return `<svg viewBox="0 0 ${Wd} ${Ht}" style="width:100%;height:28px;display:block;margin-top:6px"><path d="${ln}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="2.8" fill="${col}"/></svg>`;
+}
 
 // ---------- Shared Live Data Loaders ----------
 async function loadDash(force=false){
@@ -31,7 +63,7 @@ async function loadDash(force=false){
     if (rl && rl.ok) { APP.leads = rl.leads || []; APP.leadPosts = rl.posts || []; APP.leadSummary = rl.summary || APP.leadSummary; }
   } finally {
     APP.loading.dash = false;
-    if (getCurTab() === 'home' || getCurTab() === 'stats' || getCurTab() === 'marketing') { renderNav(); renderPage(); }
+    if (['home','stats','marketing','goal'].includes(getCurTab())) { renderNav(); renderPage(); }
   }
 }
 
@@ -60,18 +92,20 @@ async function loadPostsAndCalendar(force=false){
   if (APP.loading.posts) return;
   APP.loading.posts = true;
   try {
-    const [rp, rc, re] = await Promise.all([
+    const [rp, rc, re, ri] = await Promise.all([
       api('/api/posts'),
       hasPerm('calendar') ? api('/api/calendar') : Promise.resolve(null),
       hasPerm('calendar') ? api('/api/evergreen') : Promise.resolve(null),
+      api('/api/ideas'),
     ]);
     if (rp && rp.ok) APP.posts = rp.posts || [];
     if (rc && rc.ok) APP.calendar = rc.items || [];
     if (re && re.ok) APP.evergreen = re.items || re.posts || [];
+    if (ri && ri.ok) APP.ideas = ri.ideas || [];
     APP.loaded.posts = true;
   } finally {
     APP.loading.posts = false;
-    if (getCurTab() === 'post' || getCurTab() === 'stats' || getCurTab() === 'marketing') renderPage();
+    if (['home','post','stats','marketing','goal'].includes(getCurTab())) renderPage();
   }
 }
 
@@ -116,11 +150,10 @@ async function syncConnector(plat){
     if (r && r.ok) {
       toast(r.message || `ซิงก์ ${plat.toUpperCase()} เรียบร้อยแล้ว ✓`, 'ok');
       APP.syncing = '';
-      await Promise.all([loadDash(true), getCurTab()==='website' ? loadWebsite(true) : Promise.resolve()]);
+      await Promise.all([loadDash(true), loadPostsAndCalendar(true)]);
       return;
     }
-    const err = (r && r.error) || 'ซิงก์ไม่สำเร็จ — ตรวจสอบการตั้งค่า API Key';
-    toast(err, 'warn');
+    toast((r && r.error) || 'ซิงก์ไม่สำเร็จ — ตรวจสอบการตั้งค่า API Key ในหน้าตั้งค่า', 'warn');
     if (plat === 'ga4' || plat === 'gsc') openGaSettingsModal();
   } finally {
     APP.syncing = '';
@@ -134,14 +167,10 @@ async function syncGSheetsNow(){
     method:'POST',
     body:{preset:prefs.rangePreset, start:prefs.rangeStart, end:prefs.rangeEnd, compare:prefs.rangeCompare},
   });
-  if (r && r.ok) {
-    toast(r.message || 'ซิงก์ข้อมูล 6 แท็บขึ้น Google Sheets สำเร็จ ✓', 'ok');
-  } else {
-    toast((r && r.error) || 'ยังไม่ได้ใส่ Google Sheet ID / Service Account ในหน้าตั้งค่า', 'warn');
-  }
+  if (r && r.ok) toast(r.message || 'ซิงก์ข้อมูล 6 แท็บขึ้น Google Sheets สำเร็จ ✓', 'ok');
+  else toast((r && r.error) || 'ยังไม่ได้ใส่ Google Sheet ID / Service Account ในหน้าตั้งค่า', 'warn');
 }
 
-// ---------- GA4 / Website Quick Setup Modal ----------
 async function openGaSettingsModal(){
   if (!APP.ws && hasPerm('settings')) {
     const rws = await api('/api/workspace');
@@ -149,531 +178,1345 @@ async function openGaSettingsModal(){
   }
   const w = APP.ws || {};
   const cs = (w.api_config_status && w.api_config_status.google_service_account_json) || {};
-  const saBadge = cs.configured
-    ? `<span class="chip ok">ตั้งค่าแล้ว (${E(cs.preview || 'JSON')})</span>`
-    : '<span class="chip warn">ยังไม่ได้ใส่ Google Service Account JSON</span>';
   openModal(`
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">
-      <div style="display:flex;align-items:center;gap:9px">${plogo('ga4',24)}<div><b style="font-size:16.5px">ตั้งค่าเชื่อมต่อเว็บเพจ &amp; Google Analytics (GA4)</b><div class="dim">ใช้ Google Service Account JSON ชุดเดียวกันได้ทั้ง GA4, Search Console และ Google Sheets</div></div></div>
+      <div style="display:flex;align-items:center;gap:9px">${plogo('ga4',24)}<div><b style="font-size:16px">ตั้งค่าเชื่อมต่อเว็บเพจ &amp; Google Analytics (GA4)</b><div class="dim">ใช้ Google Service Account JSON ชุดเดียวกันได้ทั้ง GA4, Search Console และ Sheets</div></div></div>
       <button type="button" class="ghost" id="ga-cls" style="padding:4px 10px;font-size:12px">ปิด</button>
     </div>
-    <div id="ga-msg" class="dim" style="margin-bottom:10px;font-size:12.5px"></div>
-    <div style="display:grid;gap:10px">
-      <div><label class="dim">เว็บไซต์หลัก (Website URL)</label><input id="ga-web" value="${E(w.website_url || '')}" placeholder="https://example.com"></div>
-      <div class="grid g2" style="gap:10px">
-        <div><label class="dim">GA4 Property ID</label><input id="ga-prop" value="${E(w.ga4_property_id || '')}" placeholder="properties/123456789"></div>
-        <div><label class="dim">Google Search Console Site URL</label><input id="ga-gsc" value="${E(w.gsc_site_url || '')}" placeholder="https://example.com/"></div>
+    <div id="ga-msg" class="dim" style="margin-bottom:8px;font-size:12.5px"></div>
+    <div style="display:grid;gap:9px">
+      <div><label class="dim">เว็บไซต์หลัก (Website URL)</label><input id="ga-web" value="${E(w.website_url||'')}" placeholder="https://example.com"></div>
+      <div class="grid g2" style="gap:8px">
+        <div><label class="dim">GA4 Property ID</label><input id="ga-prop" value="${E(w.ga4_property_id||'')}" placeholder="properties/123456789"></div>
+        <div><label class="dim">Search Console Site URL</label><input id="ga-gsc" value="${E(w.gsc_site_url||'')}" placeholder="https://example.com/"></div>
       </div>
       <div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">
-          <label class="dim">Google Service Account JSON (เว้นว่าง = ใช้คีย์เดิม)</label>${saBadge}
-        </div>
-        <textarea id="ga-sa" rows="4" placeholder='วางเนื้อหาไฟล์ service-account.json เช่น {"type":"service_account","client_email":"...","private_key":"..."}'></textarea>
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px"><label class="dim">Google Service Account JSON (เว้นว่าง = ใช้ของเดิม)</label><span class="chip ${cs.configured?'ok':'warn'}">${cs.configured?'ตั้งค่าแล้ว':'ยังไม่ใส่คีย์'}</span></div>
+        <textarea id="ga-sa" rows="3" placeholder='{"type":"service_account",...}'></textarea>
       </div>
-    </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px">
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button type="button" class="ghost" id="ga-test-ga4" style="font-size:12px">ทดสอบ GA4</button>
-        <button type="button" class="ghost" id="ga-test-gsc" style="font-size:12px">ทดสอบ Search Console</button>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="ghost" id="ga-save">${svg('save')} บันทึกการตั้งค่า</button>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
+        <button type="button" class="ghost" id="ga-save">${svg('save')} บันทึก</button>
         <button type="button" id="ga-save-sync">${svg('refresh')} บันทึก &amp; ซิงก์ GA4</button>
       </div>
     </div>`);
   $('ga-cls').onclick = closeModal;
-  const setStatus = (txt, ok=true) => { const el = $('ga-msg'); if (el) el.innerHTML = `<span class="chip ${ok?'ok':'warn'}">${E(txt)}</span>`; };
   const doSave = async () => {
     const body = {website_url:$('ga-web').value.trim(), ga4_property_id:$('ga-prop').value.trim(), gsc_site_url:$('ga-gsc').value.trim()};
-    const sa = $('ga-sa').value.trim();
-    if (sa) body.api_credentials = {google_service_account_json: sa};
+    if ($('ga-sa').value.trim()) body.api_credentials = {google_service_account_json:$('ga-sa').value.trim()};
     const r = await api('/api/workspace', {method:'POST', body});
-    if (r && r.ok) {
-      const rws = await api('/api/workspace');
-      if (rws && rws.ok) { APP.ws = rws.workspace; APP.syncLogs = rws.sync_logs || []; }
-      setStatus('บันทึกการตั้งค่าเว็บเพจ & Google GA4 เรียบร้อยแล้ว ✓', true);
-      toast('บันทึกการตั้งค่า GA4 แล้ว', 'ok');
-      renderPage();
-      return true;
-    }
-    setStatus((r && r.error) || 'บันทึกไม่สำเร็จ', false);
-    return false;
+    if (r && r.ok) { toast('บันทึกการตั้งค่า GA4 แล้ว ✓', 'ok'); return true; }
+    toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn'); return false;
   };
-  $('ga-save').onclick = doSave;
-  $('ga-save-sync').onclick = async () => {
-    if (!(await doSave())) return;
-    setStatus('กำลังดึงข้อมูลจาก Google Analytics 4…', true);
-    const r = await api('/api/connectors/sync', {method:'POST', body:{platform:'ga4'}});
-    setStatus((r && (r.message || r.error)) || 'ไม่ทราบผล', !!(r && r.ok));
-    if (r && r.ok) { toast(r.message || 'ซิงก์ GA4 สำเร็จ ✓', 'ok'); await loadWebsite(true); }
-  };
-  const doTest = async (plat) => {
-    setStatus(`กำลังทดสอบเชื่อมต่อ ${plat.toUpperCase()}…`, true);
-    const r = await api('/api/connectors/test', {method:'POST', body:{platform:plat}});
-    setStatus((r && (r.message || r.error)) || 'ไม่ทราบผล', !!(r && r.ok));
-  };
-  $('ga-test-ga4').onclick = () => doTest('ga4');
-  $('ga-test-gsc').onclick = () => doTest('gsc');
+  $('ga-save').onclick = async () => { if (await doSave()) closeModal(); };
+  $('ga-save-sync').onclick = async () => { if (await doSave()) { closeModal(); syncConnector('ga4'); } };
 }
 
-// ---------- 1. HOME (Executive Dashboard — Live) ----------
+// ============================================================================
+// 1. HOME — แดชบอร์ดหลัก (ถอดแบบจาก Mail page_home)
+// ============================================================================
+function getHomeSpikes(){
+  const posts = APP.posts || [];
+  const byPlat = {};
+  posts.forEach(p => { const k = (p.platform||'facebook').toLowerCase(); (byPlat[k] = byPlat[k] || []).push(Number(p.views||0)); });
+  const med = {};
+  Object.keys(byPlat).forEach(k => med[k] = Math.max(100, medianOf(byPlat[k])));
+  const dis = lsGet('spike_dis', {});
+  return posts.map(p => {
+    const k = (p.platform||'facebook').toLowerCase();
+    const m = med[k] || 1000;
+    const ratio = +(Number(p.views||0) / m).toFixed(1);
+    return {...p, ratio, med: m, seen: !!dis[p.id]};
+  }).filter(p => p.ratio >= 1.8).sort((a,b) => b.ratio - a.ratio).slice(0, 6);
+}
+
+function downloadDigestPng(wsName, clipsNow, viewsNow, leadsNow, mvp, perPlat){
+  const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 620;
+  const g = cv.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 1080, 620);
+  grd.addColorStop(0, '#171324'); grd.addColorStop(1, '#2d1633');
+  g.fillStyle = grd; g.fillRect(0, 0, 1080, 620);
+  g.fillStyle = '#FF6FAE'; g.fillRect(0, 0, 1080, 10);
+  g.fillStyle = '#ffffff'; g.font = 'bold 34px Segoe UI, sans-serif';
+  g.fillText(wsName + ' · Weekly Digest', 44, 74);
+  g.fillStyle = '#cfc6da'; g.font = '20px Segoe UI, sans-serif';
+  g.fillText('สรุปผลงานประจำสัปดาห์ · วันที่ ' + thDate(todayIso()), 44, 108);
+  const cards = [
+    ['โพสต์ / คลิปทั้งหมด', fmt(clipsNow) + ' คลิป', 'บันทึกในฐานข้อมูล'],
+    ['ยอดวิวรวมทุกช่อง', fmt(viewsNow) + ' วิว', 'FB + YouTube + TikTok + IG'],
+    ['ลูกค้าทัก / แชทงาน', fmt(leadsNow) + ' ราย', 'จากทุกช่องทาง'],
+  ];
+  cards.forEach((c, i) => {
+    const x = 44 + i * 338, y = 140, w = 318, h = 142;
+    g.fillStyle = 'rgba(255,255,255,0.08)'; g.beginPath(); g.roundRect(x, y, w, h, 16); g.fill();
+    g.fillStyle = '#cfc6da'; g.font = '18px Segoe UI, sans-serif'; g.fillText(c[0], x + 20, y + 38);
+    g.fillStyle = '#ffffff'; g.font = 'bold 32px Segoe UI, sans-serif'; g.fillText(c[1], x + 20, y + 86);
+    g.fillStyle = '#FF9DC8'; g.font = '16px Segoe UI, sans-serif'; g.fillText(c[2], x + 20, y + 120);
+  });
+  g.fillStyle = 'rgba(255,255,255,0.06)'; g.beginPath(); g.roundRect(44, 306, 992, 160, 16); g.fill();
+  g.fillStyle = '#FF9DC8'; g.font = 'bold 18px Segoe UI, sans-serif'; g.fillText('แยกตามแพลตฟอร์ม', 66, 340);
+  perPlat.forEach((p, i) => {
+    const x = 66 + i * 242, y = 366;
+    g.fillStyle = p.col; g.fillRect(x, y, 10, 74);
+    g.fillStyle = '#ffffff'; g.font = 'bold 20px Segoe UI, sans-serif'; g.fillText(p.name, x + 20, y + 22);
+    g.fillStyle = '#f3eee4'; g.font = 'bold 24px Segoe UI, sans-serif'; g.fillText(fmt(p.views) + ' วิว', x + 20, y + 52);
+    g.fillStyle = '#cfc6da'; g.font = '16px Segoe UI, sans-serif'; g.fillText(p.n + ' คลิป', x + 20, y + 74);
+  });
+  g.fillStyle = 'rgba(255,111,174,0.16)'; g.beginPath(); g.roundRect(44, 490, 992, 90, 16); g.fill();
+  g.fillStyle = '#FF9DC8'; g.font = 'bold 17px Segoe UI, sans-serif'; g.fillText('คลิป MVP เด่นสุด', 66, 522);
+  g.fillStyle = '#ffffff'; g.font = 'bold 22px Segoe UI, sans-serif';
+  g.fillText(mvp ? `${PLAT_NAME[mvp.platform]||mvp.platform} · ${String(mvp.title||'').slice(0,48)} (${fmt(mvp.views)} วิว)` : 'ยังไม่มีข้อมูลคลิป', 66, 558);
+  const a = document.createElement('a');
+  a.href = cv.toDataURL('image/png');
+  a.download = `Weekly_Digest_${todayIso()}.png`;
+  a.click();
+}
+
 R.home = function(){
-  const d = APP.dash;
-  const cur = (d && d.current) || {};
-  const dl = (d && d.deltas) || {};
-  const rng = (d && d.range) || {};
-  const health = (d && d.health) || {score:0, grade:'-', breakdown:[]};
-  const brief = (d && d.morning_brief) || {items:[]};
-  const ls = APP.leadSummary || {};
-  const ser = (d && d.series && d.series.current) || [];
-  const topPosts = (d && d.top_posts) || [];
-  const advisor = (d && d.advisor) || [];
-  const busy = APP.syncing;
-
-  return pageHead(
-    'แดชบอร์ดหลักผู้บริหาร',
-    d ? `ข้อมูลจริงฐานข้อมูล · ช่วง ${rng.start||'-'} ถึง ${rng.end||'-'} (${rng.compare_label||''})` : 'กำลังโหลดข้อมูลจากฐานข้อมูล PulseMetrics…',
-    `<a class="ghost" href="/report?${rangeQuery()}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--surf);color:var(--tx);text-decoration:none;font-size:13px;font-weight:600">${svg('file')} รายงาน PDF ↗</a>`
-  ) + rangeBarHtml(`
-    <a class="exp-btn xl" href="/api/export/excel?${rangeQuery()}" style="text-decoration:none">${expIcon('xl')} Excel 6 ชีต</a>
-    <button type="button" class="exp-btn gs" id="home-gs">${expIcon('gs')} ซิงก์ Google Sheets</button>
-    <button type="button" class="ghost" id="home-reload" style="padding:6px 10px;font-size:12.5px">${svg('refresh')} รีเฟรช</button>
-  `) + `
-  <div class="hero">
-    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
-      <div class="hs-ring" style="--p:${health.score||0}"><div>${health.score||0}</div></div>
-      <div>
-        <div class="chip ac" style="margin-bottom:5px">${svg('sparkles')} Marketing Health Score · เกรด ${E(health.grade||'-')} (ฟรี 0 โทเคน)</div>
-        <div style="font-size:19px;font-weight:800">ยอดขายปิดแล้ว ฿${fmt(ls.won_thb || cur.won_revenue)} · Pipeline ในมือ ฿${fmt(ls.pipeline_thb)}</div>
-        <div class="dim" style="margin-top:2px">ผู้เข้าชมเว็บ ${fmt(cur.visitors)} คน · ลูกค้าทักรวม ${fmt(cur.total_leads)} คน · ปิดการขาย ${fmt(ls.won || cur.won_deals)} ดีล</div>
-      </div>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button type="button" data-nav="stats">${svg('chart')} สถิติ &amp; วิเคราะห์</button>
-      <button type="button" class="ghost" data-nav="website">${plogo('ga4',16)} เว็บเพจ &amp; Google GA</button>
-    </div>
-  </div>
-
-  <div class="card" style="margin-bottom:14px;padding:13px 15px">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:9px">
-      <b style="font-size:14px;display:inline-flex;align-items:center;gap:6px">${svg('refresh')} ซิงก์ข้อมูลจริงจาก API 4 ช่องทาง &amp; ทางลัดเว็บเพจ</b>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button type="button" id="sync-all-live" ${busy?'disabled':''} style="padding:5px 11px;font-size:12px">${svg('refresh')} ${busy==='all'?'กำลังซิงก์ทั้งหมด…':'ซิงก์ทั้งหมด (GA4/GSC/FB/YT)'}</button>
-        <button type="button" class="ghost" data-nav="settings" style="padding:5px 10px;font-size:12px">${svg('settings')} ตั้งค่า API</button>
-      </div>
-    </div>
-    <div class="ops-row">
-      ${[['ga4','Google GA4','ga4'],['gsc','Search Console','gsc'],['facebook','Facebook Page','fb'],['youtube','YouTube','yt']].map(([k,lbl,ic]) => `
-        <button type="button" class="sync-btn ${busy===k?'busy':''}" data-lsync="${k}" ${busy?'disabled':''}>
-          ${plogo(ic,18)}<span>${busy===k?'กำลังซิงก์…':lbl}</span><span class="st-tm">ซิงก์จริง</span>
-        </button>`).join('')}
-      <button type="button" class="sync-btn" data-nav="website">${plogo('web',18)}<span>ดูเว็บเพจ &amp; GA4</span><span class="st-tm">เปิด →</span></button>
-    </div>
-    <div class="dim" style="margin-top:8px;font-size:11.5px">ซิงก์อัตโนมัติผ่าน API จริง 4 ช่องทาง (GA4, Search Console, Facebook, YouTube) · TikTok &amp; Instagram วัดยอดเข้าเว็บ/ทักแชทผ่านลิงก์ <code>/go/รหัสโพสต์</code></div>
-  </div>
-
-  <div class="grid g4" style="margin-bottom:14px">
-    <div class="card kpi"><div class="dim" style="display:flex;align-items:center;gap:6px">${plogo('ga4',17)} ผู้เข้าชมเว็บ (GA4)</div><div class="v">${fmt(cur.visitors)}</div>${deltaChip(dl.visitors)}</div>
-    <div class="card kpi"><div class="dim" style="display:flex;align-items:center;gap:6px">${plogo('gsc',17)} เสิร์ชเจอ Google (GSC)</div><div class="v">${fmt(cur.gsc_impressions)}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${deltaChip(dl.gsc_impressions)}<span class="dim">คลิก ${fmt(cur.gsc_clicks)}</span></div></div>
-    <div class="card kpi"><div class="dim" style="display:flex;align-items:center;gap:6px">${plogo('fb',17)}${plogo('yt',17)} ยอดวิว FB + YouTube</div><div class="v">${fmt((cur.fb_views||0)+(cur.yt_views||0))}</div><div class="dim">FB ${fmt(cur.fb_views)} · YT ${fmt(cur.yt_views)}</div></div>
-    <div class="card kpi"><div class="dim" style="display:flex;align-items:center;gap:6px">${svg('coins')} ลูกค้าทักรวม (Leads)</div><div class="v">${fmt(cur.total_leads)}</div>${deltaChip(dl.total_leads)}</div>
-  </div>
-
-  <div class="card" style="margin-bottom:14px">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
-      <h3 style="margin:0">${svg('trend')} กราฟแนวโน้มรายวันจากฐานข้อมูลจริง</h3>
-      <button type="button" class="ghost" data-nav="stats" style="padding:4px 10px;font-size:12px">วิเคราะห์เชิงลึก →</button>
-    </div>
-    ${multiLineChart(ser.map(x => x.label), [
-      {name:'ผู้เข้าชมเว็บ (GA4)', color:'#F9AB00', vals:ser.map(x => x.visitors||0)},
-      {name:'Facebook Views', color:'#1877F2', vals:ser.map(x => x.fb_views||0)},
-      {name:'YouTube Views', color:'#FF0000', vals:ser.map(x => x.yt_views||0)},
-    ])}
-  </div>
-
-  <div class="grid g2" style="margin-bottom:14px">
-    <div class="card">
-      <h3>${svg('check-circle')} Morning Brief งานด่วนวันนี้</h3>
-      ${(brief.items || []).map(it => `<div class="row"><span class="chip ${it.level==='urgent'?'bad':it.level==='warn'?'warn':'ok'}">${E(it.badge||'งาน')}</span><span class="t">${E(it.text)}</span></div>`).join('') || '<div class="dim">ไม่มีงานค้างเร่งด่วนในตอนนี้ ✓</div>'}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-        <button type="button" class="ghost" data-nav="post" style="font-size:12px">ไปดูปฏิทิน &amp; โพสต์ →</button>
-        <button type="button" class="ghost" data-nav="inbox" style="font-size:12px">ไปตอบคอมเมนต์ →</button>
-      </div>
-    </div>
-    <div class="card">
-      <h3>${svg('sparkles')} คำแนะนำต่อยอดจากข้อมูลจริง (ฟรี 0 โทเคน)</h3>
-      ${advisor.slice(0,3).map(a => `<div class="row" style="align-items:flex-start"><span class="chip ${a.priority==='high'?'warn':'ac'}">${E(a.label)}</span><div class="t"><b style="font-size:13px">${E(a.title)}</b><div class="dim">${E(a.action)}</div></div></div>`).join('') || '<div class="dim">เมื่อมีข้อมูลโพสต์/เว็บ ระบบจะวิเคราะห์จุดต่อยอดให้อัตโนมัติ</div>'}
-    </div>
-  </div>
-
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
-      <h3 style="margin:0">${svg('trophy')} โพสต์ที่สร้างลูกค้าทักมากที่สุด (Post-to-Lead Attribution)</h3>
-      <button type="button" class="ghost" data-nav="post" style="padding:4px 10px;font-size:12px">จัดการโพสต์ทั้งหมด →</button>
-    </div>
-    <div style="overflow-x:auto">
-      <table>
-        <thead><tr><th>แพลตฟอร์ม</th><th>หัวข้อโพสต์</th><th>รหัสติดตาม</th><th>ยอดวิว</th><th>คลิกเว็บ</th><th>ลูกค้าทัก</th><th>ยอดขาย (฿)</th></tr></thead>
-        <tbody>${topPosts.slice(0,6).map(p => `<tr>
-          <td>${plogo(p.platform,16)} ${E(p.platform)}</td>
-          <td><b>${E(p.title)}</b></td>
-          <td><code>/go/${E(p.tracking_code)}</code></td>
-          <td>${fmt(p.views)}</td>
-          <td>${fmt(p.web_clicks)}</td>
-          <td><span class="chip ok">${fmt(p.effective_leads)} คน</span></td>
-          <td><b>฿${fmt(p.revenue_thb)}</b></td>
-        </tr>`).join('') || '<tr><td colspan="7" class="dim" style="text-align:center;padding:16px">ยังไม่มีโพสต์ในฐานข้อมูล — เพิ่มโพสต์ได้ในหน้า "ปฏิทิน &amp; โพสต์วัดผล"</td></tr>'}</tbody>
-      </table>
-    </div>
-  </div>`;
-};
-W.home = function(){
-  if (!APP.dash || APP.dashKey !== rangeQuery()) loadDash(false);
-  wireRangeBar(() => loadDash(true));
-  if ($('home-reload')) $('home-reload').onclick = () => loadDash(true);
-  if ($('home-gs')) $('home-gs').onclick = syncGSheetsNow;
-  if ($('sync-all-live')) $('sync-all-live').onclick = () => syncConnector('all');
-  $('page').querySelectorAll('[data-lsync]').forEach(b => b.onclick = () => syncConnector(b.dataset.lsync));
-};
-
-// ---------- 2. WEBSITE & GOOGLE GA4 (Separate Sidebar Menu — Live) ----------
-R.website = function(){
-  const d = APP.web || {};
-  const c = d.current || {};
-  const dl = d.deltas || {};
-  const rng = d.range || {};
-  const ws = APP.ws || {};
-  const saCfg = ws.api_config_status && ws.api_config_status.google_service_account_json && ws.api_config_status.google_service_account_json.configured;
-  const wsId = ws.id || (APP.me && APP.me.workspace_id) || 1;
-  const origin = (location.origin && location.origin !== 'null') ? location.origin : 'http://127.0.0.1:8090';
-  const snippet = `<script src="${origin}/tracker.js" data-workspace="${wsId}"><` + `/script>`;
-  const pages = d.pages || [];
-  const keywords = d.keywords || [];
-  const channels = d.channels || [];
-  const events = d.recent_events || [];
-  const q = (APP.webQuery || '').trim().toLowerCase();
-  const fPages = q ? pages.filter(p => (String(p.path||'') + ' ' + String(p.title||'')).toLowerCase().includes(q)) : pages;
-  const fKws = q ? keywords.filter(k => (String(k.keyword||'') + ' ' + String(k.landing_page||'')).toLowerCase().includes(q)) : keywords;
-  const chColors = ['#2563eb','#1877f2','#1baf7a','#ef4444','#f59e0b','#7c3aed','#06b6d4'];
-  const chSlices = channels.map((ch, i) => ({name:ch.channel, val:Number(ch.users||0), color:chColors[i%chColors.length]}));
-  const totCh = Math.max(1, chSlices.reduce((a,b) => a + b.val, 0));
-
-  const mMap = {
-    visitors:{label:'ผู้เข้าชมเว็บ (GA4 Users)', color:'#f59e0b', unit:' คน'},
-    gsc_imp:{label:'เสิร์ชเจอบน Google (GSC)', color:'#2563eb', unit:' ครั้ง'},
-    leads:{label:'ลูกค้าทักรวม (Leads)', color:'#1baf7a', unit:' คน'},
-  };
-  const mKey = mMap[prefs.webMetric] ? prefs.webMetric : 'visitors';
-  const mInfo = mMap[mKey];
-  const serCur = (APP.dash && APP.dash.series && APP.dash.series.current) || [];
-  const serPrv = (APP.dash && APP.dash.series && APP.dash.series.previous) || [];
-  const serLines = [{name:mInfo.label+' (ช่วงนี้)', color:mInfo.color, vals:serCur.map(x => Number(x[mKey]||0))}];
-  if (serPrv.length) serLines.push({name:mInfo.label+' (ช่วงก่อน)', color:'#94a3b8', dash:true, vals:serCur.map((_,i) => Number((serPrv[i] && serPrv[i][mKey]) || 0))});
-
-  const rightBtns = `
-    <button type="button" class="sync-btn ${APP.syncing==='ga4'?'busy':''}" id="web-sync-ga4" ${APP.syncing?'disabled':''}>${plogo('ga4',17)} <span>${APP.syncing==='ga4'?'กำลังซิงก์ GA4…':'ซิงก์ Google GA4'}</span></button>
-    <button type="button" class="sync-btn ${APP.syncing==='gsc'?'busy':''}" id="web-sync-gsc" ${APP.syncing?'disabled':''}>${plogo('web',17)} <span>${APP.syncing==='gsc'?'กำลังซิงก์ GSC…':'ซิงก์ Search Console'}</span></button>
-    <button type="button" class="ghost" id="web-cfg-btn">${svg('settings')} ตั้งค่า GA4</button>
-    <a class="ghost" href="/site" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--surf);color:var(--tx);text-decoration:none;font-size:13px;font-weight:600">${svg('link')} เว็บทดสอบ (/site) ↗</a>`;
-
-  return pageHead('เว็บเพจ & Google Analytics (GA4)', `${ws.website_url ? ws.website_url + ' · ' : ''}ช่วง ${rng.start||'-'} ถึง ${rng.end||'-'} · ${rng.compare_label||''}`, rightBtns) +
-  rangeBarHtml(`
-    <a class="exp-btn xl" href="/api/export/excel?${rangeQuery()}" style="text-decoration:none">${expIcon('xl')} Excel 6 ชีต</a>
-    <button type="button" class="ghost" id="web-reload" style="padding:6px 10px;font-size:12.5px">${svg('refresh')} รีเฟรช</button>
-  `) + `
-  <div class="card" style="margin-bottom:14px;padding:10px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px">
-    <span class="chip ok">เชื่อมต่อฐานข้อมูล PulseMetrics จริง</span>
-    <span class="chip">${plogo('ga4',14)} GA4: <b>${E(ws.ga4_property_id || 'ยังไม่ระบุ Property ID')}</b></span>
-    <span class="chip">${plogo('web',14)} GSC: <b>${E(ws.gsc_site_url || 'ยังไม่ระบุ Site URL')}</b></span>
-    <span class="chip ${saCfg?'ok':'warn'}">${saCfg?'Google Service Account พร้อมซิงก์ ✓':'ยังไม่ได้ใส่ Service Account JSON'}</span>
-  </div>
-
-  <div class="grid g4" style="margin-bottom:14px">
-    <div class="card kpi"><div class="dim" style="display:flex;align-items:center;gap:6px">${plogo('ga4',17)} ผู้เข้าชมเว็บ (GA4 Users)</div><div class="v">${fmt(c.visitors)}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${deltaChip(dl.visitors)}<span class="dim">${fmt(c.sessions)} Sessions</span></div></div>
-    <div class="card kpi"><div class="dim" style="display:flex;align-items:center;gap:6px">${plogo('web',17)} ยอดเปิดดูหน้าเว็บ (Pageviews)</div><div class="v">${fmt(c.pageviews)}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${deltaChip(dl.pageviews)}<span class="dim">Bounce ${c.bounce_rate||0}%</span></div></div>
-    <div class="card kpi"><div class="dim" style="display:flex;align-items:center;gap:6px">${svg('search')} เสิร์ชเจอบน Google (GSC)</div><div class="v">${fmt(c.gsc_impressions)}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${deltaChip(dl.gsc_impressions)}<span class="dim">อันดับ #${c.gsc_position||0}</span></div></div>
-    <div class="card kpi"><div class="dim" style="display:flex;align-items:center;gap:6px">${svg('target')} คลิกจาก Google / ทักจากเว็บ</div><div class="v">${fmt(c.gsc_clicks)}</div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip ac">CTR ${c.gsc_ctr||0}%</span><span class="chip ok">ทักจากเว็บ ${fmt(c.web_leads)} คน</span></div></div>
-  </div>
-
-  <div class="tabs">
-    <button type="button" class="tab-btn ${prefs.webSub==='overview'?'on':''}" data-wsub="overview">${plogo('ga4',15)} ภาพรวม GA4 &amp; ช่องทางเข้าเว็บ</button>
-    <button type="button" class="tab-btn ${prefs.webSub==='pages'?'on':''}" data-wsub="pages">${svg('file')} หน้าเว็บเพจทั้งหมด (${pages.length})</button>
-    <button type="button" class="tab-btn ${prefs.webSub==='gsc'?'on':''}" data-wsub="gsc">${svg('search')} คีย์เวิร์ด Google (${keywords.length})</button>
-    <button type="button" class="tab-btn ${prefs.webSub==='tracker'?'on':''}" data-wsub="tracker">${svg('link')} โค้ดติดเว็บ &amp; เหตุการณ์สด (${events.length})</button>
-  </div>
-
-  ${prefs.webSub === 'overview' ? `
-  <div class="grid g21" style="margin-bottom:14px">
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-        <h3 style="margin:0">${svg('trend')} แนวโน้มเทียบช่วงก่อนหน้า (${E(rng.compare_label||'')})</h3>
-        <div style="display:flex;gap:5px;flex-wrap:wrap">${[['visitors','GA4 Users'],['gsc_imp','เสิร์ชเจอ Google'],['leads','ลูกค้าทัก']].map(([k,l])=>`<button type="button" class="tab-btn ${mKey===k?'on':''}" data-wmet="${k}" style="padding:3px 10px;font-size:12px">${l}</button>`).join('')}</div>
-      </div>
-      ${multiLineChart(serCur.map(x => x.label), serLines, mInfo.unit)}
-    </div>
-    <div class="card">
-      <h3>${svg('globe')} ช่องทางที่ลูกค้าเข้าเว็บ (Traffic Sources)</h3>
-      ${chSlices.length ? `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">${donutSvg(chSlices,'ผู้เข้าชม')}<div style="flex:1;min-width:170px">${channels.map((ch,i)=>`<div class="row" style="padding:6px 0"><span class="pd" style="background:${chColors[i%chColors.length]}"></span><span class="t ell"><b>${E(ch.channel)}</b><div class="dim">${fmt(ch.users)} คน · ทัก ${fmt(ch.leads)} (${ch.conv_pct||0}%)</div></span><b>${ch.share_pct||Math.round(100*(ch.users||0)/totCh)}%</b></div>`).join('')}</div></div>` : '<div class="dim">ยังไม่มีข้อมูลช่องทางเข้าเว็บ</div>'}
-    </div>
-  </div>
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0">${svg('file')} หน้าเว็บเพจยอดนิยม (Top Pages)</h3><button type="button" class="ghost" data-wsub="pages" style="padding:4px 10px;font-size:12px">ดูทั้งหมด (${pages.length}) →</button></div>
-    <div style="overflow-x:auto"><table><thead><tr><th>หน้าเว็บเพจ (Path)</th><th>Pageviews</th><th>Users</th><th>Bounce %</th><th>เสิร์ชเจอ</th><th>คลิก (CTR)</th><th>อันดับ</th><th>คลิกปุ่มทัก</th></tr></thead>
-    <tbody>${pages.slice(0,8).map(p=>`<tr><td><b>${E(p.path)}</b><div class="dim">${E(p.title||'')}</div></td><td><b>${fmt(p.pageviews)}</b></td><td>${fmt(p.users)}</td><td><span class="chip ${Number(p.bounce_rate)>=52?'warn':'ok'}">${p.bounce_rate||0}%</span></td><td>${fmt(p.gsc_impressions)}</td><td>${fmt(p.gsc_clicks)} <span class="dim">(${p.gsc_ctr||0}%)</span></td><td>#${p.gsc_position||0}</td><td><span class="chip ok">${fmt(p.cta_clicks)}</span></td></tr>`).join('') || '<tr><td colspan="8" class="dim" style="text-align:center;padding:16px">ยังไม่มีข้อมูลหน้าเว็บในช่วงนี้</td></tr>'}</tbody></table></div>
-  </div>` : prefs.webSub === 'pages' ? `
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">${svg('file')} ตารางหน้าเว็บเพจทั้งหมด</h3><input id="web-search" value="${E(APP.webQuery)}" placeholder="ค้นหา Path หรือชื่อหน้าเว็บ…" style="max-width:260px"></div>
-    <div style="overflow-x:auto"><table><thead><tr><th>หน้าเว็บเพจ (Path)</th><th>Pageviews</th><th>Users</th><th>Bounce %</th><th>เสิร์ชเจอ</th><th>คลิก (CTR)</th><th>อันดับ</th><th>คลิกปุ่มทัก</th></tr></thead>
-    <tbody>${fPages.map(p=>`<tr><td><b>${E(p.path)}</b><div class="dim">${E(p.title||'')}</div></td><td><b>${fmt(p.pageviews)}</b></td><td>${fmt(p.users)}</td><td><span class="chip ${Number(p.bounce_rate)>=52?'warn':'ok'}">${p.bounce_rate||0}%</span></td><td>${fmt(p.gsc_impressions)}</td><td>${fmt(p.gsc_clicks)} <span class="dim">(${p.gsc_ctr||0}%)</span></td><td>#${p.gsc_position||0}</td><td><span class="chip ok">${fmt(p.cta_clicks)}</span></td></tr>`).join('') || '<tr><td colspan="8" class="dim" style="text-align:center;padding:16px">ไม่พบข้อมูล</td></tr>'}</tbody></table></div>
-  </div>` : prefs.webSub === 'gsc' ? `
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">${svg('search')} คีย์เวิร์ด Google Search Console</h3><input id="web-search" value="${E(APP.webQuery)}" placeholder="ค้นหาคีย์เวิร์ด…" style="max-width:260px"></div>
-    <div style="overflow-x:auto"><table><thead><tr><th>คีย์เวิร์ด</th><th>หน้าปลายทาง</th><th>เสิร์ชเจอ</th><th>คลิก</th><th>CTR %</th><th>อันดับ</th><th>โอกาสต่อยอด</th></tr></thead>
-    <tbody>${fKws.map(k=>{const pos=Number(k.avg_position||0),ctr=Number(k.ctr||0);const opp=(pos>=4&&pos<=12)?'<span class="chip warn">ดันขึ้น Top 3</span>':(Number(k.impressions||0)>=3000&&ctr<4)?'<span class="chip ac">ปรับ Title เพิ่มคลิก</span>':'<span class="chip ok">ผลงานดี</span>';return `<tr><td><b>${E(k.keyword)}</b></td><td><code>${E(k.landing_page||'/')}</code></td><td>${fmt(k.impressions)}</td><td><b>${fmt(k.clicks)}</b></td><td>${ctr}%</td><td>#${pos}</td><td>${opp}</td></tr>`;}).join('') || '<tr><td colspan="7" class="dim" style="text-align:center;padding:16px">ยังไม่มีข้อมูลคีย์เวิร์ด</td></tr>'}</tbody></table></div>
-  </div>` : `
-  <div class="grid g2">
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0">${svg('link')} โค้ดวัดผลหน้าเว็บจริง (1 บรรทัด)</h3><button type="button" class="ghost" id="web-cp-snip" style="padding:4px 10px;font-size:12px">${svg('copy')} คัดลอกโค้ด</button></div>
-      <pre style="margin:0 0 10px;padding:11px 13px;border-radius:10px;background:var(--surf2);border:1px solid var(--bd);overflow-x:auto;font-size:12.5px"><code>${E(snippet)}</code></pre>
-      <div class="dim" style="margin-bottom:10px">วางโค้ดนี้ในแท็ก <code>&lt;head&gt;</code> ของเว็บจริง เพื่อเก็บยอดเปิดดูหน้าเว็บ, แหล่งที่มา UTM และยอดกดปุ่มทักแชทแบบเรียลไทม์เข้า PulseMetrics ทันที</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="exp-btn csv" href="/site" target="_blank" rel="noopener" style="text-decoration:none">${svg('globe')} เปิดเว็บทดสอบ (/site) ↗</a>
-        <button type="button" class="ghost" id="web-cfg-btn2">${plogo('ga4',15)} ตั้งค่าเชื่อมต่อ GA4</button>
-      </div>
-    </div>
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0">${svg('clock')} เหตุการณ์สดล่าสุด (${events.length})</h3><button type="button" class="ghost" id="web-reload2" style="padding:4px 10px;font-size:12px">${svg('refresh')} รีเฟรช</button></div>
-      <div style="max-height:290px;overflow-y:auto">${events.map(ev=>`<div class="row" style="padding:7px 0"><span class="chip ${ev.event_type==='pageview'?'':'ok'}">${E(ev.event_type||'pageview')}</span><span class="t ell"><b>${E(ev.path||'/')}</b> ${ev.tracking_code?`<span class="chip ac">${E(ev.tracking_code)}</span>`:''}</span><span class="dim">${E(ev.created_at||'')}</span></div>`).join('') || '<div class="dim" style="padding:14px 0">ยังไม่มีเหตุการณ์สด — ลองเปิด /site แล้วคลิกทดสอบ</div>'}</div>
-    </div>
-  </div>`}`;
-};
-W.website = function(){
-  if (!APP.web || APP.webKey !== rangeQuery()) loadWebsite(false);
-  wireRangeBar(() => loadWebsite(true));
-  $('page').querySelectorAll('[data-wsub]').forEach(x => x.onclick = () => { prefs.webSub = x.dataset.wsub; savePrefs(); renderPage(); });
-  $('page').querySelectorAll('[data-wmet]').forEach(x => x.onclick = () => { prefs.webMetric = x.dataset.wmet; savePrefs(); renderPage(); });
-  if ($('web-sync-ga4')) $('web-sync-ga4').onclick = () => syncConnector('ga4');
-  if ($('web-sync-gsc')) $('web-sync-gsc').onclick = () => syncConnector('gsc');
-  if ($('web-cfg-btn')) $('web-cfg-btn').onclick = openGaSettingsModal;
-  if ($('web-cfg-btn2')) $('web-cfg-btn2').onclick = openGaSettingsModal;
-  if ($('web-reload')) $('web-reload').onclick = () => loadWebsite(true);
-  if ($('web-reload2')) $('web-reload2').onclick = () => loadWebsite(true);
-  if ($('web-search')) $('web-search').oninput = e => {
-    APP.webQuery = e.target.value; renderPage();
-    const el = $('web-search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
-  };
-  if ($('web-cp-snip')) $('web-cp-snip').onclick = async () => {
-    const wsId = (APP.ws && APP.ws.id) || (APP.me && APP.me.workspace_id) || 1;
-    const origin = (location.origin && location.origin !== 'null') ? location.origin : 'http://127.0.0.1:8090';
-    const ok = await copyTextSafe(`<script src="${origin}/tracker.js" data-workspace="${wsId}"><` + `/script>`);
-    toast(ok ? 'คัดลอกโค้ด /tracker.js เรียบร้อย ✓' : 'คัดลอกไม่สำเร็จ', ok ? 'ok' : 'warn');
-  };
-};
-
-// ---------- 3. STATS (Deep Analytics — Live) ----------
-R.stats = function(){
   const d = APP.dash || {};
   const cur = d.current || {};
-  const dl = d.deltas || {};
-  const rng = d.range || {};
-  const serCur = (d.series && d.series.current) || [];
-  const serPrv = (d.series && d.series.previous) || [];
-  const channels = d.channels || [];
+  const ser = (d.series && d.series.current) || [];
+  const ls = APP.leadSummary || {};
   const posts = APP.posts.length ? APP.posts : (d.top_posts || []);
-  const chColors = ['#2563eb','#1877f2','#1baf7a','#ef4444','#f59e0b','#7c3aed'];
-  const mOpts = {
-    visitors:['ผู้เข้าชมเว็บ (GA4)','#F9AB00',' คน'],
-    fb_views:['ยอดวิว Facebook','#1877F2',' วิว'],
-    yt_views:['ยอดวิว YouTube','#FF0000',' วิว'],
-    gsc_imp:['เสิร์ชเจอ Google','#2563EB',' ครั้ง'],
-    leads:['ลูกค้าทักรวม','#1baf7a',' คน'],
-  };
-  const [mLbl, mCol, mUnit] = mOpts[statsMetric] || mOpts.visitors;
-  const lines = [{name:mLbl+' (ช่วงนี้)', color:mCol, vals:serCur.map(x => Number(x[statsMetric]||0))}];
-  if (serPrv.length) lines.push({name:mLbl+' (ช่วงก่อน)', color:'#94a3b8', dash:true, vals:serCur.map((_,i) => Number((serPrv[i] && serPrv[i][statsMetric]) || 0))});
+  const cal = APP.calendar || [];
+  const openCm = APP.comments.filter(c => !c.replied).length;
+  const newDm = Number(ls.new || 0);
+  const nextCal = cal.filter(x => x.status !== 'published').slice(0, 4);
+  const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || APP.ws || {name:'PulseMetrics'};
+  const wsName = curWs.name || 'PulseMetrics';
+  const hide = prefs.homeHide || {};
+  const busy = APP.syncing;
 
-  return pageHead('สถิติ & วิเคราะห์เชิงลึก', `เทียบช่วงเวลา WoW / MoM / YoY · ${rng.start||'-'} ถึง ${rng.end||'-'}`,
-    `<button type="button" class="ghost" data-nav="website">${plogo('ga4',15)} เว็บเพจ &amp; Google GA</button>`) +
-  rangeBarHtml(`<button type="button" class="ghost" id="st-reload" style="padding:6px 10px;font-size:12.5px">${svg('refresh')} รีเฟรช</button>`) + `
-  <div class="grid g4" style="margin-bottom:14px">
-    <div class="card kpi"><div class="dim">ยอดเข้าชมเว็บ (GA4)</div><div class="v">${fmt(cur.visitors)}</div>${deltaChip(dl.visitors)}</div>
-    <div class="card kpi"><div class="dim">ยอดวิว Facebook</div><div class="v">${fmt(cur.fb_views)}</div>${deltaChip(dl.fb_views)}</div>
-    <div class="card kpi"><div class="dim">ยอดวิว YouTube</div><div class="v">${fmt(cur.yt_views)}</div>${deltaChip(dl.yt_views)}</div>
-    <div class="card kpi"><div class="dim">ลูกค้าทักรวม / ปิดยอด</div><div class="v">${fmt(cur.total_leads)}</div><span class="chip ok">ปิดยอด ฿${fmt(cur.won_revenue)}</span></div>
-  </div>
-  <div class="grid g21" style="margin-bottom:14px">
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
-        <h3 style="margin:0">${svg('trend')} เปรียบเทียบช่วงเวลา (${E(rng.compare_label||'')})</h3>
-        <div style="display:flex;gap:5px;flex-wrap:wrap">${Object.keys(mOpts).map(k=>`<button type="button" class="tab-btn ${statsMetric===k?'on':''}" data-sm="${k}" style="padding:3px 9px;font-size:12px">${mOpts[k][0]}</button>`).join('')}</div>
+  const hr = new Date().getHours();
+  const gr = hr>=5&&hr<12 ? 'สวัสดีตอนเช้า' : hr>=12&&hr<17 ? 'สวัสดีตอนบ่าย' : hr>=17&&hr<21 ? 'สวัสดีตอนเย็น' : 'สวัสดีตอนดึก';
+  const WD = ['วันอาทิตย์','วันจันทร์','วันอังคาร','วันพุธ','วันพฤหัสบดี','วันศุกร์','วันเสาร์'];
+  const MO = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const now = new Date();
+  const dtxt = `${WD[now.getDay()]}ที่ ${now.getDate()} ${MO[now.getMonth()]} ${now.getFullYear()+543}`;
+
+  const totalViews = (cur.fb_views || 0) + (cur.yt_views || 0) + posts.filter(p => !['facebook','youtube'].includes((p.platform||'').toLowerCase())).reduce((a,b) => a + Number(b.views||0), 0);
+  const pubDays = new Set(posts.map(p => String(p.published_at||'').slice(0,10)).filter(Boolean)).size;
+  const todoList = [];
+  if (newDm) todoList.push({level:'bad', text:`แชท & ติดต่องานใหม่รอตอบ ${newDm} ราย`, go:'dm', btn:'เปิดแชท'});
+  if (openCm) todoList.push({level:'warn', text:`คอมเมนต์แฟนคลับที่ยังไม่ได้ตอบ ${openCm} รายการ`, go:'inbox', btn:'ตอบคอมเมนต์'});
+  if (!nextCal.length) todoList.push({level:'warn', text:'ปฏิทินคิวลงคลิปว่างอยู่ — เพิ่มคิวลงคลิปรอบถัดไป', go:'post', btn:'จัดคิวลงคลิป'});
+  else todoList.push({level:'ok', text:`มีคิวรอลงในปฏิทิน ${nextCal.length} คลิป (ถัดไป ${thDate(nextCal[0].plan_date)})`, go:'post', btn:'ดูปฏิทิน'});
+
+  const brief = todoList.slice(0, 3);
+  const chStats = d.channel_stats || {};
+  const chFol = chStats.followers || {};
+  const totalFollowers = Number(chStats.total_followers || 0);
+  const perPlat = PLAT_LIST.map(pl => {
+    const pRows = posts.filter(x => (x.platform||'').toLowerCase() === pl.k);
+    let views = pRows.reduce((a,b) => a + Number(b.views||0), 0);
+    if (pl.k === 'facebook' && cur.fb_views) views = Math.max(views, Number(cur.fb_views));
+    if (pl.k === 'youtube' && cur.yt_views) views = Math.max(views, Number(cur.yt_views));
+    const med = medianOf(pRows.map(x => x.views));
+    const fObj = chFol[pl.k] || {};
+    const fPts = (fObj.points || []).map(x => Number(x[1]||0));
+    const sp = fPts.length >= 2 ? fPts : (pl.k === 'facebook' ? ser.map(x => Number(x.fb_views||0)) : pl.k === 'youtube' ? ser.map(x => Number(x.yt_views||0)) : pRows.slice(0,10).map(x => Number(x.views||0)).reverse());
+    return {...pl, n:pRows.length, views, med, fol:Number(fObj.now||0), rate:fObj.rate, sp};
+  });
+
+  // Daily Game Plan (persisted per day)
+  const planKey = 'plan_' + todayIso();
+  const planDone = lsGet(planKey, {});
+  const planItems = [
+    {key:'dm', text:`เช็กและตอบแชท & ติดต่องาน (${newDm} ใหม่)`, go:'dm', btn:'เปิดแชท'},
+    {key:'cm', text:`ตอบคอมเมนต์แฟนคลับ (${openCm} รอตอบ)`, go:'inbox', btn:'เปิดคอมเมนต์'},
+    {key:'post', text:`ตรวจคิวลงคลิปวันนี้ / เพิ่มคิวในปฏิทิน (${nextCal.length} คิว)`, go:'post', btn:'ปฏิทิน'},
+    {key:'stats', text:'เช็กคลิปกำลังพุ่งและสถิติเทียบยอดวิวปกติ', go:'stats', btn:'ดูสถิติ'},
+  ];
+  const nDone = planItems.filter(x => planDone[x.key]).length;
+  const pPct = Math.round(100 * nDone / planItems.length);
+
+  // Content Pipeline 4 cols
+  const pipeCols = [
+    {label:'ไอเดียที่จดไว้', n:APP.ideas.length, sub:'สมุดจดไอเดีย (Alt+N)', go:'ideas', samples:APP.ideas.slice(0,2).map(x=>x.title)},
+    {label:'วางแผนในปฏิทิน', n:cal.filter(x=>x.status==='planned').length, sub:'รอถ่ายทำ / ตัดต่อ', go:'post', samples:cal.filter(x=>x.status==='planned').slice(0,2).map(x=>x.title)},
+    {label:'กำลังทำ', n:cal.filter(x=>x.status==='in_progress').length, sub:'กำลังเตรียมลงช่อง', go:'post', samples:cal.filter(x=>x.status==='in_progress').slice(0,2).map(x=>x.title)},
+    {label:'ลงแล้วในฐานข้อมูล', n:posts.length, sub:'ติดตามยอดวิว & ลีดจริง', go:'stats', samples:posts.slice(0,2).map(x=>x.title)},
+  ];
+
+  const mvp = [...posts].sort((a,b) => Number(b.views||0) - Number(a.views||0))[0] || null;
+  const spikes = getHomeSpikes();
+  const quickTiles = [
+    {k:'stats', ic:'chart', title:'สถิติ & วิเคราะห์', sub:'เทียบยอดวิวปกติ · แนวโน้ม · ทดลอง A/B', bd:''},
+    {k:'marketing', ic:'megaphone', title:'การตลาด & กลยุทธ์', sub:'แคปชันได้ผล · คลังฮุกปัง · ส่องคู่แข่ง', bd:''},
+    {k:'goal', ic:'target', title:'เป้าหมาย & YPP', sub:'เกณฑ์เปิดสร้างรายได้ · What-If Simulator', bd:''},
+    {k:'post', ic:'upload', title:'ปฏิทิน & ลงคลิป', sub:'TikTok + FB + YT + IG & ตารางคิว', bd:nextCal.length ? String(nextCal.length) : ''},
+    {k:'dm', ic:'send', title:'แชท & ติดต่องาน', sub:'DM สปอนเซอร์ · เรทการ์ด · ใบเสนอราคา', bd:newDm ? String(newDm) : ''},
+    {k:'inbox', ic:'chats', title:'คอมเมนต์ & แฟนคลับ', sub:'ทุกแพลตฟอร์ม · ขุดไอเดีย · แฟนคลับ VIP', bd:openCm ? String(openCm) : ''},
+  ];
+
+  const hs = ['overview','kpis','kanban','plan','digest','spikes'].includes(prefs.homeSub) ? prefs.homeSub : 'overview';
+
+  if (hs === 'kpis') return `
+  <div class="card" id="hsec-kpis" style="margin-bottom:14px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <div><b style="font-size:17px">สถิติ &amp; ดึงข้อมูลแต่ละแพลตฟอร์ม</b> <div class="dim" style="font-size:12.5px">YouTube · TikTok · Facebook · Instagram · เว็บไซต์ · Google GA4</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="ghost" id="home-mail-sync" ${busy?'disabled':''} style="padding:5px 10px;font-size:12px">${svg('download')} ซิงก์ข้อมูลจริงจาก Mail</button>
+        <button type="button" class="ghost" id="home-cfg-ga4" style="padding:5px 10px;font-size:12px">${plogo('ga4',15)} ตั้งค่า GA4</button>
+        <button type="button" id="sync-all-live" ${busy?'disabled':''} style="padding:5px 11px;font-size:12px">${svg('refresh')} ${busy?'กำลังดึงข้อมูล…':'ดึงข้อมูลทั้งหมด'}</button>
       </div>
-      ${multiLineChart(serCur.map(x => x.label), lines, mUnit)}
+    </div>
+    <div class="grid g3">
+      ${perPlat.map(p => `<div class="card" style="padding:13px 15px;background:var(--surf3)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+          <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px">${plogo(p.k,19)} ${p.name}</span>
+          ${(p.k==='facebook'||p.k==='youtube'||p.k==='instagram')?`<button type="button" class="ghost" data-lsync="${p.k}" ${busy?'disabled':''} style="padding:2px 8px;font-size:11.5px">ซิงก์</button>`:`<button type="button" class="ghost" data-nav="settings" style="padding:2px 8px;font-size:11.5px">นำเข้า</button>`}
+        </div>
+        <div style="font-size:23px;font-weight:800;margin-top:8px;font-variant-numeric:tabular-nums">${p.fol ? `${fmt(p.fol)} <span class="dim" style="font-size:12.5px;font-weight:500">ผู้ติดตาม</span>` : `${fmt(p.views)} <span class="dim" style="font-size:12.5px;font-weight:500">วิว</span>`}</div>
+        <div class="dim" style="font-size:12px">${p.fol ? `${fmt(p.views)} วิว · ` : ''}${p.n} คลิป · วิวปกติ ${fmt(p.med)}</div>
+        ${sparkSvg(p.sp, p.col)}
+      </div>`).join('')}
+      <div class="card" style="padding:13px 15px;background:var(--surf3)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+          <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px">${plogo('web',19)} เว็บไซต์ (Search Console)</span>
+          <button type="button" class="ghost" data-lsync="gsc" ${busy?'disabled':''} style="padding:2px 8px;font-size:11.5px">ซิงก์</button>
+        </div>
+        <div style="font-size:23px;font-weight:800;margin-top:8px;font-variant-numeric:tabular-nums">${fmt(cur.gsc_impressions)} <span class="dim" style="font-size:12.5px;font-weight:500">เสิร์ชเจอ</span></div>
+        <div class="dim" style="font-size:12px">คลิก ${fmt(cur.gsc_clicks)} · CTR ${cur.gsc_ctr||0}% · อันดับ #${cur.gsc_position||0}</div>
+        ${sparkSvg(ser.map(x => Number(x.gsc_imp||0)), '#2563EB')}
+      </div>
+      <div class="card" style="padding:13px 15px;background:var(--surf3)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+          <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px">${plogo('ga4',19)} Google GA4</span>
+          <button type="button" class="ghost" data-lsync="ga4" ${busy?'disabled':''} style="padding:2px 8px;font-size:11.5px">ซิงก์</button>
+        </div>
+        <div style="font-size:23px;font-weight:800;margin-top:8px;font-variant-numeric:tabular-nums">${fmt(cur.visitors)} <span class="dim" style="font-size:12.5px;font-weight:500">ผู้เข้าชม</span></div>
+        <div class="dim" style="font-size:12px">${fmt(cur.pageviews)} Pageviews · ${fmt(cur.sessions)} Sessions · ทัก ${fmt(cur.web_leads)}</div>
+        ${sparkSvg(ser.map(x => Number(x.visitors||0)), '#F9AB00')}
+      </div>
+    </div>
+  </div>`;
+
+  if (hs === 'kanban') return `
+  <div class="card" id="hsec-kanban">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+      <div><b style="font-size:17px">กระดานติดตามงานผลิตคลิป (Content Pipeline)</b> <div class="dim" style="font-size:12.5px">คลิกแต่ละช่องเพื่อไปทำต่อทันที</div></div>
+      <span class="chip ok">สายพานทำงานปกติ ✓</span>
+    </div>
+    <div class="pipe-grid">
+      ${pipeCols.map(c => `<div class="pipe-col" data-pipego="${c.go}">
+        <div class="dim" style="font-size:12px;font-weight:700">${E(c.label)}</div>
+        <div class="pipe-num">${fmt(c.n)}</div>
+        <div class="dim" style="font-size:11.5px">${E(c.sub)}</div>
+        ${c.samples.map(s => `<div class="pipe-samp">• ${E(s)}</div>`).join('')}
+      </div>`).join('')}
+    </div>
+  </div>`;
+
+  if (hs === 'plan') return `
+  <div class="card" id="hsec-plan" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div><b style="font-size:17px">แผนงานวันนี้ (Daily Game Plan)</b> <div class="dim" style="font-size:12.5px">ติ๊กเสร็จได้ทุกข้อ (รีเซ็ตอัตโนมัติทุกเช้า)</div></div>
+      <b style="color:${pPct===100?'var(--ok)':'var(--ac)'}">เสร็จแล้ว ${nDone}/${planItems.length} (${pPct}%)</b>
+    </div>
+    <div class="bar" style="margin:8px 0 10px"><i style="width:${pPct}%;background:${pPct===100?'var(--ok)':'var(--ac)'}"></i></div>
+    ${planItems.map(it => `<div class="gp-it ${planDone[it.key]?'done':''}">
+      <input type="checkbox" data-plk="${it.key}" ${planDone[it.key]?'checked':''}>
+      <span class="gp-tx" data-plk="${it.key}">${E(it.text)}</span>
+      <button type="button" class="ghost" data-nav="${it.go}" style="padding:3px 9px;font-size:11.5px">${E(it.btn)}</button>
+    </div>`).join('')}
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h3>${svg('check-circle')} สิ่งที่ต้องทำ</h3>
+      ${todoList.map(t => `<div class="row"><span class="chip ${t.level}">${t.level==='bad'?'ด่วน':t.level==='warn'?'ทำต่อ':'พร้อม'}</span><span class="t" style="font-size:13.5px">${E(t.text)}</span><button type="button" class="ghost" data-nav="${t.go}" style="padding:3px 9px;font-size:12px">${E(t.btn)}</button></div>`).join('')}
     </div>
     <div class="card">
-      <h3>${svg('chart')} สัดส่วนช่องทางที่ลูกค้าเข้า</h3>
-      ${channels.length ? `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">${donutSvg(channels.map((c,i)=>({name:c.channel,val:c.users,color:chColors[i%chColors.length]})),'ผู้เข้าชม')}<div style="flex:1;min-width:165px">${channels.map((c,i)=>`<div class="row" style="padding:5px 0"><span class="pd" style="background:${chColors[i%chColors.length]}"></span><span class="t ell"><b>${E(c.channel)}</b><div class="dim">ทัก ${fmt(c.leads)} คน</div></span><b>${c.share_pct}%</b></div>`).join('')}</div></div>` : '<div class="dim">ยังไม่มีข้อมูลช่องทาง</div>'}
+      <h3>${svg('calendar')} โพสต์ถัดไป</h3>
+      ${nextCal.map(it => `<div class="row">${plogo(it.platform,17)}<span class="t ell"><b>${E(it.title)}</b><div class="dim">${thDate(it.plan_date)} ${E(it.plan_time||'')}</div></span><span class="chip">${it.status==='in_progress'?'กำลังทำ':'วางแผน'}</span></div>`).join('') || '<div class="dim" style="padding:8px 0">ยังไม่มีคิวลงคลิปในปฏิทิน</div>'}
+      <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px">
+        <button type="button" data-nav="post" style="padding:6px 11px;font-size:12.5px">เปิดปฏิทิน</button>
+        <a class="ghost" href="/report?${rangeQuery()}" target="_blank" rel="noopener" style="padding:6px 11px;border-radius:10px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:12.5px;font-weight:600">สร้างรายงาน PDF ↗</a>
+        <button type="button" class="ghost" id="home-copy-pitch" style="padding:6px 11px;font-size:12.5px">คัดลอกสถิติส่งสปอน</button>
+      </div>
+    </div>
+  </div>`;
+
+  if (hs === 'digest') return `
+  <div class="card" id="hsec-digest">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <div><b style="font-size:17px">สรุปผลงานประจำสัปดาห์ (Weekly Digest)</b> <div class="dim" style="font-size:12.5px">ฟรี 0 โทเคน · คัดลอกข้อความหรือบันทึกเป็นภาพ PNG ส่งรายงานได้ทันที</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="ghost" id="dg-copy" style="padding:5px 10px;font-size:12px">คัดลอกสรุปสัปดาห์</button>
+        <button type="button" class="ghost" id="dg-png" style="padding:5px 10px;font-size:12px">บันทึกเป็นภาพ (PNG)</button>
+        <a class="exp-btn xl" href="/api/export/excel?${rangeQuery()}" style="padding:5px 10px;font-size:12px;text-decoration:none">${expIcon('xl')} Excel 6 ชีต</a>
+      </div>
+    </div>
+    <div class="dg-grid">
+      <div class="dg-box"><small>คลิปที่บันทึกไว้</small><b>${fmt(posts.length)} คลิป</b><span>คิวรอลง ${nextCal.length} คลิป</span></div>
+      <div class="dg-box"><small>วิวรวมทุกช่อง</small><b>${fmt(totalViews)} วิว</b><span>GA4 ${fmt(cur.visitors)} คน</span></div>
+      <div class="dg-box"><small>ลูกค้าทัก / ติดต่องาน</small><b>${fmt(cur.total_leads || ls.total)} ราย</b><span>ปิดงาน ฿${fmt(ls.won_thb || cur.won_revenue)}</span></div>
+      <div class="dg-box"><small>คลิป MVP เด่นสุด</small><b class="ell" style="font-size:14.5px">${mvp ? E(mvp.title) : '—'}</b><span>${mvp ? `${PLAT_NAME[mvp.platform]||mvp.platform} · ${fmt(mvp.views)} วิว` : 'ยังไม่มีข้อมูล'}</span></div>
+    </div>
+  </div>`;
+
+  if (hs === 'spikes') return `
+  <div class="card" id="hsec-spikes">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+      <b style="font-size:17px">คลิปกำลังพุ่ง &amp; ยอดวิวล่าสุด</b>
+      ${spikes.some(s => !s.seen) ? `<button type="button" class="ghost" id="sp-all" style="padding:3px 9px;font-size:12px">รับทราบทั้งหมด</button>` : ''}
+    </div>
+    <div class="dim" style="font-size:12.5px;margin:4px 0 8px">คลิปที่ได้วิวเกิน 1.8 เท่าของยอดวิวปกติในช่อง · ฟรี 0 โทเคน · รีบปักหมุดคอมเมนต์หรือทำภาคต่อ</div>
+    ${spikes.length ? spikes.map(s => `<div class="sp-row" style="${s.seen?'opacity:.55':''}">
+      ${plogo(s.platform,18)}<span class="sp-x">${s.ratio}×</span>
+      <span class="ell" style="flex:1;min-width:160px;font-weight:600">${E(s.title)}</span>
+      <span class="dim" style="font-size:12px">${fmt(s.views)} วิว (ปกติ ${fmt(s.med)})</span>
+      ${s.source_url?`<a class="ghost" href="${E(s.source_url)}" target="_blank" rel="noopener" style="padding:3px 8px;border-radius:8px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:11.5px">เปิดคลิป ↗</a>`:''}
+      ${!s.seen?`<button type="button" class="ghost" data-spdis="${s.id}" style="padding:3px 8px;font-size:11.5px">รับทราบ</button>`:''}
+    </div>`).join('') : '<div class="dim" style="padding:12px 0">ยังไม่มีคลิปที่พุ่งเกิน 1.8× ยอดวิวปกติในช่วงนี้</div>'}
+  </div>`;
+
+  return `
+  <div class="m-hero">
+    <div>
+      <div class="m-hg">
+        <span>${gr}</span>
+        <span class="m-hch">${E(wsName)}</span>
+        <button type="button" class="ghost" id="h-layout-btn" style="padding:3px 10px;font-size:12px">จัดหน้านี้</button>
+      </div>
+      <div class="m-hd">${dtxt} · กด <b>Ctrl+K</b> ค้นหา · <b>Alt+T</b> สลับธีม · <b>Alt+N</b> สมุดจดไอเดีย</div>
+    </div>
+    <div class="m-hmgrid">
+      <div class="m-hm ac"><small>${totalFollowers ? 'ผู้ติดตามรวม 4 ช่อง' : 'ยอดวิวรวมช่วงนี้'}</small><b>${totalFollowers ? fmt(totalFollowers) + ' คน' : fmt(totalViews) + ' วิว'}</b></div>
+      <div class="m-hm"><small>${totalFollowers ? 'ยอดวิวรวมทุกช่อง' : 'ผู้เข้าชมเว็บ (GA4)'}</small><b>${totalFollowers ? fmt(totalViews) + ' วิว' : fmt(cur.visitors) + ' คน'}</b></div>
+      <div class="m-hm"><small>คลิปที่ลง · สม่ำเสมอ</small><b>${posts.length} คลิป · ${Math.min(7, pubDays)}/7 วัน</b></div>
+      <div class="m-hm"><small>คิวโพสต์ · งานค้าง</small><b>${nextCal.length} คลิป · ${newDm + openCm} งาน</b></div>
     </div>
   </div>
-  <div class="card">
-    <h3>${svg('trophy')} ตารางผลงานรายโพสต์ทั้งหมด (${posts.length} รายการ)</h3>
-    <div style="overflow-x:auto"><table><thead><tr><th>แพลตฟอร์ม</th><th>ชื่อโพสต์</th><th>วันที่ลง</th><th>ยอดวิว</th><th>คลิกเว็บ</th><th>ลูกค้าทัก</th><th>อัตราแปลง</th><th>ยอดขาย</th></tr></thead>
-    <tbody>${posts.map(p=>`<tr><td>${plogo(p.platform,16)} ${E(p.platform)}</td><td><b>${E(p.title)}</b></td><td class="dim">${E(p.published_at||'')}</td><td>${fmt(p.views)}</td><td>${fmt(p.web_clicks)}</td><td><span class="chip ok">${fmt(p.effective_leads||p.leads_count)} คน</span></td><td>${p.lead_rate_pct||0}%</td><td><b>฿${fmt(p.revenue_thb)}</b></td></tr>`).join('') || '<tr><td colspan="8" class="dim" style="text-align:center;padding:16px">ยังไม่มีข้อมูลโพสต์</td></tr>'}</tbody></table></div>
-  </div>`;
+
+  ${!hide.brief ? `
+  <div class="mb-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <b>เช้านี้ทำ 3 อย่างนี้ก่อน (Morning Brief)</b>
+      <span class="dim" style="font-size:12px">คัดเฉพาะเรื่องด่วนที่สุดตอนนี้ · ฟรี 0 โทเคน</span>
+    </div>
+    <div class="mb-grid">
+      ${brief.map((it, i) => `<div class="mb-it"><span class="mb-n ${it.level}">${i+1}</span><div style="flex:1;min-width:0;font-size:13px">${E(it.text)}</div><button type="button" class="ghost" data-nav="${it.go}" style="padding:4px 9px;font-size:12px">${E(it.btn)}</button></div>`).join('')}
+    </div>
+  </div>` : ''}
+
+  ${!hide.tiles ? `
+  <div class="m-tiles">
+    ${quickTiles.map(t => `<div class="m-tile" data-nav="${t.k}" role="button" tabindex="0">
+      <div class="m-tic">${svg(t.ic)}</div>
+      <div class="m-ttx"><b>${E(t.title)}</b><span>${E(t.sub)}</span></div>
+      ${t.bd ? `<span class="m-tbd">${E(t.bd)}</span>` : ''}
+    </div>`).join('')}
+  </div>` : ''}
+
+  ${!hide.todo_next ? `
+  <div class="grid g2">
+    <div class="card">
+      <h3>${svg('check-circle')} สิ่งที่ต้องทำ</h3>
+      ${todoList.map(t => `<div class="row"><span class="chip ${t.level}">${t.level==='bad'?'ด่วน':t.level==='warn'?'ทำต่อ':'พร้อม'}</span><span class="t" style="font-size:13.5px">${E(t.text)}</span><button type="button" class="ghost" data-nav="${t.go}" style="padding:3px 9px;font-size:12px">${E(t.btn)}</button></div>`).join('')}
+    </div>
+    <div class="card">
+      <h3>${svg('calendar')} โพสต์ถัดไป</h3>
+      ${nextCal.map(it => `<div class="row">${plogo(it.platform,17)}<span class="t ell"><b>${E(it.title)}</b><div class="dim">${thDate(it.plan_date)} ${E(it.plan_time||'')}</div></span><span class="chip">${it.status==='in_progress'?'กำลังทำ':'วางแผน'}</span></div>`).join('') || '<div class="dim" style="padding:8px 0">ยังไม่มีคิวลงคลิปในปฏิทิน</div>'}
+      <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px">
+        <button type="button" data-nav="post" style="padding:6px 11px;font-size:12.5px">เปิดปฏิทิน</button>
+        <a class="ghost" href="/report?${rangeQuery()}" target="_blank" rel="noopener" style="padding:6px 11px;border-radius:10px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:12.5px;font-weight:600">สร้างรายงาน PDF ↗</a>
+        <button type="button" class="ghost" id="home-copy-pitch" style="padding:6px 11px;font-size:12.5px">คัดลอกสถิติส่งสปอน</button>
+      </div>
+    </div>
+  </div>` : ''}`;
 };
-W.stats = function(){
+
+W.home = function(){
   if (!APP.dash || APP.dashKey !== rangeQuery()) loadDash(false);
   if (!APP.loaded.posts) loadPostsAndCalendar(false);
-  wireRangeBar(() => loadDash(true));
-  if ($('st-reload')) $('st-reload').onclick = () => { loadDash(true); loadPostsAndCalendar(true); };
-  $('page').querySelectorAll('[data-sm]').forEach(b => b.onclick = () => { statsMetric = b.dataset.sm; renderPage(); });
+  if ($('sync-all-live')) $('sync-all-live').onclick = () => syncConnector('all');
+  if ($('home-mail-sync')) $('home-mail-sync').onclick = async () => {
+    const btn = $('home-mail-sync');
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังดึงข้อมูลจริง…'; }
+    toast('กำลังดึงข้อมูลจริงจากแอป Mail (4 ช่อง + YPP + คอมเมนต์ + แชท)…', 'ok');
+    const isDemo = !!(APP.ws && Number(APP.ws.demo_mode) === 1);
+    const r = await api('/api/connectors/import-mail', {method:'POST', body:{clear_demo: isDemo}});
+    if (btn) { btn.disabled = false; btn.innerHTML = `${svg('download')} ซิงก์ข้อมูลจริงจาก Mail`; }
+    if (r && r.ok) {
+      toast(r.message || 'ซิงก์ข้อมูลจริงจากแอป Mail สำเร็จ ✓', 'ok');
+      APP.loaded = {};
+      await Promise.all([
+        loadDash(true),
+        loadPostsAndCalendar(true),
+        api('/api/comments').then(x => { if (x && x.ok) APP.comments = x.comments || []; }).catch(()=>{}),
+      ]);
+      renderNav();
+      renderPage();
+    } else {
+      toast((r && r.error) || 'ซิงก์ไม่สำเร็จ — ลองปิดแล้วเปิดแอป PulseMetrics ใหม่ 1 ครั้ง', 'warn');
+    }
+  };
+  if ($('home-cfg-ga4')) $('home-cfg-ga4').onclick = openGaSettingsModal;
+  $('page').querySelectorAll('[data-lsync]').forEach(b => b.onclick = () => syncConnector(b.dataset.lsync));
+  $('page').querySelectorAll('[data-pipego]').forEach(el => el.onclick = () => {
+    if (el.dataset.pipego === 'ideas') { const ib = $('ideabtn'); if (ib) ib.click(); }
+    else nav(el.dataset.pipego);
+  });
+  const planKey = 'plan_' + todayIso();
+  $('page').querySelectorAll('[data-plk]').forEach(el => {
+    const toggle = () => {
+      const st = lsGet(planKey, {});
+      st[el.dataset.plk] = !st[el.dataset.plk];
+      lsSet(planKey, st);
+      renderPage();
+    };
+    if (el.tagName === 'INPUT') el.onchange = toggle; else el.onclick = toggle;
+  });
+  $('page').querySelectorAll('[data-spdis]').forEach(b => b.onclick = () => {
+    const dis = lsGet('spike_dis', {}); dis[b.dataset.spdis] = 1; lsSet('spike_dis', dis); renderPage();
+  });
+  if ($('sp-all')) $('sp-all').onclick = () => {
+    const dis = lsGet('spike_dis', {}); getHomeSpikes().forEach(s => dis[s.id] = 1); lsSet('spike_dis', dis); renderPage();
+  };
+  if ($('h-layout-btn')) $('h-layout-btn').onclick = () => {
+    const secs = [['brief','เช้านี้ทำ 3 อย่างนี้ก่อน (Morning Brief)'],['tiles','การ์ดทางลัด 6 เมนูหลัก'],['kpis','สถิติ & ดึงข้อมูล 4 แพลตฟอร์ม'],['kanban','กระดานสายพานงาน (Content Pipeline)'],['plan','แผนงานวันนี้ (Daily Game Plan)'],['todo_next','สิ่งที่ต้องทำ & โพสต์ถัดไป'],['digest','สรุปผลงานประจำสัปดาห์ (Weekly Digest)'],['spikes','คลิปกำลังพุ่ง & ยอดวิวล่าสุด']];
+    const h = prefs.homeHide || {};
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>จัดหน้าแดชบอร์ดหลัก (ซ่อน/แสดงการ์ด)</b><button type="button" class="ghost" id="hl-cls" style="padding:4px 10px;font-size:12px">ปิด</button></div>
+      <div style="display:grid;gap:8px">${secs.map(([k,l]) => `<label style="display:flex;align-items:center;gap:9px;cursor:pointer"><input type="checkbox" data-hlk="${k}" ${!h[k]?'checked':''} style="width:17px;height:17px;accent-color:var(--ac)"><span>${l}</span></label>`).join('')}</div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" id="hl-save">บันทึกการจัดหน้า</button></div>`);
+    $('hl-cls').onclick = closeModal;
+    $('hl-save').onclick = () => {
+      const nh = {};
+      $('quoteBody').querySelectorAll('[data-hlk]').forEach(c => { if (!c.checked) nh[c.dataset.hlk] = 1; });
+      prefs.homeHide = nh; savePrefs(); closeModal(); renderPage(); toast('บันทึกการจัดหน้าแดชบอร์ดแล้ว ✓', 'ok');
+    };
+  };
+  const copyPitch = async () => {
+    const d = APP.dash || {}, cur = d.current || {}, posts = APP.posts || [];
+    const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || {name:'PulseMetrics'};
+    const totV = (cur.fb_views||0) + (cur.yt_views||0) + posts.filter(p=>!['facebook','youtube'].includes((p.platform||'').toLowerCase())).reduce((a,b)=>a+Number(b.views||0),0);
+    const txt = `สรุปสถิติช่อง ${curWs.name} (อัปเดต ${thDate(todayIso())})\n• ยอดวิวรวมช่วงล่าสุด: ${fmt(totV)} วิว (FB ${fmt(cur.fb_views)} · YT ${fmt(cur.yt_views)})\n• ผู้เข้าชมเว็บ (GA4): ${fmt(cur.visitors)} คน\n• จำนวนคลิป/โพสต์ที่เผยแพร่: ${posts.length} คลิป\nสนใจติดต่องานหรือขอเรทการ์ดทักกลับได้เลยครับ`;
+    await copyTextSafe(txt); toast('คัดลอกสรุปสถิติส่งสปอนเซอร์แล้ว ✓', 'ok');
+  };
+  if ($('home-copy-pitch')) $('home-copy-pitch').onclick = copyPitch;
+  if ($('dg-copy')) $('dg-copy').onclick = copyPitch;
+  if ($('dg-png')) $('dg-png').onclick = () => {
+    const d = APP.dash || {}, cur = d.current || {}, posts = APP.posts || [], ls = APP.leadSummary || {};
+    const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || {name:'PulseMetrics'};
+    const perPlat = PLAT_LIST.map(pl => {
+      const pRows = posts.filter(x => (x.platform||'').toLowerCase() === pl.k);
+      let views = pRows.reduce((a,b) => a + Number(b.views||0), 0);
+      if (pl.k==='facebook' && cur.fb_views) views = Math.max(views, Number(cur.fb_views));
+      if (pl.k==='youtube' && cur.yt_views) views = Math.max(views, Number(cur.yt_views));
+      return {...pl, n:pRows.length, views};
+    });
+    const totV = perPlat.reduce((a,b)=>a+b.views,0);
+    const mvp = [...posts].sort((a,b)=>Number(b.views||0)-Number(a.views||0))[0] || null;
+    downloadDigestPng(curWs.name, posts.length, totV, cur.total_leads || ls.total, mvp, perPlat);
+    toast('บันทึกภาพ Weekly Digest PNG แล้ว ✓', 'ok');
+  };
 };
 
-// ---------- 4. POSTS & CALENDAR + PACKAGING LAB (Live) ----------
+// ============================================================================
+// 2. POST — ปฏิทิน & ลงคลิป (ถอดแบบจาก Mail mail_post.py + megel_calendar)
+// ============================================================================
+const POST_PRESETS_DEF = [
+  {name:'คลิปสั้นไวรัล', tags:'#คลิปสั้น #ไวรัล #shorts #fyp', fb:'แท็กเพื่อนที่ชอบแบบนี้มาดูด้วยกัน!'},
+  {name:'รีวิว / สอนใช้งาน', tags:'#รีวิว #สอนใช้ #เทคนิคดีๆ', fb:'เซฟเก็บไว้ดูตอนใช้งานจริงได้เลยครับ'},
+  {name:'โปรโมชัน / แคมเปญ', tags:'#โปรโมชัน #สินค้าดี #รีวิวของดี', fb:'สนใจรายละเอียดทักแชทได้เลยครับ'},
+];
+let PF = {title:'', desc:'', tags:'', fb:'', plats:['tiktok','facebook','youtube'], date:todayIso(), time:'19:00', url:'/site', fp:'tiktok', batchOpen:false, adaptOpen:false, prEdit:false};
+
 R.post = function(){
-  const gr = gradeTitle(pkgTitle);
+  const presets = lsGet('post_presets', POST_PRESETS_DEF);
+  const fold = !!prefs.postFold;
+  const calView = prefs.calView || 'week';
+  const gr = gradeTitle(PF.title);
   const origin = (location.origin && location.origin !== 'null') ? location.origin : 'http://127.0.0.1:8090';
-  const todayStr = new Date().toISOString().slice(0, 10);
-  return pageHead('ปฏิทิน & โพสต์วัดผล (/go/ Tracking)', 'วางแผนคิวลงคอนเทนต์, สร้างลิงก์ติดตาม /go/ อัตโนมัติ, ตรวจชื่อคลิปภาษาไทย และคิวรีโพสต์ Evergreen') + `
-  <div class="tabs">
-    <button type="button" class="tab-btn ${prefs.postSub==='cal'?'on':''}" data-ps="cal">${svg('calendar')} ปฏิทินลงคอนเทนต์ (${APP.calendar.length})</button>
-    <button type="button" class="tab-btn ${prefs.postSub==='posts'?'on':''}" data-ps="posts">${svg('link')} โพสต์วัดผลทั้งหมด (${APP.posts.length})</button>
-    <button type="button" class="tab-btn ${prefs.postSub==='pkg'?'on':''}" data-ps="pkg">${svg('sparkles')} Packaging Lab (ตรวจชื่อคลิป 0 โทเคน)</button>
+  const cal = APP.calendar || [];
+  const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || {name:'PulseMetrics'};
+  const handle = '@' + String(curWs.name || 'channel').toLowerCase().replace(/[^a-z0-9ก-๙]+/g, '').slice(0, 16);
+
+  // Build calendar days (7 days or current month)
+  const now = new Date();
+  const days = [];
+  if (calView === 'month') {
+    const y = now.getFullYear(), m = now.getMonth();
+    const lastD = new Date(y, m + 1, 0).getDate();
+    for (let i = 1; i <= lastD; i++) {
+      const dd = new Date(y, m, i);
+      days.push(dd.toISOString().slice(0, 10));
+    }
+  } else {
+    for (let i = 0; i < 7; i++) {
+      const dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+      days.push(dd.toISOString().slice(0, 10));
+    }
+  }
+  const byDay = {};
+  cal.forEach(it => { const k = String(it.plan_date||'').slice(0,10); (byDay[k] = byDay[k] || []).push(it); });
+  const empty7 = [];
+  for (let i = 0; i < 7; i++) {
+    const ds = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i).toISOString().slice(0, 10);
+    if (!byDay[ds] || !byDay[ds].length) empty7.push(ds);
+  }
+
+  const cleanTags = [...new Set((PF.tags.match(/#[^\s#]+/g) || ['#คลิปสั้น','#รีวิว']))];
+  const adapted = [
+    ['TikTok (กระชับ + 4 แท็ก)', `${(PF.title||'ชื่อคลิปใหม่').slice(0,55)}${PF.desc?' — '+PF.desc.slice(0,45):''}\n${cleanTags.slice(0,4).join(' ')}`],
+    ['YouTube Shorts (SEO + #shorts)', `${(PF.title||'ชื่อคลิปใหม่').slice(0,85)} #shorts\n\n${PF.desc||'กดติดตามไว้ดูตอนต่อไปได้เลยครับ!'}\n${cleanTags.slice(0,5).join(' ')}`],
+    ['Facebook Reels (ชวนแท็กเพื่อน)', `${PF.title||'ชื่อคลิปใหม่'}\n${PF.desc?PF.desc+'\n':''}${PF.fb||'แท็กเพื่อนมาดูด้วยกัน!'}\n${cleanTags.slice(0,4).join(' ')}`],
+    ['Instagram Reels (คลีน + ย่อหน้า)', `${PF.title||'ชื่อคลิปใหม่'}\n.\n${PF.desc||'ดูจบแล้วคิดยังไงคอมเมนต์คุยกันได้เลย!'}\n.\n${cleanTags.slice(0,6).join(' ')}`],
+  ];
+  const checks = [
+    [PF.title.trim().length >= 6, PF.title.trim() ? `ชื่อคลิปยาว ${PF.title.trim().length} ตัวอักษร` : 'ยังไม่ได้ใส่ชื่อคลิป'],
+    [PF.plats.length > 0, PF.plats.length ? `เลือก ${PF.plats.length} แพลตฟอร์ม (${PF.plats.map(p=>PLAT_NAME[p]||p).join(', ')})` : 'กรุณาเลือกอย่างน้อย 1 แพลตฟอร์ม'],
+    [!!PF.date && !!PF.time, `กำหนดลง ${thDate(PF.date)} เวลา ${PF.time}`],
+  ];
+
+  return `
+  <div class="pf-top">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <b style="font-size:19px">ฟอร์มตั้งเวลาลงคลิป</b>
+      <span class="dim" style="font-size:13px">${fold ? 'ซ่อนฟอร์มอยู่ — กดขยายหรือคลิกวันว่างในปฏิทินด้านล่าง' : 'TikTok · Facebook · YouTube · Instagram'}</span>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button type="button" class="ghost" id="bt-tog" style="padding:5px 11px;font-size:12.5px">จัดคิวเหมาชุด (Batch)</button>
+      <button type="button" class="${fold?'':'ghost'}" id="pf-tog" style="padding:5px 11px;font-size:12.5px">${fold?'ขยายฟอร์มลงคลิป ▾':'ย่อฟอร์มลงคลิป ▴'}</button>
+    </div>
   </div>
-  ${prefs.postSub === 'cal' ? `
-  <div class="grid g21">
-    <div class="card">
-      <h3>${svg('calendar')} แผนคิวลงคอนเทนต์จริง</h3>
-      ${APP.calendar.map(it => `<div class="row" style="flex-wrap:wrap">
-        ${plogo(it.platform,18)}
-        <span style="min-width:118px;font-weight:700;font-size:12.5px">${E(it.plan_date)} ${E(it.plan_time||'')}</span>
-        <span class="t ell"><b>${E(it.title)}</b><div class="dim">ลิงก์วัดผล: <code>${origin}/go/${E(it.tracking_code)}</code></div></span>
-        <select data-cst="${it.id}" style="width:auto;padding:4px 8px;font-size:12px">
-          <option value="planned" ${it.status==='planned'?'selected':''}>วางแผนไว้</option>
-          <option value="in_progress" ${it.status==='in_progress'?'selected':''}>กำลังทำ</option>
-          <option value="published" ${it.status==='published'?'selected':''}>ลงแล้ว ✓</option>
-        </select>
-        <button type="button" class="ghost" data-cpgo="${E(it.tracking_code)}" style="padding:4px 8px;font-size:11.5px">${svg('copy')} คัดลอกลิงก์</button>
-        <button type="button" class="ghost" data-cdel="${it.id}" style="padding:4px 8px;font-size:11.5px">${svg('trash')}</button>
-      </div>`).join('') || '<div class="dim" style="padding:14px 0">ยังไม่มีรายการในปฏิทิน — เพิ่มคิวแรกทางขวาได้เลย</div>'}
+
+  ${PF.batchOpen ? `
+  <div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div><b>จัดคิวลงคลิปแบบเหมาชุดตามเวลาปัง (Batch Auto-Scheduler)</b><div class="dim" style="font-size:12px">พิมพ์ชื่อคลิปทีละบรรทัด → ระบบจัดลงปฏิทินอัตโนมัติพร้อมสร้างลิงก์ /go/ (ฟรี 0 โทเคน)</div></div>
+      <button type="button" class="ghost" id="bt-cls" style="padding:4px 9px;font-size:12px">ปิด</button>
     </div>
-    <div class="card">
-      <h3>${svg('plus')} เพิ่มคิวลงคอนเทนต์ &amp; สร้างลิงก์วัดผล</h3>
-      <div style="display:grid;gap:9px">
-        <div><label class="dim">ชื่อคอนเทนต์ / แคปชัน</label><input id="cal-title" placeholder="เช่น โปรลิขสิทธิ์ขายขาด Q4 — วัดยอดทักรายโพสต์"></div>
-        <div class="grid g2" style="gap:8px">
-          <div><label class="dim">แพลตฟอร์ม</label><select id="cal-plat"><option value="facebook">Facebook</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option><option value="instagram">Instagram</option><option value="website">Website / Blog</option></select></div>
-          <div><label class="dim">แคมเปญ</label><input id="cal-camp" placeholder="เช่น Q4 Lead Gen"></div>
-        </div>
-        <div class="grid g2" style="gap:8px">
-          <div><label class="dim">วันที่ลง</label><input type="date" id="cal-dt" value="${todayStr}"></div>
-          <div><label class="dim">เวลา</label><input type="time" id="cal-tm" value="10:30"></div>
-        </div>
-        <div><label class="dim">หน้าปลายทาง (Target URL)</label><input id="cal-url" value="/site" placeholder="/site หรือ https://example.com/pricing"></div>
-        <button type="button" id="cal-add">${svg('save')} บันทึกลงปฏิทิน + สร้างลิงก์ /go/</button>
+    <textarea id="bt-lines" rows="4" placeholder="คลิปที่ 1: รีวิวฟีเจอร์ใหม่...\nคลิปที่ 2: 3 เทคนิคเพิ่มยอดวิว...\nคลิปที่ 3: เบื้องหลังการทำงาน..."></textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:9px">
+      <select id="bt-plat" style="width:auto">${PLAT_LIST.map(p=>`<option value="${p.k}">${p.name}</option>`).join('')}</select>
+      <input type="date" id="bt-start" value="${todayIso()}" style="width:auto">
+      <select id="bt-per" style="width:auto"><option value="1">วันละ 1 คลิป (19:00)</option><option value="2">วันละ 2 คลิป (12:30 / 19:00)</option></select>
+      <button type="button" id="bt-run">${svg('save')} บันทึกทั้งหมดเข้าปฏิทิน</button>
+    </div>
+  </div>` : ''}
+
+  ${!fold ? `
+  <div class="pf-grid" style="margin-bottom:16px">
+    <div class="card pf">
+      <label style="display:flex;justify-content:space-between"><span>ชื่อคลิป / พาดหัวโพสต์ *</span><span class="dim">${PF.title.length}/150</span></label>
+      <input id="p-title" maxlength="150" value="${E(PF.title)}" placeholder="พิมพ์ชื่อคลิปที่น่าคลิก...">
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;align-items:center">
+        <span class="dim" style="font-size:11.5px">ชุดแฮชแท็ก:</span>
+        ${presets.map((pr,i)=>`<button type="button" class="m-qb" data-pr="${i}">${E(pr.name)}</button>`).join('')}
+        <button type="button" class="ghost" id="pr-edit-btn" style="padding:2px 8px;font-size:11px;margin-left:auto">${PF.prEdit?'ปิดตัวจัดการ':'จัดการชุด'}</button>
+      </div>
+      ${PF.prEdit ? `<div style="margin-top:8px;padding:9px;border-radius:10px;background:var(--surf3);border:1px solid var(--bd)">
+        <div style="display:flex;gap:6px;margin-bottom:6px"><input id="pr-new-n" placeholder="ชื่อชุด"><input id="pr-new-t" placeholder="#แฮชแท็ก..."><button type="button" id="pr-add" style="padding:5px 10px;font-size:12px">เพิ่ม</button></div>
+        ${presets.map((pr,i)=>`<div style="display:flex;gap:6px;align-items:center;font-size:12px;margin-top:4px"><b>${E(pr.name)}</b><span class="dim ell" style="flex:1">${E(pr.tags)}</span><button type="button" class="ghost" data-prdel="${i}" style="padding:2px 7px;font-size:11px">ลบ</button></div>`).join('')}
+      </div>` : ''}
+      <label>คำอธิบาย</label>
+      <textarea id="p-desc" rows="2" placeholder="รายละเอียดเพิ่มเติม...">${E(PF.desc)}</textarea>
+      <label>แฮชแท็ก</label>
+      <input id="p-tags" value="${E(PF.tags)}" placeholder="#คลิปสั้น #รีวิว #เทคนิค">
+      <label>บรรทัดเพิ่มเฉพาะ Facebook (ไม่ใส่ก็ได้)</label>
+      <input id="p-fb" value="${E(PF.fb)}" placeholder="แท็กเพื่อนที่ชอบแบบนี้มาดูด้วยกัน...">
+      <div style="margin-top:8px"><button type="button" class="ghost" id="p-adapt-btn" style="padding:5px 10px;font-size:12px">แตกแคปชัน 4 แพลตฟอร์มอัตโนมัติ (TikTok / YT / FB / IG)</button></div>
+      ${PF.adaptOpen ? `<div class="grid g2" style="gap:8px;margin-top:8px">${adapted.map(([lbl,txt],i)=>`<div style="padding:9px 10px;border-radius:10px;border:1px solid var(--bd);background:var(--surf3);font-size:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b>${E(lbl)}</b><button type="button" class="ghost" data-adcp="${i}" style="padding:2px 7px;font-size:11px">คัดลอก</button></div>
+        <div style="white-space:pre-wrap;color:var(--tx2)">${E(txt)}</div>
+      </div>`).join('')}</div>` : ''}
+      <label>ลงที่</label>
+      <div class="plats">
+        ${PLAT_LIST.map(pl=>`<label class="plat" style="margin:0"><input type="checkbox" class="p-pl" value="${pl.k}" ${PF.plats.includes(pl.k)?'checked':''}> ${plogo(pl.k,17)} ${pl.name}</label>`).join('')}
+      </div>
+      <div class="grid g2" style="gap:8px;margin-top:4px">
+        <div><label>วันที่จะลง</label><input type="date" id="p-date" value="${E(PF.date)}"></div>
+        <div><label>เวลาที่จะลง</label><input type="time" id="p-time" value="${E(PF.time)}"></div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+        ${['12:30','18:00','19:00','20:30'].map(tm=>`<button type="button" class="ghost" data-ptm="${tm}" style="padding:4px 9px;font-size:12px">เวลาปัง ${tm}</button>`).join('')}
+        <button type="button" class="ghost" id="p-go-cal" style="padding:4px 9px;font-size:12px;margin-left:auto">${svg('calendar')} ดูปฏิทินด้านล่าง</button>
       </div>
     </div>
-  </div>` : prefs.postSub === 'posts' ? `
-  <div class="grid g21">
-    <div class="card">
-      <h3>${svg('link')} โพสต์ทั้งหมดในฐานข้อมูล (${APP.posts.length})</h3>
-      <div style="overflow-x:auto"><table><thead><tr><th>ช่องทาง</th><th>ชื่อโพสต์</th><th>ลิงก์ /go/</th><th>วิว</th><th>คลิก</th><th>ลูกค้าทัก</th><th>ยอดขาย</th></tr></thead>
-      <tbody>${APP.posts.map(p=>`<tr><td>${plogo(p.platform,16)}</td><td><b>${E(p.title)}</b><div class="dim">${E(p.published_at||'')} · ${E(p.category||'')}</div></td><td><button type="button" class="ghost" data-cpgo="${E(p.tracking_code)}" style="padding:3px 7px;font-size:11.5px">/go/${E(p.tracking_code)}</button></td><td>${fmt(p.views)}</td><td>${fmt(p.web_clicks)}</td><td><span class="chip ok">${fmt(p.effective_leads||p.leads_count)} คน</span></td><td><b>฿${fmt(p.revenue_thb)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="dim" style="text-align:center;padding:16px">ยังไม่มีโพสต์</td></tr>'}</tbody></table></div>
-    </div>
-    <div class="card">
-      <h3>${svg('plus')} บันทึกโพสต์ใหม่ (รองรับ TT / IG / FB / YT)</h3>
-      <div style="display:grid;gap:9px">
-        <div><label class="dim">ชื่อโพสต์ / คลิป</label><input id="p-title" placeholder="ชื่อโพสต์หรือคลิป"></div>
-        <div class="grid g2" style="gap:8px">
-          <div><label class="dim">แพลตฟอร์ม</label><select id="p-plat"><option value="facebook">Facebook</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option><option value="instagram">Instagram</option><option value="website">Website</option></select></div>
-          <div><label class="dim">หมวดหมู่</label><input id="p-cat" value="แคมเปญ"></div>
+
+    <div style="display:grid;gap:14px">
+      <div class="card">
+        <h3>${svg('check-circle')} ตรวจก่อนลง &amp; บันทึกเข้าฐานข้อมูล</h3>
+        ${checks.map(([ok,t])=>`<div style="font-size:13px;margin-top:5px;color:${ok?'var(--ok)':'var(--warn)'}">${ok?'✓':'•'} ${E(t)}</div>`).join('')}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+          <button type="button" id="p-save-cal">${svg('calendar')} บันทึกใส่ปฏิทิน (${PF.plats.length} ช่อง)</button>
+          <button type="button" class="ghost" id="p-save-pub">${svg('upload')} บันทึกเป็นคลิปที่ลงแล้ว</button>
         </div>
-        <div><label class="dim">ลิงก์โพสต์ต้นทาง</label><input id="p-url" placeholder="https://..."></div>
-        <div class="grid g2" style="gap:8px">
-          <div><label class="dim">ยอดวิว</label><input type="number" id="p-views" value="0"></div>
-          <div><label class="dim">ลูกค้าทัก</label><input type="number" id="p-leads" value="0"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+          <b>พรีวิวมือถือ 4 แพลตฟอร์ม &amp; คะแนนชื่อคลิป</b>
+          <span class="dim" style="font-size:11px">กรอบเขียว = พื้นที่ปลอดภัย</span>
         </div>
-        <button type="button" id="p-add">${svg('save')} บันทึกโพสต์ + สร้างลิงก์ติดตาม</button>
+        <div class="tabs" style="margin:8px 0 6px">
+          ${[['tiktok','TikTok'],['youtube','YT Shorts'],['facebook','FB Reels'],['instagram','IG Reels']].map(([k,l])=>`<button type="button" class="tab-btn ${PF.fp===k?'on':''}" data-fp="${k}" style="padding:3px 10px;font-size:12px">${l}</button>`).join('')}
+        </div>
+        <div class="fp-wrap">
+          <div class="fp-phone">
+            <div class="fp-safe"></div>
+            <div class="fp-top">${PLAT_NAME[PF.fp]}</div>
+            <div class="fp-right"><span></span><span></span><span></span></div>
+            <div class="fp-bot"><b>${E(handle)}</b><div>${E((PF.title||'พิมพ์ชื่อคลิปเพื่อดูตำแหน่งตัดข้อความบนมือถือ…').slice(0,85))}</div></div>
+          </div>
+          <div style="flex:1;min-width:170px">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+              <div class="hs-ring" style="--p:${gr.score}"><div>${gr.score}</div></div>
+              <div><b>คะแนนชื่อคลิป (0 โทเคน)</b><div class="dim">${gr.score>=80?'เด่นมาก (A+)':gr.score>=65?'ดีมาก (A)':'ลองเพิ่มฮุก/ตัวเลข'}</div></div>
+            </div>
+            ${gr.tips.map(([k,t])=>`<div style="font-size:12px;margin-top:4px"><span class="chip ${k}">${k==='ok'?'ผ่าน':'แนะนำ'}</span> ${E(t)}</div>`).join('')}
+          </div>
+        </div>
       </div>
     </div>
-  </div>` : `
-  <div class="card">
-    <h3>${svg('sparkles')} Thai Title Grader (0–100) · ทำงานในเครื่องฟรี 0 โทเคน</h3>
-    <label class="dim">พิมพ์ชื่อคลิป / พาดหัวโพสต์ภาษาไทยเพื่อประเมินคะแนนความน่าคลิก</label>
-    <input id="pkg-in" value="${E(pkgTitle)}" style="margin:6px 0 12px">
-    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-      <div class="hs-ring" style="--p:${gr.score}"><div>${gr.score}</div></div>
-      <div>
-        <b>เกรดพาดหัว: ${gr.score>=85?'เด่นมาก (A+)':gr.score>=70?'ดีมาก (A)':'ปรับฮุกเพิ่มอีกนิด (B)'}</b>
-        ${gr.tips.map(([k,t]) => `<div class="dim" style="margin-top:4px"><span class="chip ${k}">${k==='ok'?'ผ่าน':'แนะนำ'}</span> ${E(t)}</div>`).join('')}
+  </div>` : ''}
+
+  <div class="card" id="cal-sec">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <div><b style="font-size:16px">${svg('calendar')} ปฏิทินคิวลงคลิป (${cal.length} รายการ)</b></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="tab-btn ${calView==='week'?'on':''}" data-cv="week" style="padding:4px 11px;font-size:12px">7 วัน</button>
+        <button type="button" class="tab-btn ${calView==='month'?'on':''}" data-cv="month" style="padding:4px 11px;font-size:12px">ทั้งเดือน</button>
       </div>
     </div>
-  </div>`}`;
+    <div style="padding:9px 12px;border-radius:11px;background:var(--surf3);border:1px solid var(--bd);margin-bottom:10px;font-size:12.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      <b>วันว่างใน 7 วันข้างหน้า:</b>
+      ${empty7.length ? empty7.slice(0,5).map(ds=>`<button type="button" class="ghost" data-filld="${ds}" style="padding:2px 8px;font-size:11.5px">+ เติม ${ds.slice(8,10)}/${ds.slice(5,7)}</button>`).join('') : '<span class="chip ok">คิวครบทั้ง 7 วันข้างหน้าแล้ว ✓</span>'}
+    </div>
+    <div class="cal-grid">
+      ${days.map(ds => {
+        const evs = byDay[ds] || [];
+        return `<div class="cal-cell ${ds===todayIso()?'today':''}">
+          <div class="cal-dh"><span>${thDate(ds)}</span><span class="dim">${evs.length?evs.length+' คิว':'ว่าง'}</span></div>
+          ${evs.map(ev=>`<div class="cal-ev">
+            <div style="display:flex;align-items:center;gap:4px">${plogo(ev.platform,13)}<b class="ell" style="flex:1">${E(ev.title)}</b></div>
+            <div class="dim" style="font-size:10.5px;margin:2px 0">${E(ev.plan_time||'')} · ${ev.status==='published'?'ลงแล้ว ✓':ev.status==='in_progress'?'กำลังทำ':'วางแผน'}</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px">
+              <select data-cst="${ev.id}" style="width:auto;padding:1px 4px;font-size:10.5px"><option value="planned" ${ev.status==='planned'?'selected':''}>วางแผน</option><option value="in_progress" ${ev.status==='in_progress'?'selected':''}>กำลังทำ</option><option value="published" ${ev.status==='published'?'selected':''}>ลงแล้ว ✓</option></select>
+              <button type="button" class="ghost" data-cpgo="${E(ev.tracking_code)}" style="padding:1px 5px;font-size:10px" title="คัดลอกลิงก์ /go/">ลิงก์</button>
+              <button type="button" class="ghost" data-cdel="${ev.id}" style="padding:1px 5px;font-size:10px">×</button>
+            </div>
+          </div>`).join('')}
+          <button type="button" class="cal-add" data-filld="${ds}">+ เพิ่มคิววันนี้</button>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
 };
+
 W.post = function(){
   if (!APP.loaded.posts) loadPostsAndCalendar(false);
-  $('page').querySelectorAll('[data-ps]').forEach(b => b.onclick = () => { prefs.postSub = b.dataset.ps; savePrefs(); renderPage(); });
+  if ($('pf-tog')) $('pf-tog').onclick = () => { prefs.postFold = !prefs.postFold; savePrefs(); renderPage(); };
+  if ($('bt-tog')) $('bt-tog').onclick = () => { PF.batchOpen = !PF.batchOpen; renderPage(); };
+  if ($('bt-cls')) $('bt-cls').onclick = () => { PF.batchOpen = false; renderPage(); };
+  if ($('pr-edit-btn')) $('pr-edit-btn').onclick = () => { PF.prEdit = !PF.prEdit; renderPage(); };
+  if ($('p-adapt-btn')) $('p-adapt-btn').onclick = () => { PF.adaptOpen = !PF.adaptOpen; renderPage(); };
+  if ($('p-go-cal')) $('p-go-cal').onclick = () => $('cal-sec') && $('cal-sec').scrollIntoView({behavior:'smooth'});
+  if ($('p-title')) $('p-title').oninput = e => { PF.title = e.target.value; renderPage(); const el = $('p-title'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
+  if ($('p-desc')) $('p-desc').oninput = e => { PF.desc = e.target.value; };
+  if ($('p-tags')) $('p-tags').oninput = e => { PF.tags = e.target.value; };
+  if ($('p-fb')) $('p-fb').oninput = e => { PF.fb = e.target.value; };
+  if ($('p-date')) $('p-date').onchange = e => { PF.date = e.target.value; renderPage(); };
+  if ($('p-time')) $('p-time').onchange = e => { PF.time = e.target.value; renderPage(); };
+  $('page').querySelectorAll('.p-pl').forEach(c => c.onchange = () => {
+    PF.plats = [...$('page').querySelectorAll('.p-pl:checked')].map(x => x.value); renderPage();
+  });
+  $('page').querySelectorAll('[data-fp]').forEach(b => b.onclick = () => { PF.fp = b.dataset.fp; renderPage(); });
+  $('page').querySelectorAll('[data-ptm]').forEach(b => b.onclick = () => { PF.time = b.dataset.ptm; renderPage(); });
+  $('page').querySelectorAll('[data-cv]').forEach(b => b.onclick = () => { prefs.calView = b.dataset.cv; savePrefs(); renderPage(); });
+  $('page').querySelectorAll('[data-filld]').forEach(b => b.onclick = () => {
+    prefs.postFold = false; savePrefs(); PF.date = b.dataset.filld; renderPage();
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+  const presets = lsGet('post_presets', POST_PRESETS_DEF);
+  $('page').querySelectorAll('[data-pr]').forEach(b => b.onclick = () => {
+    const pr = presets[+b.dataset.pr]; if (!pr) return;
+    PF.tags = pr.tags; if (pr.fb) PF.fb = pr.fb; renderPage(); toast('ใส่ชุดแฮชแท็ก "' + pr.name + '" แล้ว', 'ok');
+  });
+  if ($('pr-add')) $('pr-add').onclick = () => {
+    const n = ($('pr-new-n').value||'').trim(), t = ($('pr-new-t').value||'').trim();
+    if (!n || !t) return toast('กรอกชื่อชุดและแฮชแท็กก่อนครับ', 'warn');
+    presets.push({name:n, tags:t, fb:''}); lsSet('post_presets', presets); renderPage();
+  };
+  $('page').querySelectorAll('[data-prdel]').forEach(b => b.onclick = () => {
+    presets.splice(+b.dataset.prdel, 1); lsSet('post_presets', presets); renderPage();
+  });
+  $('page').querySelectorAll('[data-adcp]').forEach(b => b.onclick = async () => {
+    const box = b.closest('div').parentElement;
+    const txt = box && box.children[1] ? box.children[1].textContent : '';
+    await copyTextSafe(txt); toast('คัดลอกแคปชันแล้ว ✓', 'ok');
+  });
+  if ($('bt-run')) $('bt-run').onclick = async () => {
+    const lines = ($('bt-lines').value||'').split('\n').map(s=>s.trim()).filter(Boolean);
+    if (!lines.length) return toast('กรุณาพิมพ์ชื่อคลิปอย่างน้อย 1 บรรทัด', 'warn');
+    const plat = $('bt-plat').value, per = +$('bt-per').value || 1;
+    const base = new Date(($('bt-start').value || todayIso()) + 'T12:00:00');
+    const times = per === 2 ? ['12:30','19:00'] : ['19:00'];
+    let okN = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const dd = new Date(base.getTime() + Math.floor(i / per) * 86400000).toISOString().slice(0, 10);
+      const r = await api('/api/calendar', {method:'POST', body:{title:lines[i], platform:plat, plan_date:dd, plan_time:times[i%per], target_url:'/site'}});
+      if (r && r.ok) okN++;
+    }
+    PF.batchOpen = false; toast(`จัดคิวลงปฏิทินเรียบร้อย ${okN}/${lines.length} คลิป ✓`, 'ok'); loadPostsAndCalendar(true);
+  };
+  if ($('p-save-cal')) $('p-save-cal').onclick = async () => {
+    if (!PF.title.trim()) return toast('กรุณาใส่ชื่อคลิปก่อนครับ', 'warn');
+    if (!PF.plats.length) return toast('เลือกอย่างน้อย 1 แพลตฟอร์มก่อนครับ', 'warn');
+    let okN = 0;
+    for (const pl of PF.plats) {
+      const r = await api('/api/calendar', {method:'POST', body:{title:PF.title.trim(), platform:pl, plan_date:PF.date, plan_time:PF.time, target_url:PF.url||'/site'}});
+      if (r && r.ok) okN++;
+    }
+    toast(`บันทึกลงปฏิทินแล้ว ${okN} ช่อง ✓`, 'ok'); PF.title = ''; loadPostsAndCalendar(true);
+  };
+  if ($('p-save-pub')) $('p-save-pub').onclick = async () => {
+    if (!PF.title.trim()) return toast('กรุณาใส่ชื่อคลิปก่อนครับ', 'warn');
+    const pl = PF.plats[0] || 'facebook';
+    const r = await api('/api/posts', {method:'POST', body:{title:PF.title.trim(), platform:pl, category:'คลิปสั้น', views:0, leads_count:0}});
+    if (r && r.ok) { toast('บันทึกคลิปลงฐานข้อมูลแล้ว · ลิงก์ ' + (r.tracking_url||''), 'ok'); PF.title = ''; loadPostsAndCalendar(true); }
+  };
   $('page').querySelectorAll('[data-cpgo]').forEach(b => b.onclick = async () => {
-    const origin = (location.origin && location.origin !== 'null') ? location.origin : 'http://127.0.0.1:8090';
-    const url = `${origin}/go/${b.dataset.cpgo}`;
-    await copyTextSafe(url);
-    toast('คัดลอกลิงก์ติดตาม ' + url + ' แล้ว ✓', 'ok');
+    const url = `${(location.origin&&location.origin!=='null')?location.origin:'http://127.0.0.1:8090'}/go/${b.dataset.cpgo}`;
+    await copyTextSafe(url); toast('คัดลอกลิงก์ ' + url + ' แล้ว ✓', 'ok');
   });
   $('page').querySelectorAll('[data-cst]').forEach(sel => sel.onchange = async () => {
     const r = await api('/api/calendar', {method:'POST', body:{action:'status', id:+sel.dataset.cst, status:sel.value}});
-    if (r && r.ok) { toast('อัปเดตสถานะปฏิทินแล้ว ✓', 'ok'); loadPostsAndCalendar(true); }
+    if (r && r.ok) { toast('อัปเดตสถานะแล้ว ✓', 'ok'); loadPostsAndCalendar(true); }
   });
   $('page').querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
     const r = await api('/api/calendar', {method:'POST', body:{action:'delete', id:+b.dataset.cdel}});
     if (r && r.ok) { toast('ลบรายการปฏิทินแล้ว', 'ok'); loadPostsAndCalendar(true); }
   });
-  if ($('cal-add')) $('cal-add').onclick = async () => {
-    const title = ($('cal-title').value || '').trim();
-    if (!title) return toast('กรุณาใส่ชื่อคอนเทนต์', 'warn');
-    const r = await api('/api/calendar', {method:'POST', body:{
-      title, platform:$('cal-plat').value, campaign:$('cal-camp').value.trim(),
-      plan_date:$('cal-dt').value, plan_time:$('cal-tm').value, target_url:$('cal-url').value.trim() || '/site',
-    }});
-    if (r && r.ok) { toast('เพิ่มคิวลงปฏิทินแล้ว · ลิงก์ ' + (r.tracking_url||''), 'ok'); loadPostsAndCalendar(true); }
-    else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
-  };
-  if ($('p-add')) $('p-add').onclick = async () => {
-    const title = ($('p-title').value || '').trim();
-    if (!title) return toast('กรุณาใส่ชื่อโพสต์', 'warn');
-    const r = await api('/api/posts', {method:'POST', body:{
-      title, platform:$('p-plat').value, category:$('p-cat').value.trim(),
-      source_url:$('p-url').value.trim(), views:+($('p-views').value||0), leads_count:+($('p-leads').value||0),
-    }});
-    if (r && r.ok) { toast('บันทึกโพสต์เรียบร้อย · ลิงก์ ' + (r.tracking_url||''), 'ok'); loadPostsAndCalendar(true); }
-    else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
-  };
-  if ($('pkg-in')) $('pkg-in').oninput = e => {
-    pkgTitle = e.target.value; renderPage();
-    const el = $('pkg-in'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
-  };
 };
 
-// ---------- 5. MARKETING & COMPETITOR OUTLIER RADAR (Live) ----------
+// ============================================================================
+// 3. STATS — สถิติ & วิเคราะห์ (ถอดแบบจาก Mail megel_stats_page.py + แผนจาก Claude)
+// ============================================================================
+let ST_Q = '', ST_SORT = 'views', PV_SHIFT = 50, RP_SEL = {}, RP_PF = '';
+
+function fmtK(n){
+  const v = Number(n || 0);
+  if (v >= 1e6) return (v/1e6).toFixed(1) + 'M';
+  if (v >= 1e3) return (v/1e3).toFixed(1) + 'K';
+  return String(Math.round(v));
+}
+
+function buildLocalFallbackReport(){
+  const posts = APP.posts.length ? APP.posts : ((APP.dash && APP.dash.top_posts) || []);
+  const cur = (APP.dash && APP.dash.current) || {};
+  const wb = {};
+  PLAT_LIST.forEach(pl => {
+    const pr = posts.filter(p => (p.platform||'').toLowerCase() === pl.k);
+    let tot = pr.reduce((a,b) => a + Number(b.views||0), 0);
+    if (pl.k==='facebook' && cur.fb_views) tot = Math.max(tot, Number(cur.fb_views));
+    if (pl.k==='youtube' && cur.yt_views) tot = Math.max(tot, Number(cur.yt_views));
+    wb[pl.k] = {views: Math.round(tot / 4.28), clips: +(pr.length / 4.28).toFixed(1), median: medianOf(pr.map(x=>x.views)), total_posts: pr.length};
+  });
+  const ranked = PLAT_LIST.map(p=>p.k).sort((a,b)=>(wb[b].views||0)-(wb[a].views||0));
+  const topPl = ranked[0] || 'facebook';
+  const topPost = [...posts].sort((a,b)=>Number(b.views||0)-Number(a.views||0))[0];
+  const totWk = Object.values(wb).reduce((a,b)=>a+(b.views||0), 0);
+  const topTitle = topPost ? String(topPost.title||'').slice(0,50) : 'แนวคอนเทนต์หลักของช่อง';
+  return {
+    ok:true, source:'local', updated: new Date().toISOString().slice(0,16).replace('T',' '),
+    summary: `ช่วง 30 วันล่าสุดมียอดวิวเฉลี่ยรวม ${fmtK(totWk)} วิว/สัปดาห์ โดยช่องที่แรงสุดคือ ${PLAT_NAME[topPl]} (${fmtK(wb[topPl].views)} วิว/สัปดาห์ · ยอดวิวปกติ ${fmtK(wb[topPl].median)})` + (topPost ? ` และคลิปเด่นสุดคือ "${topTitle}"` : ''),
+    findings: PLAT_LIST.map(pl => `${pl.name}: ฐาน ${fmtK(wb[pl.k].views)} วิว/สัปดาห์ (${wb[pl.k].clips} คลิป/สัปดาห์ · ยอดวิวปกติ ${fmtK(wb[pl.k].median)})`),
+    weekly_base: wb,
+    actions: [
+      {id:'act_1', platforms:[topPl], impact_label:'ผลกระทบสูง · คาด +32% (วิว)', lift_pct:32, metric:'views', text:`${PLAT_NAME[topPl]}: ทำภาคต่อ / ตอนใหม่แนวเดียวกับ "${topTitle}" ต่อเนื่องสัปดาห์ละ 3–4 คลิป ช่วง 18:00–19:30`, why:'ต่อยอดแนวที่อัลกอริทึมกำลังดันอยู่ ช่วยดึงฐานวิวเดิมมาดูซ้ำและดันเข้าฟีดแนะนำไวขึ้น'},
+      {id:'act_2', platforms:['instagram','tiktok'], impact_label:'ผลกระทบกลาง · คาด +15% (ผู้ติดตาม)', lift_pct:15, metric:'followers', text:'IG & TikTok: ใส่แคปชันชวนติดตามจริงทุกคลิป และปักหมุดคอมเมนต์ถามความเห็น เพื่อเปลี่ยนยอดวิวเป็นผู้ติดตาม', why:'เปลี่ยนคนดูคลิปไวรัลที่ผ่านตาให้กดติดตามจริง เพิ่มฐานคนดูประจำในคลิปรอบถัดไป'},
+      {id:'act_3', platforms:['youtube','tiktok','facebook'], impact_label:'ผลกระทบสูง · คาด +32% (วิว)', lift_pct:32, metric:'views', text:`ลองเอาแนวคลิปที่ฮิตบน ${PLAT_NAME[topPl]} ไปลง YouTube Shorts, TikTok และ Facebook Reels ด้วย (ตัดให้ ≤45 วิ)`, why:'ขยายแนวที่พิสูจน์แล้วว่าได้ผลไปจับผู้ชมใหม่ข้ามแพลตฟอร์ม'},
+      {id:'act_4', platforms:['facebook'], impact_label:'ผลกระทบกลาง-สูง · คาด +22% (วิว)', lift_pct:22, metric:'views', text:'Facebook: เติมคิวปฏิทินลง Reels ให้ต่อเนื่องวันละ 1–2 คลิป พร้อมตั้งปกและข้อความชวนแท็กเพื่อน', why:'เติมความถี่การลงคลิปให้ต่อเนื่อง ฟื้นสัญญาณอัลกอริทึมและเพิ่มยอดวิวสะสมต่อสัปดาห์'},
+      {id:'act_5', platforms:['youtube'], impact_label:'ผลกระทบกลาง-สูง · คาด +20% (วิว)', lift_pct:20, metric:'views', text:'YouTube: ปรับฮุก 3 วินาทีแรกและคัดคลิปที่ต่ำกว่ายอดวิวปกติมาทดลอง A/B ปก + ชื่อคลิป พร้อมคำชวนดูตอนต่อไป', why:'ลดคนปัดหนีใน 3 วินาทีแรก ทำให้ % ดูจบสูงขึ้นจนระบบส่งต่อเข้าฟีดกว้างขึ้น'},
+      {id:'act_6', platforms:['tiktok'], impact_label:'ผลกระทบสูง · คาด +28% (วิว)', lift_pct:28, metric:'views', text:'TikTok: เปิดคลิปด้วยฉากพีคใน 1 วิแรก + ใช้แฮชแท็กตรงกลุ่ม 3–4 แท็ก และรีโพสต์คลิป Evergreen ที่เคยพุ่ง', why:'เพิ่มอัตราการหยุดดูในวินาทีแรกและดันคลิปเข้าหน้า For You ไวขึ้น'},
+    ],
+  };
+}
+
+async function loadStatsReport(force=false){
+  if (!force && APP.statsReport) return;
+  if (APP.loading.report) return;
+  APP.loading.report = true;
+  try {
+    const r = await api('/api/stats/report', force ? {method:'POST'} : undefined);
+    if (r && r.ok && Array.isArray(r.actions)) {
+      APP.statsReport = r;
+    } else {
+      APP.statsReport = buildLocalFallbackReport();
+    }
+    (APP.statsReport.actions || []).forEach(a => { if (RP_SEL[a.id] === undefined) RP_SEL[a.id] = true; });
+  } catch (e) {
+    APP.statsReport = buildLocalFallbackReport();
+    (APP.statsReport.actions || []).forEach(a => { if (RP_SEL[a.id] === undefined) RP_SEL[a.id] = true; });
+  } finally {
+    APP.loading.report = false;
+    if (getCurTab() === 'stats') { renderNav(); renderPage(); }
+  }
+}
+
+function renderStatsReportPane(){
+  const rep = APP.statsReport || buildLocalFallbackReport();
+  const acts = rep.actions || [];
+  acts.forEach(a => { if (RP_SEL[a.id] === undefined) RP_SEL[a.id] = true; });
+  const wb = rep.weekly_base || {};
+  const chosen = acts.filter(a => RP_SEL[a.id]);
+
+  // Compute interactive per-platform weekly lift
+  const perPlatSim = PLAT_LIST.map(pl => {
+    const b = wb[pl.k] || {views:0, clips:0};
+    const baseV = Number(b.views || 0);
+    const matching = chosen.filter(a => (a.platforms || []).includes(pl.k));
+    // Diminishing-return stacking so multiple actions look realistic like Mail
+    let mult = 1;
+    matching.forEach(a => {
+      const w = a.metric === 'followers' ? 0.35 : 0.72;
+      mult *= (1 + (Number(a.lift_pct || 15) / 100) * w);
+    });
+    const afterV = Math.round(baseV * Math.min(2.2, mult));
+    const gainV = Math.max(0, afterV - baseV);
+    const pct = baseV > 0 ? Math.round(100 * gainV / baseV) : 0;
+    return {...pl, baseV, afterV, gainV, pct, clips: Number(b.clips || 0), nActs: matching.length};
+  });
+  const totBase = perPlatSim.reduce((a,b) => a + b.baseV, 0);
+  const totAfter = perPlatSim.reduce((a,b) => a + b.afterV, 0);
+  const totGain = Math.max(0, totAfter - totBase);
+  const totPct = totBase > 0 ? Math.round(100 * totGain / totBase) : 0;
+  const maxBar = Math.max(1, totAfter);
+
+  const visibleActs = RP_PF ? acts.filter(a => (a.platforms || []).includes(RP_PF)) : acts;
+  const platCounts = {};
+  PLAT_LIST.forEach(pl => { platCounts[pl.k] = acts.filter(a => (a.platforms || []).includes(pl.k)).length; });
+
+  return `
+  <div class="card" style="margin-bottom:14px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <b style="font-size:16.5px">✨ รายงานจาก Claude</b>
+        <span class="dim" style="font-size:12px">${E(rep.updated || '')} · ฟรี 0 โทเคน</span>
+      </div>
+      <div style="display:flex;gap:7px;flex-wrap:wrap">
+        <button type="button" class="ghost" id="rp-copy" style="padding:5px 11px;font-size:12px">${svg('copy')} คัดลอกรายงาน</button>
+        <button type="button" id="rp-regen" style="padding:5px 12px;font-size:12px">${svg('sparkles')} วิเคราะห์ใหม่</button>
+      </div>
+    </div>
+    <div style="font-size:14px;line-height:1.6;color:var(--tx);margin-bottom:8px">${E(rep.summary || '')}</div>
+    ${(rep.findings || []).length ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--tx2)">ดูประเด็นสำคัญที่พบ (${rep.findings.length} ข้อ)</summary>
+      <ul style="margin:8px 0 2px 18px;font-size:13px;color:var(--tx2);line-height:1.6">${rep.findings.map(f => `<li>${E(f)}</li>`).join('')}</ul>
+    </details>` : ''}
+
+    <div class="rp-sim">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <div>
+          <b style="font-size:15.5px">จำลองผลลัพธ์: ถ้าทำตามคำแนะนำ ยอดจะขยับขึ้นแค่ไหน?</b>
+          <div class="dim" style="font-size:12px">คำนวณจากยอดจริง 30 วันล่าสุด · ลองติ๊กเลือกข้อที่อยากทำดูได้เลย</div>
+        </div>
+        <div style="text-align:right">
+          <div class="dim" style="font-size:11.5px">รวมทุกแพลตฟอร์ม (${chosen.length}/${acts.length} ข้อ)</div>
+          <div style="font-size:19px;font-weight:800;color:#34d399">+${totPct}% (+${fmtK(totGain)} วิว/สัปดาห์)</div>
+        </div>
+      </div>
+      <div class="rp-bar-row">
+        <span class="dim">ฐานรวมตอนนี้</span>
+        <div class="rp-track"><div class="rp-base" style="width:${Math.round(100*totBase/maxBar)}%"></div></div>
+        <b style="text-align:right">${fmtK(totBase)} /สัปดาห์</b>
+      </div>
+      <div class="rp-bar-row">
+        <b>หลังทำตามแผน</b>
+        <div class="rp-track"><div class="rp-base" style="width:${Math.round(100*totBase/maxBar)}%"></div><div class="rp-gain" style="width:${Math.round(100*totGain/maxBar)}%"></div></div>
+        <b style="text-align:right;color:#34d399">${fmtK(totAfter)} /สัปดาห์</b>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px">
+        <b>คาดการณ์ยอดวิวรายสัปดาห์แยกแต่ละช่องทาง</b>
+        <span class="dim" style="font-size:11.5px">คลิกการ์ดเพื่อดูเฉพาะข้อแนะนำของช่องนั้น</span>
+      </div>
+      <div class="rp-pgrid">
+        ${perPlatSim.map(p => {
+          const pMax = Math.max(1, p.afterV);
+          return `<div class="rp-pcard ${RP_PF===p.k?'on':''}" data-rppf="${p.k}">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+              <b style="display:inline-flex;align-items:center;gap:5px">${plogo(p.k,15)} ${p.name}</b>
+              <span class="chip ${p.nActs?'ac':''}" style="font-size:11px">มีผล ${p.nActs} ข้อ</span>
+            </div>
+            <div style="font-size:14px;font-weight:800;margin-bottom:6px">${fmtK(p.baseV)} → <span style="color:#34d399">${fmtK(p.afterV)}</span> <span class="dim" style="font-size:11.5px;font-weight:500">/สัปดาห์</span></div>
+            <div class="rp-track" style="height:7px"><div class="rp-base" style="width:${Math.round(100*p.baseV/pMax)}%"></div><div class="rp-gain" style="width:${Math.round(100*p.gainV/pMax)}%"></div></div>
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:5px">
+              <span class="dim">${p.clips} คลิป/สัปดาห์</span>
+              <b style="color:#34d399">+${p.pct}% (+${fmtK(p.gainV)})</b>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:14px 0 8px">
+      <b style="font-size:15px">แผนลงมือทำ (${chosen.length} ข้อที่เลือก)</b>
+      <button type="button" class="tab-btn ${RP_PF===''?'on':''}" data-rppf="" style="padding:3px 10px;font-size:12px">ทั้งหมด (${acts.length})</button>
+      ${PLAT_LIST.map(pl=>`<button type="button" class="tab-btn ${RP_PF===pl.k?'on':''}" data-rppf="${pl.k}" style="padding:3px 10px;font-size:12px">${plogo(pl.k,13)} ${pl.name} (${platCounts[pl.k]||0})</button>`).join('')}
+    </div>
+    <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px">
+      <button type="button" class="ghost" id="rp-selall" style="padding:4px 10px;font-size:12px">${chosen.length===acts.length?'ยกเลิกทั้งหมด':'เลือกทั้งหมด'}</button>
+      <button type="button" id="rp-send-sel" style="padding:4px 12px;font-size:12px">${svg('send')} ส่งข้อที่เลือกเข้าผู้ช่วย &amp; สมุดไอเดีย (${chosen.length})</button>
+    </div>
+
+    ${visibleActs.map(a => {
+      const on = !!RP_SEL[a.id];
+      const pLbl = (a.platforms || []).map(p => (PLAT_NAME[p] || p)).join(' · ');
+      return `<div class="rp-act ${on?'on':''}">
+        <input type="checkbox" data-rpck="${E(a.id)}" ${on?'checked':''}>
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px">
+            <span class="rp-ptag">${E(pLbl)}</span>
+            <span class="rp-imp">${E(a.impact_label || '')}</span>
+          </div>
+          <div style="font-size:13.5px;font-weight:700;color:var(--tx);line-height:1.45">${E(a.text)}</div>
+          <div class="dim" style="font-size:12px;margin-top:4px">ทำไมยอดจะขึ้น: ${E(a.why || '')}</div>
+        </div>
+        <button type="button" class="ghost" data-rpdo="${E(a.id)}" style="padding:4px 10px;font-size:12px;flex:none">ทำข้อนี้ในแชท</button>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+R.stats = function(){
+  const d = APP.dash || {}, cur = d.current || {}, rng = d.range || {};
+  const serCur = (d.series && d.series.current) || [], serPrv = (d.series && d.series.previous) || [];
+  const allPosts = APP.posts.length ? APP.posts : (d.top_posts || []);
+  const pf = prefs.stPf || '';
+  const tab = prefs.stTab || 'overview';
+  const rows = pf ? allPosts.filter(p => (p.platform||'').toLowerCase() === pf) : allPosts;
+  const medViews = Math.max(1, medianOf(rows.map(r => r.views)));
+  const totalV = rows.reduce((a,b) => a + Number(b.views||0), 0);
+  const totalL = rows.reduce((a,b) => a + Number(b.effective_leads||b.leads_count||0), 0);
+  const top5 = [...rows].sort((a,b) => Number(b.views||0) - Number(a.views||0)).slice(0, 5);
+  const weakRows = rows.filter(r => Number(r.views||0) < medViews * 0.75).slice(0, 10);
+  const abList = lsGet('ab_tests', []);
+
+  // Category / Series aggregation for What-If Pivot
+  const byCat = {};
+  rows.forEach(r => {
+    const c = (r.category || 'ทั่วไป').trim() || 'ทั่วไป';
+    (byCat[c] = byCat[c] || []).push(Number(r.views||0));
+  });
+  const catStats = Object.entries(byCat).map(([name, vs]) => ({name, n:vs.length, med:medianOf(vs), sum:vs.reduce((a,b)=>a+b,0)})).sort((a,b)=>b.med-a.med);
+  const bestCat = catStats[0] || {name:'แนวหลัก', med:medViews};
+  const simLift = Math.round((bestCat.med - medViews) * (PV_SHIFT / 100));
+
+  // Weekday breakdown for Timing tab
+  const WD = ['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
+  const byWd = Array.from({length:7}, (_,i) => ({wd:WD[i], vs:[]}));
+  rows.forEach(r => {
+    const dt = r.published_at ? new Date(String(r.published_at).slice(0,10)+'T12:00:00') : null;
+    if (dt && !isNaN(dt)) byWd[dt.getDay()].vs.push(Number(r.views||0));
+  });
+  const wdStats = byWd.map(x => ({wd:x.wd, n:x.vs.length, med:medianOf(x.vs)}));
+  const maxWd = Math.max(1, ...wdStats.map(x => x.med));
+
+  const qLow = ST_Q.trim().toLowerCase();
+  const filtered = rows.filter(r => !qLow || String(r.title||'').toLowerCase().includes(qLow) || String(r.category||'').toLowerCase().includes(qLow))
+    .sort((a,b) => ST_SORT==='leads' ? (b.effective_leads||b.leads_count||0)-(a.effective_leads||a.leads_count||0)
+      : ST_SORT==='rev' ? (b.revenue_thb||0)-(a.revenue_thb||0)
+      : ST_SORT==='date' ? String(b.published_at||'').localeCompare(String(a.published_at||''))
+      : Number(b.views||0)-Number(a.views||0));
+
+  return `
+  <div class="card" style="margin-bottom:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button type="button" class="m-pill ${pf===''?'on':''}" data-stpf="">ทุกแพลตฟอร์ม (${allPosts.length})</button>
+      ${PLAT_LIST.map(pl=>`<button type="button" class="m-pill ${pf===pl.k?'on':''}" data-stpf="${pl.k}">${plogo(pl.k,14)} ${pl.name}</button>`).join('')}
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      ${[['day','7 วัน'],['month','30 วัน'],['year','1 ปี']].map(([k,l])=>`<button type="button" class="tab-btn ${prefs.rangePreset===k?'on':''}" data-rpre="${k}" style="padding:4px 10px;font-size:12px">${l}</button>`).join('')}
+      <button type="button" class="ghost" id="st-sync" style="padding:5px 10px;font-size:12px">${svg('refresh')} ซิงก์ทุกช่อง</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    ${[['overview','ภาพรวมช่อง'],['pivot','จำลองเปลี่ยนแนว (What-If)'],['timing','เวลา & สูตรคอนเทนต์'],['optimize',`ปรับปก & ทดลอง A/B (${weakRows.length})`],['report',`แผนจาก Claude <span class="rp-tbd">${(APP.statsReport&&APP.statsReport.actions&&APP.statsReport.actions.length)||6}</span>`],['clips',`รายชื่อคลิปทั้งหมด (${rows.length})`]].map(([k,l])=>`<button type="button" class="tab-btn ${tab===k?'on':''}" data-sttab="${k}">${l}</button>`).join('')}
+  </div>
+
+  ${tab === 'overview' ? `
+  <div class="grid g4" style="margin-bottom:14px">
+    <div class="card kpi"><div class="dim">ยอดวิวรวม</div><div class="v">${fmt(totalV)}</div><span class="chip ac">${rows.length} คลิป</span></div>
+    <div class="card kpi"><div class="dim">ยอดวิวปกติ / คลิป</div><div class="v">${fmt(medViews)}</div><span class="chip">เกณฑ์มาตรฐานช่อง</span></div>
+    <div class="card kpi"><div class="dim">ผู้เข้าชมเว็บ (GA4)</div><div class="v">${fmt(cur.visitors)}</div>${deltaChip((d.deltas||{}).visitors)}</div>
+    <div class="card kpi"><div class="dim">ลูกค้าทัก / ปิดยอด</div><div class="v">${fmt(totalL || cur.total_leads)}</div><span class="chip ok">฿${fmt(cur.won_revenue)}</span></div>
+  </div>
+  <div class="card" style="margin-bottom:14px">
+    <h3>🚀 คลิปที่วิวกำลังพุ่ง (5 อันดับแรก)</h3>
+    <div class="dim" style="margin-bottom:8px">เทียบกับยอดวิวปกติของช่อง (${fmt(medViews)} วิว/คลิป)</div>
+    ${top5.map((p,i)=>`<div class="row">
+      <b style="min-width:24px;color:var(--ac)">#${i+1}</b>
+      ${plogo(p.platform,17)}
+      <span class="t ell"><b>${E(p.title)}</b><div class="dim">${thDate(p.published_at)} · ${E(p.category||'ทั่วไป')}</div></span>
+      <span class="chip ok">${(Number(p.views||0)/medViews).toFixed(1)}× ปกติ</span>
+      <b>${fmt(p.views)} วิว</b>
+    </div>`).join('') || '<div class="dim">ยังไม่มีข้อมูลคลิป</div>'}
+  </div>
+  <div class="card">
+    <h3>${svg('trend')} แนวโน้มยอดวิว &amp; ผู้เข้าชม (${E(rng.compare_label||'')})</h3>
+    ${multiLineChart(serCur.map(x=>x.label), [
+      {name:'Facebook Views', color:'#1877F2', vals:serCur.map(x=>Number(x.fb_views||0))},
+      {name:'YouTube Views', color:'#FF0000', vals:serCur.map(x=>Number(x.yt_views||0))},
+      {name:'ผู้เข้าชมเว็บ GA4', color:'#F59E0B', vals:serCur.map(x=>Number(x.visitors||0))},
+      ...(serPrv.length ? [{name:'ช่วงก่อนหน้า', color:'#94a3b8', dash:true, vals:serCur.map((_,i)=>Number((serPrv[i]&&serPrv[i].visitors)||0))}] : []),
+    ])}
+  </div>` :
+
+  tab === 'pivot' ? `
+  <div class="grid g2">
+    <div class="card">
+      <h3>📊 ยอดวิวปกติแยกตามแนว / หมวดหมู่</h3>
+      <table><thead><tr><th>หมวดหมู่</th><th>จำนวนคลิป</th><th>ยอดวิวปกติ</th><th>เทียบช่อง</th></tr></thead>
+      <tbody>${catStats.map(c=>`<tr><td><b>${E(c.name)}</b></td><td>${c.n}</td><td><b>${fmt(c.med)}</b></td><td><span class="chip ${c.med>=medViews?'ok':'warn'}">${(c.med/medViews).toFixed(1)}×</span></td></tr>`).join('') || '<tr><td colspan="4" class="dim">ยังไม่มีข้อมูลหมวดหมู่</td></tr>'}</tbody></table>
+    </div>
+    <div class="card">
+      <h3>🧪 จำลองเปลี่ยนแนว (What-If Simulator · 0 โทเคน)</h3>
+      <div class="dim" style="margin-bottom:8px">หากเพิ่มสัดส่วนแนวที่ทำยอดวิวปกติสูงสุด (<b>${E(bestCat.name)}</b> · ${fmt(bestCat.med)} วิว/คลิป)</div>
+      <div class="sim-sl"><label><span>สัดส่วนคลิปแนว "${E(bestCat.name)}"</span><b>${PV_SHIFT}%</b><input type="range" id="pv-rng" min="10" max="100" step="10" value="${PV_SHIFT}"></label></div>
+      <div class="sim-res">คาดว่ายอดวิวเฉลี่ยต่อคลิปจะขยับเป็น <b>${fmt(medViews + Math.max(0, simLift))} วิว/คลิป</b> (${simLift>=0?'+':''}${fmt(simLift)} วิว/คลิป จากปกติ ${fmt(medViews)})</div>
+    </div>
+  </div>` :
+
+  tab === 'timing' ? `
+  <div class="card">
+    <h3>⏰ วันลงคลิปที่ทำยอดวิวปกติสูงสุด (ฟรี 0 โทเคน)</h3>
+    <div class="dim" style="margin-bottom:12px">เปรียบเทียบยอดวิวปกติแยกตามวันในสัปดาห์จากข้อมูลคลิปจริงในฐานข้อมูล</div>
+    <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;align-items:end;min-height:170px">
+      ${wdStats.map(w => {
+        const h = Math.max(10, Math.round(130 * w.med / maxWd));
+        return `<div style="text-align:center">
+          <div class="dim" style="font-size:11px;margin-bottom:4px">${w.med?fmt(w.med):'—'}</div>
+          <div style="height:${h}px;border-radius:8px 8px 4px 4px;background:${w.med===maxWd&&w.med>0?'var(--ac)':'var(--ac-bd)'};margin:0 auto;max-width:44px"></div>
+          <b style="display:block;margin-top:6px;font-size:13px">${w.wd}</b>
+          <div class="dim" style="font-size:11px">${w.n} คลิป</div>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>` :
+
+  tab === 'optimize' ? `
+  <div class="grid g2">
+    <div class="card">
+      <h3>🎯 คลิปที่ต่ำกว่ายอดวิวปกติ (แนะนำปรับปก / ชื่อคลิป)</h3>
+      ${weakRows.map(p => `<div class="row">
+        ${plogo(p.platform,16)}
+        <div class="t ell"><b>${E(p.title)}</b><div class="dim">${fmt(p.views)} วิว (${(Number(p.views||0)/medViews).toFixed(1)}× ปกติ)</div></div>
+        <button type="button" class="ghost" data-abadd="${p.id}" style="padding:3px 9px;font-size:11.5px">+ เริ่มติดตาม A/B</button>
+      </div>`).join('') || '<div class="dim">ยอดเยี่ยม! ไม่มีคลิปที่ต่ำกว่าเกณฑ์</div>'}
+    </div>
+    <div class="card">
+      <h3>🧪 รายการทดลอง A/B ที่กำลังติดตาม (${abList.length})</h3>
+      ${abList.map((t,i)=>`<div class="row">
+        <div class="t"><b>${E(t.title)}</b><div class="dim">เริ่ม ${E(t.started)} · ยอดวิวตั้งต้น ${fmt(t.base_views)} วิว · โน้ต: ${E(t.note)}</div></div>
+        <button type="button" class="ghost" data-abdel="${i}" style="padding:3px 8px;font-size:11px">จบงาน</button>
+      </div>`).join('') || '<div class="dim">กด "+ เริ่มติดตาม A/B" จากรายการด้านซ้ายเมื่อคุณเปลี่ยนปกหรือชื่อคลิป</div>'}
+    </div>
+  </div>` :
+
+  tab === 'report' ? renderStatsReportPane() : `
+  <div class="card">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      <input id="st-q" value="${E(ST_Q)}" placeholder="ค้นหาชื่อคลิปหรือหมวดหมู่…" style="max-width:260px">
+      <select id="st-sort" style="width:auto">
+        <option value="views" ${ST_SORT==='views'?'selected':''}>เรียงตามยอดวิวสูงสุด</option>
+        <option value="leads" ${ST_SORT==='leads'?'selected':''}>เรียงตามลูกค้าทักมากสุด</option>
+        <option value="rev" ${ST_SORT==='rev'?'selected':''}>เรียงตามยอดขายสูงสุด</option>
+        <option value="date" ${ST_SORT==='date'?'selected':''}>เรียงตามวันที่ล่าสุด</option>
+      </select>
+    </div>
+    <div style="overflow-x:auto"><table><thead><tr><th>แพลตฟอร์ม</th><th>ชื่อคลิป / โพสต์</th><th>วันที่ลง</th><th>ยอดวิว</th><th>เทียบปกติ</th><th>ลูกค้าทัก</th><th>ยอดขาย</th></tr></thead>
+    <tbody>${filtered.map(p=>`<tr><td>${plogo(p.platform,16)} ${E(PLAT_NAME[p.platform]||p.platform)}</td><td><b>${E(p.title)}</b><div class="dim">${E(p.category||'')}</div></td><td class="dim">${thDate(p.published_at)}</td><td><b>${fmt(p.views)}</b></td><td><span class="chip ${(Number(p.views||0)/medViews)>=1.5?'ok':''}">${(Number(p.views||0)/medViews).toFixed(1)}×</span></td><td>${fmt(p.effective_leads||p.leads_count)}</td><td><b>฿${fmt(p.revenue_thb)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="dim" style="text-align:center;padding:16px">ไม่พบข้อมูลคลิป</td></tr>'}</tbody></table></div>
+  </div>`}`;
+};
+
+W.stats = function(){
+  if (!APP.dash || APP.dashKey !== rangeQuery()) loadDash(false);
+  if (!APP.loaded.posts) loadPostsAndCalendar(false);
+  if (!APP.statsReport) loadStatsReport(false);
+  wireRangeBar(() => loadDash(true));
+  if ($('st-sync')) $('st-sync').onclick = () => syncConnector('all');
+  $('page').querySelectorAll('[data-stpf]').forEach(b => b.onclick = () => { prefs.stPf = b.dataset.stpf; savePrefs(); renderPage(); });
+  $('page').querySelectorAll('[data-sttab]').forEach(b => b.onclick = () => { prefs.stTab = b.dataset.sttab; savePrefs(); renderPage(); });
+  if ($('pv-rng')) $('pv-rng').oninput = e => { PV_SHIFT = +e.target.value; renderPage(); };
+  if ($('st-q')) $('st-q').oninput = e => { ST_Q = e.target.value; renderPage(); const el = $('st-q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
+  if ($('st-sort')) $('st-sort').onchange = e => { ST_SORT = e.target.value; renderPage(); };
+  $('page').querySelectorAll('[data-abadd]').forEach(b => b.onclick = () => {
+    const p = (APP.posts||[]).find(x => String(x.id) === String(b.dataset.abadd)); if (!p) return;
+    const list = lsGet('ab_tests', []);
+    list.unshift({id:p.id, title:p.title, base_views:p.views||0, started:thDate(todayIso()), note:'ปรับปก + ชื่อคลิปใหม่'});
+    lsSet('ab_tests', list); toast('เริ่มติดตาม A/B แล้ว ✓', 'ok'); renderPage();
+  });
+  $('page').querySelectorAll('[data-abdel]').forEach(b => b.onclick = () => {
+    const list = lsGet('ab_tests', []); list.splice(+b.dataset.abdel, 1); lsSet('ab_tests', list); renderPage();
+  });
+
+  // Wire "แผนจาก Claude" interactive Impact Simulator & Action Plan
+  $('page').querySelectorAll('[data-rpck]').forEach(ck => ck.onchange = () => {
+    RP_SEL[ck.dataset.rpck] = ck.checked; renderPage();
+  });
+  $('page').querySelectorAll('[data-rppf]').forEach(el => el.onclick = () => {
+    const v = el.dataset.rppf;
+    RP_PF = (v && RP_PF === v) ? '' : v;
+    renderPage();
+  });
+  if ($('rp-selall')) $('rp-selall').onclick = () => {
+    const acts = (APP.statsReport && APP.statsReport.actions) || [];
+    const allOn = acts.every(a => RP_SEL[a.id]);
+    acts.forEach(a => RP_SEL[a.id] = !allOn);
+    renderPage();
+  };
+  if ($('rp-regen')) $('rp-regen').onclick = () => { toast('กำลังวิเคราะห์ข้อมูลล่าสุดเพื่อสร้างแผนใหม่…', 'ok'); loadStatsReport(true); };
+  if ($('rp-copy')) $('rp-copy').onclick = async () => {
+    const rep = APP.statsReport || buildLocalFallbackReport();
+    const lines = [
+      `รายงานวิเคราะห์ช่อง (${rep.updated || ''})`,
+      rep.summary || '',
+      '',
+      'แผนลงมือทำ:',
+      ...(rep.actions || []).filter(a => RP_SEL[a.id]).map((a,i) => `${i+1}. [${a.impact_label}] ${a.text}`),
+    ].join('\n');
+    await copyTextSafe(lines); toast('คัดลอกรายงานเรียบร้อย ✓', 'ok');
+  };
+  const sendToAssistant = async (items) => {
+    if (!items.length) return toast('กรุณาติ๊กเลือกอย่างน้อย 1 ข้อก่อนครับ', 'warn');
+    for (const a of items.slice(0, 5)) {
+      await api('/api/ideas', {method:'POST', body:{title:`[แผน Claude] ${String(a.text||'').slice(0,85)}`, platform:(a.platforms&&a.platforms[0])||'facebook'}});
+    }
+    const copBtn = $('copbtn'), copIn = $('copIn'), copSend = $('copSend');
+    if (copBtn) copBtn.click();
+    if (copIn) {
+      copIn.value = `วางแผนลงมือทำ ${items.length} ข้อ: ` + items.map(a => a.text.slice(0, 60)).join(' | ');
+      if (copSend) copSend.click();
+    }
+    toast(`ส่ง ${items.length} ข้อเข้าผู้ช่วยและสมุดจดไอเดียเรียบร้อย ✓`, 'ok');
+  };
+  if ($('rp-send-sel')) $('rp-send-sel').onclick = () => {
+    const acts = (APP.statsReport && APP.statsReport.actions) || [];
+    sendToAssistant(acts.filter(a => RP_SEL[a.id]));
+  };
+  $('page').querySelectorAll('[data-rpdo]').forEach(b => b.onclick = () => {
+    const acts = (APP.statsReport && APP.statsReport.actions) || [];
+    const item = acts.find(a => a.id === b.dataset.rpdo);
+    if (item) sendToAssistant([item]);
+  });
+};
+
+// ============================================================================
+// 4. MARKETING — การตลาด & กลยุทธ์ (ถอดแบบจาก Mail megel_marketing.py)
+// ============================================================================
+const CAP_FEATS = [
+  ['คำถาม (ไหม/อะไร/ทำไม/?)', t => /\?|ไหม|มั้ย|อะไร|ยังไง|ใคร|ทำไม/.test(t)],
+  ['มีตัวเลข / ลำดับข้อ', t => /\d/.test(t)],
+  ['มีคำกระตุ้น (ฟรี/วิธี/ห้าม/เปรียบเทียบ)', t => /ฟรี|วิธี|ห้าม|เปรียบเทียบ|เคส|ลับ|สรุป/.test(t)],
+  ['มีเครื่องหมาย !', t => /!/.test(t)],
+  ['มีแฮชแท็ก (#)', t => /#\S+/.test(t)],
+  ['ข้อความสั้นกระชับ ≤35 ตัว', t => t.replace(/#\S+/g,'').trim().length > 0 && t.replace(/#\S+/g,'').trim().length <= 35],
+];
+const CTA_LINES = [
+  'ดูจบแล้วคิดยังไงกันบ้างครับ? คอมเมนต์บอกกันหน่อย 👇',
+  'ถ้าเป็นคุณจะเลือกข้อไหน? พิมพ์ 1 หรือ 2 ไว้ใต้คลิปเลย!',
+  'อยากให้ทำคลิปเจาะลึกเรื่องไหนต่อ คอมเมนต์ขอไว้ได้เลยครับ',
+  'สนใจรายละเอียดหรือโปรโมชัน ทักแชทหน้าเพจ / LINE OA ได้เลยครับ',
+];
+
 R.marketing = function(){
-  const advisor = (APP.dash && APP.dash.advisor) || [];
+  const mkView = prefs.mkView || 'tool';
+  const pf = prefs.mkPlat || '';
+  const tab = ['captions','consistency','cta','swipe','radar'].includes(prefs.mkSub) ? prefs.mkSub : 'captions';
+  const d = APP.dash || {}, cur = d.current || {}, chFol = (d.channel_stats && d.channel_stats.followers) || {};
+  const allPosts = APP.posts.length ? APP.posts : ((APP.dash && APP.dash.top_posts) || []);
+  const rows = pf ? allPosts.filter(p => (p.platform||'').toLowerCase() === pf) : allPosts;
+  const med = Math.max(1, medianOf(rows.map(r => r.views)));
   const comps = APP.competitors || [];
   const ever = APP.evergreen || [];
-  return pageHead('กลยุทธ์การตลาด & ส่องคู่แข่ง', 'คำแนะนำอัตโนมัติ 0 โทเคนจากข้อมูลจริง, Competitor Outlier Radar (2.2x+ ยอดวิวปกติ) และคิวรีโพสต์ Evergreen') + `
-  <div class="tabs">
-    <button type="button" class="tab-btn ${prefs.mkSub==='advisor'?'on':''}" data-mks="advisor">${svg('sparkles')} คำแนะนำต่อยอด (${advisor.length})</button>
-    <button type="button" class="tab-btn ${prefs.mkSub==='radar'?'on':''}" data-mks="radar">${svg('trophy')} ส่องคู่แข่ง Outlier Radar (${comps.length})</button>
-    <button type="button" class="tab-btn ${prefs.mkSub==='evergreen'?'on':''}" data-mks="evergreen">${svg('refresh')} คิวรีโพสต์ Evergreen (${ever.length})</button>
-  </div>
-  ${prefs.mkSub === 'advisor' ? `
-  <div class="grid g2">${advisor.map(a => `<div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-      <span class="chip ${a.priority==='high'?'warn':'ac'}">${E(a.label)}</span>
-      <span class="dim">${E(a.metric||'')}</span>
+
+  const calcCap = list => CAP_FEATS.map(([name, fn]) => {
+    const w = list.filter(r => fn(String(r.title||'')));
+    const wo = list.filter(r => !fn(String(r.title||'')));
+    const mw = medianOf(w.map(r => r.views)), mwo = medianOf(wo.map(r => r.views));
+    const lift = (mw && mwo) ? +(mw / mwo).toFixed(2) : null;
+    return {name, nw:w.length, mw, lift};
+  }).sort((a,b) => (b.lift||0) - (a.lift||0));
+
+  const calcHeat = list => {
+    const now = new Date(), heat = [], byDay = {};
+    list.forEach(r => { const ds = String(r.published_at||'').slice(0,10); if (ds) byDay[ds] = (byDay[ds]||0) + 1; });
+    let emptyDays = 0, maxGap = 0, curGap = 0;
+    for (let i = 29; i >= 0; i--) {
+      const dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const ds = dd.toISOString().slice(0, 10);
+      const n = byDay[ds] || 0;
+      if (!n) { emptyDays++; curGap++; maxGap = Math.max(maxGap, curGap); } else curGap = 0;
+      heat.push({ds, day:dd.getDate(), n});
+    }
+    return {heat, emptyDays, maxGap, posted30: heat.reduce((a,b)=>a+b.n,0)};
+  };
+
+  // Dedicated focused view when clicking a Platform item in Sub-sidebar (ทุกช่อง / YouTube / TikTok / Facebook / Instagram)
+  if (mkView === 'platform') {
+    if (!pf) {
+      const cards = PLAT_LIST.map(pl => {
+        const pRows = allPosts.filter(p => (p.platform||'').toLowerCase() === pl.k);
+        let totalV = pRows.reduce((a,b)=>a+Number(b.views||0),0);
+        if (pl.k==='facebook' && cur.fb_views) totalV = Math.max(totalV, Number(cur.fb_views));
+        if (pl.k==='youtube' && cur.yt_views) totalV = Math.max(totalV, Number(cur.yt_views));
+        const pMed = medianOf(pRows.map(r => r.views));
+        const pHeat = calcHeat(pRows);
+        const topCap = calcCap(pRows).find(c => c.lift != null);
+        const folNow = (chFol[pl.k] && chFol[pl.k].now) || 0;
+        const mvp = [...pRows].sort((a,b)=>Number(b.views||0)-Number(a.views||0))[0];
+        return `<div class="card" data-mkp="${pl.k}" style="cursor:pointer">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+            <span style="display:inline-flex;align-items:center;gap:8px;font-size:16px;font-weight:800">${plogo(pl.k,20)} ${E(pl.name)}</span>
+            <span class="chip ac">${pRows.length} คลิป</span>
+          </div>
+          <div style="font-size:25px;font-weight:800;font-variant-numeric:tabular-nums">${fmt(totalV)} <span class="dim" style="font-size:12.5px;font-weight:500">วิวรวม</span></div>
+          <div class="dim" style="margin-top:3px">ยอดวิวปกติ <b>${fmt(pMed)}</b> วิว/คลิป · ลงใน 30 วัน <b>${pHeat.posted30}</b> คลิป${folNow?` · ผู้ติดตาม <b>${fmt(folNow)}</b>`:''}</div>
+          <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--bd);font-size:12.5px">
+            ${topCap ? `<div>สูตรเด่น: <b style="color:var(--ac-ink)">${E(topCap.name)}</b> <span class="chip ok" style="font-size:11px">${topCap.lift}×</span></div>` : '<div class="dim">ยังไม่มีข้อมูลเปรียบเทียบแคปชัน</div>'}
+            ${mvp ? `<div class="dim ell" style="margin-top:4px">คลิปเด่นสุด: ${E(mvp.title)} (${fmt(mvp.views)} วิว)</div>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+      return `
+      <div class="card" style="margin-bottom:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <div><b style="font-size:17px">ภาพรวมการตลาดทุกช่อง (${allPosts.length} คลิป)</b><div class="dim" style="font-size:12.5px">คลิกการ์ดแต่ละแพลตฟอร์มเพื่อเจาะดูหน้านั้นๆ โดยตรง · ฟรี 0 โทเคน</div></div>
+          <button type="button" class="ghost" id="mk-sync-pf" data-pf="all" style="padding:5px 11px;font-size:12px">${svg('refresh')} ซิงก์ทุกช่อง</button>
+        </div>
+      </div>
+      <div class="grid g2">${cards}</div>`;
+    }
+
+    const plObj = PLAT_LIST.find(x => x.k === pf) || {k:pf, name:PLAT_NAME[pf]||pf};
+    let totalV = rows.reduce((a,b)=>a+Number(b.views||0),0);
+    if (pf==='facebook' && cur.fb_views) totalV = Math.max(totalV, Number(cur.fb_views));
+    if (pf==='youtube' && cur.yt_views) totalV = Math.max(totalV, Number(cur.yt_views));
+    const capRows = calcCap(rows);
+    const {heat, emptyDays, maxGap, posted30} = calcHeat(rows);
+    const swipes = rows.map(r => ({...r, x: +(Number(r.views||0) / med).toFixed(1)})).sort((a,b) => Number(b.views||0) - Number(a.views||0));
+    const viralCount = swipes.filter(s => s.x >= 1.5).length;
+    const folNow = (chFol[pf] && chFol[pf].now) || 0;
+
+    return `
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:10px">
+          ${plogo(pf,26)}
+          <div>
+            <b style="font-size:18px">${E(plObj.name)}</b>
+            <div class="dim" style="font-size:12.5px">หน้าวิเคราะห์การตลาดเฉพาะช่อง ${E(plObj.name)} · ${rows.length} คลิป · ฟรี 0 โทเคน</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="ghost" id="mk-sync-pf" data-pf="${pf}" style="padding:5px 11px;font-size:12px">${svg('refresh')} ซิงก์ ${E(plObj.name)}</button>
+          <button type="button" class="ghost" data-mkp="" style="padding:5px 11px;font-size:12px">เทียบทุกช่อง</button>
+        </div>
+      </div>
     </div>
-    <div style="font-weight:800;font-size:15px;margin-bottom:6px">${E(a.title)}</div>
-    <div class="dim">${E(a.action)}</div>
-  </div>`).join('') || '<div class="card dim">ยังไม่มีคำแนะนำ — ซิงก์ข้อมูล GA4 / GSC / Facebook / YouTube เพื่อเริ่มวิเคราะห์</div>'}</div>` :
-  prefs.mkSub === 'radar' ? `
-  <div class="grid g21">
+    <div class="grid g4" style="margin-bottom:14px">
+      <div class="card kpi"><div class="dim">ยอดวิวรวม (${E(plObj.name)})</div><div class="v">${fmt(totalV)}</div><span class="chip ac">${rows.length} คลิป</span></div>
+      <div class="card kpi"><div class="dim">ยอดวิวปกติ / คลิป</div><div class="v">${fmt(med)}</div><span class="chip">เกณฑ์ช่องนี้</span></div>
+      <div class="card kpi"><div class="dim">ลงคลิปใน 30 วัน</div><div class="v">${posted30} คลิป</div><span class="chip ${emptyDays<=10?'ok':'warn'}">เว้นห่างสุด ${maxGap} วัน</span></div>
+      <div class="card kpi"><div class="dim">${folNow?'ผู้ติดตามปัจจุบัน':'คลิปปัง ≥1.5× ปกติ'}</div><div class="v">${folNow?fmt(folNow):viralCount+' คลิป'}</div><span class="chip ok">${folNow?`คลิปปัง ${viralCount} คลิป`:'ฮุกเด่นพร้อมต่อยอด'}</span></div>
+    </div>
+    <div class="grid g2" style="margin-bottom:14px">
+      <div class="card">
+        <h3>🔥 คลิปเด่นของ ${E(plObj.name)}</h3>
+        ${swipes.slice(0, 6).map(s => `<div class="row" style="flex-wrap:wrap">
+          <span class="chip ${s.x>=1.5?'ok':''}">${s.x}× ปกติ</span>
+          <span class="t ell"><b>${E(s.title)}</b><div class="dim">${fmt(s.views)} วิว · ${thDate(s.published_at)}</div></span>
+          <button type="button" class="ghost" data-cpcta="${E(s.title)}" style="padding:3px 8px;font-size:11.5px">${svg('copy')} ใช้เป็นแบบ</button>
+        </div>`).join('') || `<div class="dim">ยังไม่มีข้อมูลคลิปของ ${E(plObj.name)}</div>`}
+      </div>
+      <div class="card">
+        <h3>📝 สูตรแคปชันที่ได้ผลใน ${E(plObj.name)}</h3>
+        ${capRows.slice(0, 4).map(c => `<div class="row">
+          <span class="t"><b>${E(c.name)}</b><div class="dim">${c.nw} คลิป · ยอดวิวปกติ ${fmt(c.mw)} วิว</div></span>
+          ${c.lift!=null?`<span class="chip ${c.lift>=1.2?'ok':c.lift<=0.85?'warn':''}">${c.lift}×</span>`:'<span class="dim">—</span>'}
+        </div>`).join('')}
+        <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--bd)">
+          <div class="dim" style="margin-bottom:6px">📌 ประโยค CTA ปักหมุดแนะนำ (1 คลิก):</div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="flex:1;font-size:13px;color:var(--ac-ink)">${E(CTA_LINES[PLAT_LIST.findIndex(x=>x.k===pf)%CTA_LINES.length] || CTA_LINES[0])}</span>
+            <button type="button" class="ghost" data-cpcta="${E(CTA_LINES[PLAT_LIST.findIndex(x=>x.k===pf)%CTA_LINES.length] || CTA_LINES[0])}" style="padding:4px 9px;font-size:12px">${svg('copy')} คัดลอก</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>📆 ความสม่ำเสมอ 30 วันของ ${E(plObj.name)}</h3>
+      <div class="heat-grid">${heat.map(h=>`<div class="heat-c ${h.n>=2?'h2':h.n===1?'h1':''}" title="${thDate(h.ds)}: ${h.n} คลิป">${h.day}</div>`).join('')}</div>
+    </div>`;
+  }
+
+  // Dedicated single-tool view (no big duplicate header or redundant tab bars)
+  const capRows = calcCap(rows);
+  const {heat, emptyDays, maxGap, posted30} = calcHeat(rows);
+  const swipes = rows.map(r => ({...r, x: +(Number(r.views||0) / med).toFixed(1)})).filter(r => r.x >= 1.5).sort((a,b) => b.x - a.x);
+  const pfSelect = `<select id="mk-inline-pf" style="width:auto;padding:4px 9px;font-size:12px;border-radius:9px">
+    <option value="" ${!pf?'selected':''}>ทุกช่อง (${allPosts.length})</option>
+    ${PLAT_LIST.map(pl=>`<option value="${pl.k}" ${pf===pl.k?'selected':''}>${pl.name}</option>`).join('')}
+  </select>`;
+
+  if (tab === 'captions') return `
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <div><b style="font-size:17px">📝 แคปชันแบบไหนได้ผล</b><div class="dim" style="font-size:12.5px">เทียบกับยอดวิวปกติ ${fmt(med)} วิว/คลิป · ฟรี 0 โทเคน</div></div>
+      ${pfSelect}
+    </div>
+    <table><thead><tr><th>รูปแบบแคปชัน / พาดหัว</th><th>จำนวนคลิป</th><th>ยอดวิวปกติของกลุ่มนี้</th><th>แรงยกเทียบกลุ่มที่ไม่มี</th></tr></thead>
+    <tbody>${capRows.map(c=>`<tr><td><b>${E(c.name)}</b></td><td>${c.nw} คลิป</td><td>${fmt(c.mw)} วิว</td><td>${c.lift!=null?`<span class="chip ${c.lift>=1.2?'ok':c.lift<=0.85?'warn':''}">${c.lift}×</span>`:'<span class="dim">ข้อมูลยังไม่พอ</span>'}</td></tr>`).join('')}</tbody></table>
+  </div>`;
+
+  if (tab === 'consistency') return `
+  <div class="grid g3" style="margin-bottom:14px">
+    <div class="card kpi"><div class="dim">คลิปที่ลงใน 30 วัน</div><div class="v">${posted30} คลิป</div></div>
+    <div class="card kpi"><div class="dim">วันว่างที่ไม่ได้ลง</div><div class="v">${emptyDays} วัน</div></div>
+    <div class="card kpi"><div class="dim">ช่วงเว้นห่างยาวสุด</div><div class="v">${maxGap} วัน</div></div>
+  </div>
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <h3 style="margin:0">📆 ตารางความสม่ำเสมอ 30 วันล่าสุด</h3>
+      ${pfSelect}
+    </div>
+    <div class="heat-grid">${heat.map(h=>`<div class="heat-c ${h.n>=2?'h2':h.n===1?'h1':''}" title="${thDate(h.ds)}: ${h.n} คลิป">${h.day}</div>`).join('')}</div>
+  </div>`;
+
+  if (tab === 'cta') return `
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div><b style="font-size:17px">📌 ประโยค CTA ปักหมุดคอมเมนต์</b><div class="dim" style="font-size:12.5px">กดคัดลอกแล้ววางปักหมุดใต้คลิปได้เลย · ฟรี 0 โทเคน</div></div>
+      ${pfSelect}
+    </div>
+    ${rows.slice(0, 8).map((r,i) => {
+      const cta = CTA_LINES[i % CTA_LINES.length];
+      return `<div class="row" style="flex-wrap:wrap">
+        ${plogo(r.platform,17)}
+        <div class="t" style="min-width:200px"><b>${E(r.title)}</b><div style="font-size:13px;color:var(--ac-ink);margin-top:2px">📌 ${E(cta)}</div></div>
+        <button type="button" class="ghost" data-cpcta="${E(cta)}" style="padding:4px 10px;font-size:12px">${svg('copy')} คัดลอก CTA</button>
+      </div>`;
+    }).join('') || '<div class="dim">ยังไม่มีรายการคลิป</div>'}
+  </div>`;
+
+  if (tab === 'swipe') return `
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div><b style="font-size:17px">🔥 คลังฮุก &amp; ชื่อคลิปปัง (${swipes.length} คลิป)</b><div class="dim" style="font-size:12.5px">คลิปที่ได้ ≥1.5× ยอดวิวปกติ (${fmt(med)} วิว/คลิป)</div></div>
+      ${pfSelect}
+    </div>
+    ${swipes.map(s=>`<div class="row" style="flex-wrap:wrap">
+      ${plogo(s.platform,17)}<span class="chip ok">${s.x}× ปกติ</span>
+      <span class="t"><b>${E(s.title)}</b><div class="dim">${fmt(s.views)} วิว · ${thDate(s.published_at)}</div></span>
+      <button type="button" class="ghost" data-cpcta="${E(s.title)}" style="padding:4px 9px;font-size:12px">${svg('copy')} ใช้เป็นแบบ</button>
+    </div>`).join('') || '<div class="dim">ยังไม่มีคลิปที่ทำยอดเกิน 1.5× ยอดวิวปกติ</div>'}
+  </div>`;
+
+  return `
+  <div class="grid g21" style="margin-bottom:14px">
     <div class="grid g2" style="align-content:start">${comps.map(c => `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px">
         <span style="display:inline-flex;align-items:center;gap:6px">${plogo(c.platform,16)} <b>${E(c.brand_name)}</b></span>
@@ -681,106 +1524,202 @@ R.marketing = function(){
       </div>
       <div style="font-weight:700;margin-bottom:6px">${E(c.title)}</div>
       <div class="dim" style="margin-bottom:6px">ยอดวิว <b>${fmt(c.views)}</b> (ยอดวิวปกติ ${fmt(c.baseline_views)})</div>
-      ${c.notes ? `<div class="dim" style="font-size:12px;margin-bottom:8px">โน้ต: ${E(c.notes)}</div>` : ''}
       <div style="display:flex;justify-content:space-between;align-items:center">
-        ${c.source_url ? `<a href="${E(c.source_url)}" target="_blank" rel="noopener" style="font-size:12px">เปิดดูโพสต์ ↗</a>` : '<span></span>'}
-        <button type="button" class="ghost" data-compdel="${c.id}" style="padding:3px 8px;font-size:11.5px">${svg('trash')} ลบ</button>
+        ${c.source_url?`<a href="${E(c.source_url)}" target="_blank" rel="noopener" style="font-size:12px">เปิดดูโพสต์ ↗</a>`:'<span></span>'}
+        <button type="button" class="ghost" data-compdel="${c.id}" style="padding:3px 8px;font-size:11.5px">ลบ</button>
       </div>
     </div>`).join('') || '<div class="card dim">ยังไม่มีรายการคู่แข่ง</div>'}</div>
     <div class="card">
       <h3>${svg('plus')} เพิ่มโพสต์คู่แข่ง</h3>
       <div style="display:grid;gap:8px">
-        <div><label class="dim">ชื่อเพจ/ช่องคู่แข่ง</label><input id="cp-brand" placeholder="เช่น AgencyAlpha TH"></div>
-        <div><label class="dim">แพลตฟอร์ม</label><select id="cp-plat"><option value="facebook">Facebook</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option><option value="instagram">Instagram</option></select></div>
-        <div><label class="dim">หัวข้อคอนเทนต์ที่ปัง</label><input id="cp-title" placeholder="หัวข้อโพสต์หรือคลิป"></div>
-        <div class="grid g2" style="gap:8px">
-          <div><label class="dim">ยอดวิวโพสต์นี้</label><input type="number" id="cp-views" value="35000"></div>
-          <div><label class="dim">ยอดวิวปกติช่องเขา</label><input type="number" id="cp-base" value="10000"></div>
-        </div>
-        <div><label class="dim">จุดเด่น / สิ่งที่จะเอามาต่อยอด</label><textarea id="cp-notes" rows="2"></textarea></div>
+        <input id="cp-brand" placeholder="ชื่อเพจ / ช่องคู่แข่ง">
+        <select id="cp-plat">${PLAT_LIST.map(p=>`<option value="${p.k}">${p.name}</option>`).join('')}</select>
+        <input id="cp-title" placeholder="หัวข้อคอนเทนต์ที่ปัง">
+        <div class="grid g2" style="gap:8px"><input type="number" id="cp-views" value="35000" placeholder="ยอดวิว"><input type="number" id="cp-base" value="10000" placeholder="ยอดวิวปกติ"></div>
         <button type="button" id="cp-add">${svg('save')} บันทึกคู่แข่ง</button>
       </div>
     </div>
-  </div>` : `
+  </div>
   <div class="card">
-    <h3>${svg('refresh')} คอนเทนต์ผลงานดีที่น่าเอากลับมาทำซ้ำ / รีโพสต์</h3>
-    <div style="overflow-x:auto"><table><thead><tr><th>แพลตฟอร์ม</th><th>หัวข้อโพสต์</th><th>ลงเมื่อ</th><th>ยอดวิว</th><th>ลูกค้าทัก</th><th>ยอดขาย</th></tr></thead>
-    <tbody>${ever.map(p=>`<tr><td>${plogo(p.platform,16)} ${E(p.platform)}</td><td><b>${E(p.title)}</b></td><td class="dim">${E(p.published_at||'')}</td><td>${fmt(p.views)}</td><td><span class="chip ok">${fmt(p.leads_count||p.effective_leads)} คน</span></td><td><b>฿${fmt(p.revenue_thb)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="dim" style="text-align:center;padding:16px">ยังไม่มีคิว Evergreen</td></tr>'}</tbody></table></div>
-  </div>`}`;
+    <h3>${svg('refresh')} คิวรีโพสต์คลิปปัง Evergreen (${ever.length})</h3>
+    ${ever.map(p=>`<div class="row">${plogo(p.platform,16)}<span class="t ell"><b>${E(p.title)}</b></span><span class="dim">${fmt(p.views)} วิว</span></div>`).join('') || '<div class="dim">ยังไม่มีคิว Evergreen</div>'}
+  </div>`;
 };
+
 W.marketing = function(){
   if (!APP.dash) loadDash(false);
+  if (!APP.loaded.posts) loadPostsAndCalendar(false);
   if (!APP.loaded.comp) loadCompetitors(false);
-  $('page').querySelectorAll('[data-mks]').forEach(b => b.onclick = () => { prefs.mkSub = b.dataset.mks; savePrefs(); renderPage(); });
+  $('page').querySelectorAll('[data-mkp]').forEach(b => b.onclick = () => { prefs.mkView = 'platform'; prefs.mkPlat = b.dataset.mkp; savePrefs(); renderPage(); });
+  $('page').querySelectorAll('[data-mks]').forEach(b => b.onclick = () => { prefs.mkView = 'tool'; prefs.mkSub = b.dataset.mks; savePrefs(); renderPage(); });
+  if ($('mk-inline-pf')) $('mk-inline-pf').onchange = e => { prefs.mkPlat = e.target.value; savePrefs(); renderPage(); };
+  if ($('mk-sync-pf')) $('mk-sync-pf').onclick = () => syncConnector($('mk-sync-pf').dataset.pf || 'all');
+  $('page').querySelectorAll('[data-cpcta]').forEach(b => b.onclick = async () => { await copyTextSafe(b.dataset.cpcta); toast('คัดลอกข้อความแล้ว ✓', 'ok'); });
   $('page').querySelectorAll('[data-compdel]').forEach(b => b.onclick = async () => {
     const r = await api('/api/competitors', {method:'POST', body:{action:'delete', id:+b.dataset.compdel}});
     if (r && r.ok) { toast('ลบรายการคู่แข่งแล้ว', 'ok'); loadCompetitors(true); }
   });
   if ($('cp-add')) $('cp-add').onclick = async () => {
     const brand_name = ($('cp-brand').value||'').trim(), title = ($('cp-title').value||'').trim();
-    if (!brand_name || !title) return toast('กรุณากรอกชื่อคู่แข่งและหัวข้อ', 'warn');
-    const r = await api('/api/competitors', {method:'POST', body:{
-      brand_name, platform:$('cp-plat').value, title,
-      views:+($('cp-views').value||0), baseline_views:+($('cp-base').value||5000), notes:$('cp-notes').value.trim(),
-    }});
-    if (r && r.ok) { toast('บันทึกโพสต์คู่แข่งเรียบร้อย ✓', 'ok'); loadCompetitors(true); }
+    if (!brand_name || !title) return toast('กรอกชื่อคู่แข่งและหัวข้อก่อนครับ', 'warn');
+    const r = await api('/api/competitors', {method:'POST', body:{brand_name, platform:$('cp-plat').value, title, views:+($('cp-views').value||0), baseline_views:+($('cp-base').value||5000)}});
+    if (r && r.ok) { toast('บันทึกคู่แข่งเรียบร้อย ✓', 'ok'); loadCompetitors(true); }
   };
 };
 
-// ---------- 6. COMPANY GOALS KPI (Live) ----------
+// ============================================================================
+// 5. GOAL — เป้าหมาย & YPP (ถอดแบบจาก Mail megel_goal.py + Live /api/goals)
+// ============================================================================
+let SIM_F = 1.5, SIM_L = 25;
+
 R.goal = function(){
+  const d = APP.dash || {}, cur = d.current || {};
+  const ser = (d.series && d.series.current) || [];
   const goals = APP.goals || [];
-  const nowM = new Date().toISOString().slice(0, 7);
+  const chStats = d.channel_stats || {};
+  const chYpp = chStats.ypp || {};
+  const chFol = chStats.followers || {};
+  const hasReal = !!chStats.has_real_data;
+  const fallback = lsGet('ypp_cfg', {subs:420, subs_day:3.5, shorts90:Math.max(185000, Number(cur.yt_views||0)*3), hours365:680, tt_fol:640, fb_fol:1250, ig_fol:380});
+  const ypp = hasReal ? {
+    subs: Number(chYpp.subs || 0),
+    subs_day: Number(chYpp.net_day || 0),
+    shorts90: Number(chYpp.shorts90 || 0),
+    hours365: Number(chYpp.hours365 || 0),
+    tt_fol: Number((chFol.tiktok && chFol.tiktok.now) || 0),
+    fb_fol: Number((chFol.facebook && chFol.facebook.now) || 0),
+    ig_fol: Number((chFol.instagram && chFol.instagram.now) || 0),
+  } : fallback;
+  const sPace = hasReal && chYpp.shorts_pace ? Number(chYpp.shorts_pace) : Math.max(1, Math.round(ypp.shorts90 / 90));
+  const hPace = hasReal && chYpp.hours_pace ? Number(chYpp.hours_pace) : Math.max(0.1, +(ypp.hours365 / 365).toFixed(1));
+  const needS = Math.round(10000000 / 90), needH = +(4000 / 365).toFixed(1);
+  const xS = sPace > 0 ? +(needS / sPace).toFixed(1) : 999, xH = hPace > 0 ? +(needH / hPace).toFixed(1) : 999;
+  const bestKey = xS <= xH ? 'shorts' : 'hours';
+  const daily7 = chStats.daily_7d || [];
+
+  const mult = +(SIM_F * (1 + SIM_L / 100)).toFixed(2);
+  const leftSub = Math.max(0, 1000 - ypp.subs);
+  const curRate = Math.max(0.1, Number(ypp.subs_day || 1));
+  const simRate = +(curRate * mult).toFixed(2);
+  const curD = Math.ceil(leftSub / curRate), simD = Math.ceil(leftSub / simRate), saveD = Math.max(0, curD - simD);
+  const etaDate = days => { const dt = new Date(); dt.setDate(dt.getDate() + Math.round(days)); return thDate(dt.toISOString().slice(0,10)); };
+
+  const nowM = todayIso().slice(0, 7);
   const startM = nowM + '-01';
   const endM = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).toISOString().slice(0, 10);
-  return pageHead('เป้าหมายบริษัท (Company KPI Goals)', 'ติดตามเป้าผู้เข้าชมเว็บ, ลูกค้าทัก, อัตราปิดการขาย และยอดขายเทียบอัตราเร่งจริง (Pace Forecast)') + `
+
+  return pageHead('เป้าหมาย & YPP', 'ห่างเกณฑ์เปิดสร้างรายได้แค่ไหน · จำลองสปีด What-If · ติดตามเป้ารายเดือนจริง',
+    `<button type="button" class="ghost" id="ypp-edit-btn">${svg('settings')} ปรับตัวเลขช่อง YPP</button><button type="button" class="ghost" id="goal-sync-yt">${svg('refresh')} อัปเดตตัวเลข YouTube</button>`) + `
+  <div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+      <h3 style="margin:0">${plogo('yt',20)} YouTube Partner Program (YPP · รายได้จากโฆษณา)</h3>
+      <span class="chip ${hasReal?'ok':'warn'}">${hasReal ? `ข้อมูลจริงในฐานข้อมูล${chYpp.data_to?' · ถึง '+thDate(chYpp.data_to):''}` : 'ยังไม่มีข้อมูล YPP จริง — ซิงก์จาก Mail หรือ YouTube OAuth ในหน้าตั้งค่า'}</span>
+    </div>
+    <div class="gpath">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b>1) ผู้ติดตาม (ต้องมี)</b><b>${fmt(ypp.subs)} / 1,000 คน</b></div>
+      <div class="gbar"><div class="subs" style="width:${Math.min(100, Math.max(2, ypp.subs/10))}%"></div></div>
+      <div class="dim">+${ypp.subs_day}/วัน · ${leftSub<=0?'<b style="color:var(--ok)">ครบ 1,000 แล้ว ✓</b>':`ที่ความเร็วนี้ถึง 1,000 ประมาณ <b>${etaDate(curD)}</b> (~${fmt(curD)} วัน)`}</div>
+    </div>
+    <div style="margin:10px 0 4px"><b>2) อย่างใดอย่างหนึ่ง</b> <span class="dim">— ⭐ = ทางที่ใกล้กว่า</span></div>
+    <div class="gpath ${bestKey==='shorts'?'best':''}">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b>${bestKey==='shorts'?'⭐ ':''}วิว Shorts 90 วัน</b><span>${fmt(ypp.shorts90)} / 10,000,000 วิว</span></div>
+      <div class="gbar"><div class="gold" style="width:${Math.min(100, Math.max(1.5, ypp.shorts90/100000))}%"></div></div>
+      <div class="dim">ต้องได้ <b>${fmt(needS)} วิว/วัน</b> · ตอนนี้เฉลี่ย ${fmt(sPace)} วิว/วัน → ต้องเพิ่ม <b>${xS}×</b></div>
+    </div>
+    <div class="gpath ${bestKey==='hours'?'best':''}">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b>${bestKey==='hours'?'⭐ ':''}ชั่วโมงดูคลิปยาว 365 วัน</b><span>${fmt(ypp.hours365)} / 4,000 ชม.</span></div>
+      <div class="gbar"><div class="gold" style="width:${Math.min(100, Math.max(1.5, ypp.hours365/40))}%"></div></div>
+      <div class="dim">ต้องได้ <b>${needH} ชม./วัน</b> · ตอนนี้เฉลี่ย ${hPace} ชม./วัน → ต้องเพิ่ม <b>${xH}×</b></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <h3 style="margin:0">🧮 จำลองเส้นทางเปิดสร้างรายได้ (What-If Simulator)</h3>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="ghost" data-spres="1:0" style="padding:4px 9px;font-size:12px">เท่าเดิม (1×)</button>
+        <button type="button" class="ghost" data-spres="1.5:25" style="padding:4px 9px;font-size:12px">เร่งเบาๆ</button>
+        <button type="button" class="ghost" data-spres="2:50" style="padding:4px 9px;font-size:12px">ลุยเต็มที่</button>
+      </div>
+    </div>
+    <div class="sim-sl">
+      <label><span>ความถี่ลงคลิปเทียบปัจจุบัน</span><b>${SIM_F}×</b><input id="sim-f" type="range" min="1" max="3" step="0.25" value="${SIM_F}"></label>
+      <label><span>ยอดวิวเฉลี่ยต่อคลิปดีขึ้น (ปก + ฮุก)</span><b>+${SIM_L}%</b><input id="sim-l" type="range" min="0" max="150" step="5" value="${SIM_L}"></label>
+    </div>
+    <div class="sim-res">
+      <div>แรงส่งรวมจากแผนนี้: <b style="color:var(--ac-ink)">${mult}×</b> ของความเร็วปัจจุบัน</div>
+      <div>${leftSub<=0?'<b style="color:var(--ok)">ครบ 1,000 ผู้ติดตามแล้ว ✓</b>':`ความเร็วใหม่ <b>+${simRate} ซับ/วัน</b> → ถึง 1,000 ประมาณ <b style="color:var(--ok)">${etaDate(simD)}</b> (~${fmt(simD)} วัน)${saveD>0?` · <b style="color:var(--ok)">เร็วขึ้น ${fmt(saveD)} วัน!</b>`:''}`}</div>
+    </div>
+  </div>
+
+  <div class="grid g3" style="margin-bottom:14px">
+    <div class="card"><h3>${plogo('tt',18)} TikTok</h3><div style="font-size:24px;font-weight:800">${fmt(ypp.tt_fol)} <span class="dim" style="font-size:13px">ผู้ติดตาม</span></div><div class="gbar"><div class="subs" style="width:${Math.min(100,ypp.tt_fol/10)}%"></div></div><div class="dim">เกณฑ์ 1,000 ผู้ติดตามเปิด TikTok Studio Inspiration ${ypp.tt_fol>=1000?'· ผ่านแล้ว ✓':`· อีก ${fmt(1000-ypp.tt_fol)}`}</div></div>
+    <div class="card"><h3>${plogo('fb',18)} Facebook Stars</h3><div style="font-size:24px;font-weight:800">${fmt(ypp.fb_fol)} <span class="dim" style="font-size:13px">ผู้ติดตาม</span></div><div class="gbar"><div class="subs" style="width:${Math.min(100,ypp.fb_fol/5)}%"></div></div><div class="dim">เกณฑ์ Stars 500 ผู้ติดตาม ${ypp.fb_fol>=500?'· ผ่านแล้ว ✓':`· อีก ${fmt(500-ypp.fb_fol)}`}</div></div>
+    <div class="card"><h3>${plogo('ig',18)} Instagram</h3><div style="font-size:24px;font-weight:800">${fmt(ypp.ig_fol)} <span class="dim" style="font-size:13px">ผู้ติดตาม</span></div><div class="gbar"><div style="width:${Math.min(100,ypp.ig_fol/10)}%"></div></div><div class="dim">ใช้ติดตามการเติบโตข้ามแพลตฟอร์ม</div></div>
+  </div>
+
   <div class="grid g21">
-    <div style="display:grid;gap:14px;align-content:start">
-      ${goals.map(g => `<div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-          <div><b style="font-size:16px">รอบเป้าหมาย ${E(g.period_label)}</b><div class="dim">${E(g.start_date)} ถึง ${E(g.end_date)} · ผ่านมา ${g.elapsed_days}/${g.total_days} วัน</div></div>
-          <span class="chip ${g.on_track?'ok':'warn'}">${g.on_track?'✓ ตามแผน (On Track)':'⚡ ต้องเร่งยอด'}</span>
-        </div>
-        ${[
-          ['ผู้เข้าชมเว็บ (GA4)', g.actual.visitors, g.target_visitors, g.pct.visitors, ' คน', g.forecast.visitors],
-          ['ลูกค้าทักรวม (Leads)', g.actual.leads, g.target_leads, g.pct.leads, ' คน', g.forecast.leads],
-          ['อัตราปิดการขาย', g.actual.conv_pct, g.target_conv_pct, g.pct.conv_pct, '%', null],
-          ['ยอดขายปิดดีล', g.actual.revenue, g.target_revenue, g.pct.revenue, ' ฿', g.forecast.revenue],
-        ].map(([l,act,tgt,pct,u,fc]) => `<div style="margin-bottom:10px">
-          <div style="display:flex;justify-content:space-between;font-size:13px;gap:8px;flex-wrap:wrap">
-            <span>${l}</span>
-            <b>${fmt(act)}${u} / ${fmt(tgt)}${u} (${pct}%)${fc!==null?` <span class="dim">· คาดจบ ${fmt(fc)}${u}</span>`:''}</b>
-          </div>
-          <div class="bar" style="margin-top:4px"><i style="width:${Math.min(100,pct)}%;background:${pct>=80?'#1f9d63':pct>=50?'var(--ac)':'#d9731f'}"></i></div>
-        </div>`).join('')}
-      </div>`).join('') || '<div class="card dim">ยังไม่มีเป้าหมายบริษัท — ตั้งเป้ารอบแรกทางขวาได้เลย</div>'}
+    <div class="card">
+      <h3>📆 รายวัน (7 วันล่าสุดจากฐานข้อมูล) &amp; เป้าหมาย KPI</h3>
+      ${hasReal && daily7.length ? `
+      <div style="overflow-x:auto;margin-bottom:12px"><table><thead><tr><th>วัน</th><th>YT ซับสุทธิ</th><th>YT วิว Shorts</th><th>TikTok</th><th>Facebook</th><th>Instagram</th></tr></thead>
+      <tbody>${daily7.map(r=>`<tr><td>${thDate(r.date)}</td><td>${r.yt_subs==null?'<span class="dim">รอ</span>':`<span class="chip ${r.yt_subs>=0?'ok':'bad'}">${r.yt_subs>0?'+':''}${fmt(r.yt_subs)}</span>`}</td><td>${r.yt_shorts==null?'<span class="dim">รอ</span>':fmt(r.yt_shorts)}</td><td>${r.tiktok?fmt(r.tiktok):'<span class="dim">–</span>'}</td><td>${r.facebook?fmt(r.facebook):'<span class="dim">–</span>'}</td><td>${r.instagram?fmt(r.instagram):'<span class="dim">–</span>'}</td></tr>`).join('')}</tbody></table></div>` : `
+      <div style="overflow-x:auto;margin-bottom:12px"><table><thead><tr><th>วันที่</th><th>ผู้เข้าชมเว็บ</th><th>วิว Facebook</th><th>วิว YouTube</th><th>ลูกค้าทัก</th></tr></thead>
+      <tbody>${ser.slice(-7).reverse().map(x=>`<tr><td>${E(x.label)}</td><td>${fmt(x.visitors)}</td><td>${fmt(x.fb_views)}</td><td>${fmt(x.yt_views)}</td><td><span class="chip ok">${fmt(x.leads)}</span></td></tr>`).join('') || '<tr><td colspan="5" class="dim">ยังไม่มีข้อมูลรายวัน</td></tr>'}</tbody></table></div>`}
+      ${goals.map(g => `<div class="gpath"><div style="display:flex;justify-content:space-between"><b>รอบเป้า ${E(g.period_label)}</b><span class="chip ${g.on_track?'ok':'warn'}">${g.on_track?'✓ ตามแผน':'⚡ ต้องเร่งยอด'}</span></div>
+        <div class="dim">ผู้เข้าชม ${fmt(g.actual.visitors)}/${fmt(g.target_visitors)} (${g.pct.visitors}%) · ลูกค้าทัก ${fmt(g.actual.leads)}/${fmt(g.target_leads)} (${g.pct.leads}%) · ยอดขาย ฿${fmt(g.actual.revenue)}/฿${fmt(g.target_revenue)}</div></div>`).join('')}
     </div>
     <div class="card">
-      <h3>${svg('target')} ตั้ง / อัปเดตเป้าหมาย KPI</h3>
-      <div style="display:grid;gap:9px">
-        <div class="grid g2" style="gap:8px">
-          <div><label class="dim">ชื่อรอบ (เช่น 2026-11)</label><input id="g-lbl" value="${nowM}"></div>
-          <div><label class="dim">ประเภท</label><select id="g-type"><option value="month">รายเดือน</option><option value="quarter">รายไตรมาส</option></select></div>
-        </div>
-        <div class="grid g2" style="gap:8px">
-          <div><label class="dim">วันเริ่ม</label><input type="date" id="g-s" value="${startM}"></div>
-          <div><label class="dim">วันสิ้นสุด</label><input type="date" id="g-e" value="${endM}"></div>
-        </div>
-        <div class="grid g2" style="gap:8px">
-          <div><label class="dim">เป้าผู้เข้าชมเว็บ</label><input type="number" id="g-vis" value="25000"></div>
-          <div><label class="dim">เป้าลูกค้าทัก (คน)</label><input type="number" id="g-lds" value="150"></div>
-        </div>
-        <div class="grid g2" style="gap:8px">
-          <div><label class="dim">เป้าปิดการขาย (%)</label><input type="number" step="0.5" id="g-conv" value="22"></div>
-          <div><label class="dim">เป้ายอดขาย (บาท)</label><input type="number" id="g-rev" value="650000"></div>
-        </div>
-        <button type="button" id="g-save">${svg('save')} บันทึกเป้าหมาย KPI จริง</button>
+      <h3>${svg('target')} ตั้งเป้าหมายรอบใหม่ (บันทึกลงฐานข้อมูล)</h3>
+      <div style="display:grid;gap:8px">
+        <div class="grid g2" style="gap:8px"><input id="g-lbl" value="${nowM}" placeholder="รอบ"><select id="g-type"><option value="month">รายเดือน</option><option value="quarter">รายไตรมาส</option></select></div>
+        <div class="grid g2" style="gap:8px"><input type="date" id="g-s" value="${startM}"><input type="date" id="g-e" value="${endM}"></div>
+        <div class="grid g2" style="gap:8px"><input type="number" id="g-vis" value="25000" placeholder="เป้าผู้เข้าชม"><input type="number" id="g-lds" value="150" placeholder="เป้าลูกค้าทัก"></div>
+        <div class="grid g2" style="gap:8px"><input type="number" step="0.5" id="g-conv" value="22" placeholder="เป้าปิดการขาย %"><input type="number" id="g-rev" value="650000" placeholder="เป้ายอดขาย"></div>
+        <button type="button" id="g-save">${svg('save')} บันทึกเป้าหมาย</button>
       </div>
     </div>
   </div>`;
 };
+
 W.goal = function(){
+  if (!APP.dash) loadDash(false);
   if (!APP.loaded.goals) loadGoals(false);
+  if ($('goal-sync-yt')) $('goal-sync-yt').onclick = async () => {
+    toast('กำลังอัปเดตตัวเลข YouTube…', 'ok');
+    const r = await api('/api/connectors/youtube-oauth', {method:'POST', body:{launch_login:false}});
+    if (r && r.ok) { toast(r.message, 'ok'); loadDash(true); }
+    else syncConnector('youtube');
+  };
+  if ($('sim-f')) $('sim-f').oninput = e => { SIM_F = +e.target.value; renderPage(); };
+  if ($('sim-l')) $('sim-l').oninput = e => { SIM_L = +e.target.value; renderPage(); };
+  $('page').querySelectorAll('[data-spres]').forEach(b => b.onclick = () => {
+    const [f,l] = b.dataset.spres.split(':').map(Number); SIM_F = f; SIM_L = l; renderPage();
+  });
+  if ($('ypp-edit-btn')) $('ypp-edit-btn').onclick = () => {
+    const ypp = lsGet('ypp_cfg', {subs:420, subs_day:3.5, shorts90:185000, hours365:680, tt_fol:640, fb_fol:1250, ig_fol:380});
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>ปรับตัวเลขช่อง (YouTube YPP &amp; ผู้ติดตาม 4 ช่อง)</b><button type="button" class="ghost" id="yp-cls" style="padding:4px 10px;font-size:12px">ปิด</button></div>
+      <div class="grid g2" style="gap:8px">
+        <div><label class="dim">YouTube ผู้ติดตามปัจจุบัน</label><input type="number" id="yp-subs" value="${ypp.subs}"></div>
+        <div><label class="dim">อัตราเพิ่มซับ/วัน</label><input type="number" step="0.1" id="yp-sday" value="${ypp.subs_day}"></div>
+        <div><label class="dim">วิว Shorts 90 วัน</label><input type="number" id="yp-sh" value="${ypp.shorts90}"></div>
+        <div><label class="dim">ชั่วโมงดูคลิปยาว 365 วัน</label><input type="number" id="yp-hr" value="${ypp.hours365}"></div>
+        <div><label class="dim">ผู้ติดตาม TikTok</label><input type="number" id="yp-tt" value="${ypp.tt_fol}"></div>
+        <div><label class="dim">ผู้ติดตาม Facebook</label><input type="number" id="yp-fb" value="${ypp.fb_fol}"></div>
+        <div><label class="dim">ผู้ติดตาม Instagram</label><input type="number" id="yp-ig" value="${ypp.ig_fol}"></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" id="yp-save">${svg('save')} บันทึกตัวเลขช่อง</button></div>`);
+    $('yp-cls').onclick = closeModal;
+    $('yp-save').onclick = () => {
+      lsSet('ypp_cfg', {
+        subs:+($('yp-subs').value||0), subs_day:+($('yp-sday').value||0),
+        shorts90:+($('yp-sh').value||0), hours365:+($('yp-hr').value||0),
+        tt_fol:+($('yp-tt').value||0), fb_fol:+($('yp-fb').value||0), ig_fol:+($('yp-ig').value||0),
+      });
+      closeModal(); renderPage(); toast('บันทึกตัวเลข YPP เรียบร้อย ✓', 'ok');
+    };
+  };
   if ($('g-save')) $('g-save').onclick = async () => {
     const r = await api('/api/goals', {method:'POST', body:{
       period_label:$('g-lbl').value.trim(), period_type:$('g-type').value,
@@ -788,7 +1727,7 @@ W.goal = function(){
       target_visitors:+($('g-vis').value||0), target_leads:+($('g-lds').value||0),
       target_conv_pct:+($('g-conv').value||20), target_revenue:+($('g-rev').value||0),
     }});
-    if (r && r.ok) { APP.goals = r.goals || []; toast('บันทึกเป้าหมายบริษัทเรียบร้อย ✓', 'ok'); renderPage(); }
+    if (r && r.ok) { APP.goals = r.goals || []; toast('บันทึกเป้าหมายเรียบร้อย ✓', 'ok'); renderPage(); }
     else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
   };
 };

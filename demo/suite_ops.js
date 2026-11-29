@@ -31,7 +31,22 @@ async function loadLeads(force=false){
     APP.loaded.leads = true;
   } finally {
     APP.loading.leads = false;
-    if (getCurTab() === 'crm') { renderNav(); renderPage(); }
+    if (getCurTab() === 'crm' || getCurTab() === 'dm') { renderNav(); renderPage(); }
+  }
+}
+
+async function loadDmNotes(leadId, force=false){
+  if (!leadId) return;
+  if (!force && APP.dmNotes[leadId]) return;
+  const key = 'dmn_' + leadId;
+  if (APP.loading[key]) return;
+  APP.loading[key] = true;
+  try {
+    const r = await api('/api/leads/' + leadId + '/notes');
+    if (r && r.ok) APP.dmNotes[leadId] = r.notes || [];
+  } finally {
+    APP.loading[key] = false;
+    if (getCurTab() === 'dm') renderPage();
   }
 }
 
@@ -92,14 +107,16 @@ async function loadSettingsData(force=false){
       api('/api/system/doctor'),
       hasPerm('users') ? api('/api/users') : Promise.resolve(null),
       hasPerm('nas_admin') ? api('/api/system/backups') : Promise.resolve(null),
+      api('/api/connectors/browser/status'),
     ];
-    const [rws, radm, rhl, rdoc, ru, rbk] = await Promise.all(calls);
+    const [rws, radm, rhl, rdoc, ru, rbk, rbr] = await Promise.all(calls);
     if (rws && rws.ok) { APP.ws = rws.workspace; APP.syncLogs = rws.sync_logs || []; APP.dataDir = rws.data_dir || ''; }
     if (radm && radm.ok) { APP.adminSettings = radm.settings; APP.license = radm.license; APP.requireLogin = radm.settings.require_login === '1'; }
     if (rhl && rhl.ok) APP.health = rhl;
     if (rdoc && rdoc.ok) APP.doctor = rdoc;
     if (ru && ru.ok) APP.users = ru.users || [];
     if (rbk && rbk.ok) APP.backups = rbk.backups || [];
+    if (rbr && rbr.ok) APP.browserStatus = rbr;
     APP.loaded.settings = true;
   } finally {
     APP.loading.settings = false;
@@ -267,6 +284,279 @@ W.crm = function(){
   $('page').querySelectorAll('[data-lnote]').forEach(b => b.onclick = () => openLeadNotesModal(+b.dataset.lnote));
 };
 
+// ---------- 7B. DM & SPONSOR INBOX (แชท & ติดต่องาน — ถอดแบบจาก Mail mail_dm.py) ----------
+const DM_QUICK_DEFAULT = [
+  {label:'ขอบคุณครับ', text:'ขอบคุณมากครับที่ติดตามและทักมาคุยกันครับ'},
+  {label:'ติดต่องาน/เรท', text:'สวัสดีครับ สนใจติดต่องานสามารถส่งบรีฟและรายละเอียดเบื้องต้นไว้ในแชทนี้ได้เลยครับ เดี๋ยวเช็กแล้วแจ้งเรทกลับครับ'},
+  {label:'ขอรายละเอียดเพิ่ม', text:'รบกวนแจ้งช่วงเวลาที่ต้องการลงงาน รูปแบบ และงบประมาณเบื้องต้นได้เลยครับ'},
+  {label:'รับทราบครับ', text:'รับทราบครับ เดี๋ยวจัดการให้ครับ'},
+];
+const RC_DEFAULT = {
+  tagline:'สื่อดิจิทัล · คลิปสั้น · รีวิวสินค้าและบริการ',
+  contact:'LINE OA / แชทเพจ Facebook',
+  items:[
+    {name:'คลิปสั้น 1 ช่อง (TikTok / Reels / Shorts)', price:8500},
+    {name:'แพ็กเกจเหมา 3 ช่อง (TT + FB + YT)', price:19500},
+    {name:'โพสต์รีวิว + ปักหมุด + ลิงก์ติดตามผล', price:12000},
+  ],
+};
+let DM_F = 'all', DM_P = '', DM_OPEN = {}, DM_QBOX = false, DM_RCBOX = false, DM_TAXBOX = false;
+function dmWsKey(k){ return 'pm_ws' + ((APP.me && APP.me.workspace_id) || 1) + '_' + k; }
+function dmLsGet(k, def){ try { const v = localStorage.getItem(dmWsKey(k)); return v ? JSON.parse(v) : def; } catch(e){ return def; } }
+function dmLsSet(k, v){ try { localStorage.setItem(dmWsKey(k), JSON.stringify(v)); } catch(e){} }
+const isWorkLead = l => Number(l.deal_value||0) > 0 || /(สปอน|sponsor|เรท|ติดต่องาน|บรีฟ|รีวิว|ราคา|งบ|โปรโมท|collab|โฆษณา|เอเจนซี่|agency|ใบเสนอราคา|แพ็กเกจ)/i.test((l.message||'') + ' ' + (l.customer_name||''));
+
+function downloadMediaKitPng(){
+  const rc = dmLsGet('ratecard', RC_DEFAULT);
+  const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || {name:'PulseMetrics'};
+  const d = APP.dash || {}, cur = d.current || {}, posts = APP.posts || [];
+  const totV = (cur.fb_views||0) + (cur.yt_views||0) + posts.filter(p=>!['facebook','youtube'].includes((p.platform||'').toLowerCase())).reduce((a,b)=>a+Number(b.views||0),0);
+  const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 720;
+  const g = cv.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 1080, 720);
+  grd.addColorStop(0, '#14101f'); grd.addColorStop(1, '#2b1433');
+  g.fillStyle = grd; g.fillRect(0, 0, 1080, 720);
+  g.fillStyle = '#FF6FAE'; g.fillRect(0, 0, 1080, 12);
+  g.fillStyle = '#ffffff'; g.font = 'bold 40px Segoe UI, sans-serif'; g.fillText((curWs.name||'PulseMetrics') + ' · Media Kit & Rate Card', 48, 82);
+  g.fillStyle = '#d4cae0'; g.font = '20px Segoe UI, sans-serif'; g.fillText(rc.tagline || '', 48, 118);
+  const stats = [['ยอดวิวรวมทุกช่อง', fmt(totV)+' วิว'], ['ผู้เข้าชมเว็บ (GA4)', fmt(cur.visitors)+' คน'], ['คลิป/โพสต์ที่ลงแล้ว', fmt(posts.length)+' คลิป']];
+  stats.forEach((s,i) => {
+    const x = 48 + i*332, y = 152;
+    g.fillStyle = 'rgba(255,255,255,0.08)'; g.beginPath(); g.roundRect(x, y, 312, 116, 16); g.fill();
+    g.fillStyle = '#cbbdd8'; g.font = '18px Segoe UI, sans-serif'; g.fillText(s[0], x+22, y+40);
+    g.fillStyle = '#ffffff'; g.font = 'bold 30px Segoe UI, sans-serif'; g.fillText(s[1], x+22, y+86);
+  });
+  g.fillStyle = 'rgba(255,255,255,0.06)'; g.beginPath(); g.roundRect(48, 296, 984, 300, 18); g.fill();
+  g.fillStyle = '#FF9DC8'; g.font = 'bold 22px Segoe UI, sans-serif'; g.fillText('อัตราค่าบริการ (Rate Card)', 72, 340);
+  (rc.items||[]).slice(0,5).forEach((it,i) => {
+    const y = 392 + i*48;
+    g.fillStyle = '#ffffff'; g.font = '21px Segoe UI, sans-serif'; g.fillText('• ' + String(it.name||'').slice(0,55), 74, y);
+    g.fillStyle = '#FF9DC8'; g.font = 'bold 22px Segoe UI, sans-serif'; g.fillText('฿' + fmt(it.price), 860, y);
+  });
+  g.fillStyle = '#d4cae0'; g.font = '20px Segoe UI, sans-serif'; g.fillText('ช่องทางติดต่องาน: ' + (rc.contact||''), 48, 662);
+  const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'MediaKit_RateCard.png'; a.click();
+}
+
+R.dm = function(){
+  window.PM_SUB_STATE = Object.assign(window.PM_SUB_STATE || {}, {dmF: DM_F});
+  const leads = APP.leads || [];
+  const ls = APP.leadSummary || {};
+  const pins = dmLsGet('dm_pins', {});
+  const quicks = dmLsGet('dm_quicks', DM_QUICK_DEFAULT);
+  const rc = dmLsGet('ratecard', RC_DEFAULT);
+  const stLbl = {new:'ทักใหม่', talking:'กำลังคุย', quoted:'เสนอราคาแล้ว', won:'ปิดงานแล้ว', lost:'ไม่ปิด'};
+  const unreadCnt = leads.filter(l => l.stage === 'new').length;
+  const workCnt = leads.filter(isWorkLead).length;
+  const slaList = leads.filter(l => l.sla_overdue);
+  const byPlat = {};
+  leads.forEach(l => { const p = (l.channel||'facebook').toLowerCase(); byPlat[p] = (byPlat[p]||0) + 1; });
+
+  const q = (APP.dmQ || '').trim().toLowerCase();
+  const rows = leads.filter(l => {
+    if (DM_F === 'unread' && l.stage !== 'new') return false;
+    if (DM_F === 'work' && !isWorkLead(l)) return false;
+    if (DM_P && String(l.channel||'').toLowerCase() !== DM_P) return false;
+    if (q && !(String(l.customer_name||'') + ' ' + String(l.contact||'') + ' ' + String(l.message||'')).toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a,b) => (pins[b.id]?1:0) - (pins[a.id]?1:0));
+
+  const wonTotal = leads.filter(l=>l.stage==='won').reduce((a,b)=>a+Number(b.deal_value||0), 0);
+  const wht3 = Math.round(wonTotal * 0.03);
+  const netAfterTax = wonTotal - wht3;
+
+  return pageHead('แชท & ติดต่องาน', 'รวมข้อความติดต่องาน สปอนเซอร์ เรทการ์ด และดีลลูกค้าทุกช่องทาง (ฟรี 0 โทเคน)') + `
+  <div class="m-bar">
+    <span class="m-pill ${DM_F==='all'?'on':''}" data-dmf="all">ทั้งหมด <span class="n">${leads.length||''}</span></span>
+    <span class="m-pill ${DM_F==='unread'?'on':''}" data-dmf="unread">ยังไม่อ่าน / ทักใหม่ <span class="n">${unreadCnt||''}</span></span>
+    <span class="m-pill ${DM_F==='work'?'on':''}" data-dmf="work">ติดต่องาน / สปอน <span class="n">${workCnt||''}</span></span>
+    <span class="m-pill ${DM_F==='deals'?'on':''}" data-dmf="deals">ดีลสปอนเซอร์ <span class="n">${leads.length||''}</span></span>
+    ${[['tiktok','TikTok'],['instagram','Instagram'],['facebook','เพจ Facebook'],['line','LINE OA']].map(([k,lb])=>`<span class="m-pill ${DM_P===k?'on':''}" data-dmp="${k}">${plogo(k,14)} ${lb} <span class="n">${byPlat[k]||''}</span></span>`).join('')}
+    <span style="flex:1"></span>
+    <button type="button" class="ghost" id="dm-qbtn" style="padding:5px 10px;font-size:12px">คำตอบด่วน</button>
+    <button type="button" class="ghost" id="dm-pitch" style="padding:5px 10px;font-size:12px">คัดลอกสถิติส่งสปอน</button>
+    <button type="button" class="ghost" id="dm-mkpng" style="padding:5px 10px;font-size:12px">Media Kit PNG</button>
+    <button type="button" id="dm-new" style="padding:5px 10px;font-size:12px">${svg('plus')} เพิ่มแชท / ดีล</button>
+    <button type="button" class="ghost" id="dm-reload" style="padding:5px 10px;font-size:12px">${svg('refresh')} รีเฟรช</button>
+  </div>
+
+  ${DM_QBOX ? `
+  <div class="card" style="margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>จัดการข้อความตอบด่วน 1 คลิก (ฟรี 0 โทเคน)</b><button type="button" class="ghost" id="dm-qcls" style="padding:3px 9px;font-size:12px">ปิด</button></div>
+    <div style="display:flex;gap:6px;margin-bottom:8px"><input id="dmq-lbl" placeholder="ชื่อปุ่ม" style="max-width:160px"><input id="dmq-txt" placeholder="ข้อความตอบด่วนที่จะเติม"><button type="button" id="dmq-add" style="padding:5px 11px;font-size:12px">เพิ่ม</button></div>
+    ${quicks.map((it,i)=>`<div class="row" style="padding:5px 0"><b style="min-width:120px">${E(it.label)}</b><span class="t dim">${E(it.text)}</span><button type="button" class="ghost" data-dmqdel="${i}" style="padding:2px 8px;font-size:11px">ลบ</button></div>`).join('')}
+  </div>` : ''}
+
+  ${DM_F === 'deals' ? `
+  <div class="grid g4" style="margin-bottom:12px">
+    <div class="card kpi"><div class="dim">ดีลทั้งหมด</div><div class="v">${fmt(ls.total)}</div><span class="chip ac">ทักใหม่ ${fmt(ls.new)}</span></div>
+    <div class="card kpi"><div class="dim">กำลังคุย / ต่อรอง</div><div class="v">${fmt(ls.talking)}</div><span class="chip warn">Pipeline ฿${fmt(ls.pipeline_thb)}</span></div>
+    <div class="card kpi"><div class="dim">รับงาน / ปิดดีลแล้ว</div><div class="v">฿${fmt(wonTotal)}</div><span class="chip ok">${fmt(ls.won)} ดีล</span></div>
+    <div class="card kpi"><div class="dim">หัก ณ ที่จ่าย 3%</div><div class="v">฿${fmt(wht3)}</div><span class="chip">รับสุทธิ ฿${fmt(netAfterTax)}</span></div>
+  </div>
+  <div class="m-bar" style="margin-bottom:12px">
+    <button type="button" class="ghost" id="dm-taxbtn" style="padding:5px 10px;font-size:12px">สรุปรายได้ &amp; ภาษี 3%</button>
+    <button type="button" class="ghost" id="dm-rcbtn" style="padding:5px 10px;font-size:12px">ตั้งค่าเรทการ์ด</button>
+    <button type="button" class="ghost" id="dm-mkpng2" style="padding:5px 10px;font-size:12px">สร้างภาพ Media Kit (PNG)</button>
+    <a class="exp-btn csv" href="/api/leads/export.csv" style="padding:5px 10px;font-size:12px;text-decoration:none;margin-left:auto">${expIcon('csv')} โหลด CSV</a>
+  </div>
+  ${DM_TAXBOX ? `<div class="card" style="margin-bottom:12px"><b>สรุปรายได้สปอนเซอร์ &amp; ภาษีหัก ณ ที่จ่าย 3%</b><div class="dim" style="margin-top:4px">ยอดปิดงานทั้งหมด: <b>฿${fmt(wonTotal)}</b> · หัก ณ ที่จ่าย 3%: <b>฿${fmt(wht3)}</b> · ยอดโอนรับสุทธิ: <b style="color:var(--ok)">฿${fmt(netAfterTax)}</b></div></div>` : ''}
+  ${DM_RCBOX ? `<div class="card" style="margin-bottom:12px">
+    <b>ตั้งค่าเรทการ์ด &amp; ข้อมูลติดต่อ (ใส่ใน Media Kit PNG และปุ่ม "ใส่เรทการ์ด 1 คลิก" อัตโนมัติ)</b>
+    <div class="grid g2" style="gap:8px;margin:8px 0"><input id="rc-tag" value="${E(rc.tagline||'')}" placeholder="สโลแกนช่อง"><input id="rc-con" value="${E(rc.contact||'')}" placeholder="ช่องทางติดต่อ"></div>
+    ${(rc.items||[]).map((it,i)=>`<div style="display:flex;gap:6px;margin-bottom:6px"><input class="rc-n" value="${E(it.name)}" placeholder="แพ็กเกจ"><input class="rc-p" type="number" value="${Number(it.price||0)}" style="max-width:130px"><button type="button" class="ghost" data-rcdel="${i}" style="padding:3px 8px;font-size:11px">ลบ</button></div>`).join('')}
+    <div style="display:flex;gap:7px;margin-top:8px"><button type="button" class="ghost" id="rc-add" style="padding:4px 10px;font-size:12px">+ เพิ่มแพ็กเกจ</button><button type="button" id="rc-save" style="padding:4px 11px;font-size:12px">${svg('save')} บันทึกเรทการ์ด</button></div>
+  </div>` : ''}
+  <div class="card">
+    ${leads.map(l => `<div class="row" style="flex-wrap:wrap">
+      ${plogo(l.channel,18)}
+      <div class="t" style="min-width:200px"><b>${E(l.customer_name)}</b> <span class="chip ${l.stage==='won'?'ok':l.stage==='new'?'ac':'warn'}">${E(stLbl[l.stage]||l.stage)}</span><div class="dim">${E(l.contact||'-')} · ${E((l.message||'').slice(0,80))}</div></div>
+      <b style="color:var(--ac-ink)">฿${fmt(l.deal_value)}</b>
+      <button type="button" class="ghost" data-dmedit="${l.id}" style="padding:4px 9px;font-size:12px">แก้ไข / โน้ต</button>
+      <a class="ghost" href="/quote/${l.id}" target="_blank" rel="noopener" style="padding:4px 9px;border-radius:8px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:12px">ใบเสนอราคา VAT 7% ↗</a>
+    </div>`).join('') || '<div class="dim">ยังไม่มีดีลสปอนเซอร์</div>'}
+  </div>` : `
+
+  ${slaList.length ? `<div class="m-slaban"><b>⏰ แชทติดต่องานค้างตอบเกิน 4 ชม. (${slaList.length} แชท):</b> ${slaList.slice(0,4).map(a=>`<span class="chip bad">${E(a.customer_name)}</span>`).join(' ')}</div>` : ''}
+  <input id="dm-q" value="${E(APP.dmQ)}" placeholder="ค้นหาชื่อคนหรือข้อความย้อนหลังในแชททั้งหมด…" style="margin-bottom:10px">
+  ${rows.map(l => {
+    const open = (DM_OPEN[l.id] !== undefined) ? DM_OPEN[l.id] : (l.stage === 'new');
+    const notes = APP.dmNotes[l.id] || [];
+    const pinned = !!pins[l.id];
+    const work = isWorkLead(l);
+    return `<div class="dmc ${l.stage==='new'?'unread':''} ${pinned?'pinned':''}">
+      <div class="hd" data-dmtog="${l.id}">
+        ${plogo(l.channel,17)}
+        <b>${E(l.customer_name)}</b>
+        ${l.stage==='new'?'<span class="chip ac">ใหม่</span>':`<span class="chip ${l.stage==='won'?'ok':'warn'}">${E(stLbl[l.stage]||l.stage)}</span>`}
+        ${work?`<span class="chip warn">งาน/สปอน${l.deal_value?' · ฿'+fmt(l.deal_value):''}</span>`:''}
+        ${l.sla_overdue?'<span class="chip bad">SLA!</span>':''}
+        <span style="flex:1"></span>
+        <a class="ghost" href="/quote/${l.id}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="padding:2px 8px;border-radius:8px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:11.5px">ใบเสนอราคา</a>
+        <button type="button" class="ghost" data-dmedit="${l.id}" style="padding:2px 8px;font-size:11.5px">ดีล/โน้ต</button>
+        <button type="button" class="ghost" data-dmpin="${l.id}" style="padding:2px 8px;font-size:11.5px">${pinned?'ปักหมุดแล้ว':'ปักหมุด'}</button>
+        <span class="dim" style="font-size:11.5px">${E((l.created_at||'').slice(0,16))}</span>
+      </div>
+      ${open ? `
+      <div class="msgs" style="margin-top:9px;max-height:200px">
+        <div class="msg"><div>${E(l.message || '(ไม่มีข้อความ)')}</div><div class="dim" style="font-size:10.5px;margin-top:2px">${E(l.contact||l.customer_name)}</div></div>
+        ${notes.map(n=>`<div class="msg me"><div>${E(n.note)}</div><div class="dim" style="font-size:10.5px;margin-top:2px">${E(n.author_name||'ทีมงาน')} · ${E(n.created_at||'')}</div></div>`).join('')}
+      </div>
+      <div class="m-qrow">
+        ${quicks.map((qk,qi)=>`<button type="button" class="m-qb" data-dmuse="${l.id}:${qi}">${E(qk.label)}</button>`).join('')}
+        <button type="button" class="m-qb rate" data-dmrate="${l.id}">ใส่เรทการ์ด 1 คลิก</button>
+      </div>
+      <div class="rp">
+        <textarea rows="2" id="dmta-${l.id}" data-dmta="${l.id}" placeholder="พิมพ์คำตอบ… (Ctrl+Enter เพื่อส่ง)"></textarea>
+        <button type="button" data-dmsend="${l.id}">ส่ง / บันทึก</button>
+        <button type="button" class="ghost" data-dmcp="${l.id}">คัดลอก</button>
+      </div>` : `<div class="pv">${E(l.message || l.contact || '-')}</div>`}
+    </div>`;
+  }).join('') || '<div class="card dim" style="text-align:center;padding:24px">ไม่พบรายการแชทที่ตรงเงื่อนไข</div>'}`}`;
+};
+
+W.dm = function(){
+  if (!APP.loaded.leads) loadLeads(false);
+  (APP.leads || []).forEach(l => {
+    const open = (DM_OPEN[l.id] !== undefined) ? DM_OPEN[l.id] : (l.stage === 'new');
+    if (open && !APP.dmNotes[l.id]) loadDmNotes(l.id, false);
+  });
+  $('page').querySelectorAll('[data-dmf]').forEach(el => el.onclick = () => { DM_F = el.dataset.dmf; renderPage(); });
+  $('page').querySelectorAll('[data-dmp]').forEach(el => el.onclick = () => {
+    if (DM_F === 'deals') DM_F = 'all';
+    DM_P = (DM_P === el.dataset.dmp) ? '' : el.dataset.dmp;
+    renderPage();
+  });
+  if ($('dm-new')) $('dm-new').onclick = openNewLeadModal;
+  if ($('dm-reload')) $('dm-reload').onclick = () => { APP.dmNotes = {}; loadLeads(true); };
+  if ($('dm-qbtn')) $('dm-qbtn').onclick = () => { DM_QBOX = !DM_QBOX; renderPage(); };
+  if ($('dm-qcls')) $('dm-qcls').onclick = () => { DM_QBOX = false; renderPage(); };
+  if ($('dm-taxbtn')) $('dm-taxbtn').onclick = () => { DM_TAXBOX = !DM_TAXBOX; renderPage(); };
+  if ($('dm-rcbtn')) $('dm-rcbtn').onclick = () => { DM_RCBOX = !DM_RCBOX; renderPage(); };
+  if ($('dm-mkpng')) $('dm-mkpng').onclick = () => { downloadMediaKitPng(); toast('บันทึกภาพ Media Kit PNG แล้ว ✓', 'ok'); };
+  if ($('dm-mkpng2')) $('dm-mkpng2').onclick = () => { downloadMediaKitPng(); toast('บันทึกภาพ Media Kit PNG แล้ว ✓', 'ok'); };
+  if ($('dm-pitch')) $('dm-pitch').onclick = async () => {
+    const rc = dmLsGet('ratecard', RC_DEFAULT);
+    const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || {name:'PulseMetrics'};
+    const txt = `สวัสดีครับ จาก ${curWs.name}\n${rc.tagline}\n\nแพ็กเกจและเรทราคาเบื้องต้น:\n` + (rc.items||[]).map(x=>`• ${x.name}: ฿${fmt(x.price)}`).join('\n') + `\n\nติดต่อ: ${rc.contact}`;
+    await copyTextSafe(txt); toast('คัดลอกสถิติ & เรทการ์ดส่งสปอนแล้ว ✓', 'ok');
+  };
+  if ($('dmq-add')) $('dmq-add').onclick = () => {
+    const l = ($('dmq-lbl').value||'').trim(), t = ($('dmq-txt').value||'').trim();
+    if (!l || !t) return toast('กรอกชื่อปุ่มและข้อความก่อนครับ', 'warn');
+    const qk = dmLsGet('dm_quicks', DM_QUICK_DEFAULT); qk.push({label:l, text:t}); dmLsSet('dm_quicks', qk); renderPage();
+  };
+  $('page').querySelectorAll('[data-dmqdel]').forEach(b => b.onclick = () => {
+    const qk = dmLsGet('dm_quicks', DM_QUICK_DEFAULT); qk.splice(+b.dataset.dmqdel, 1); dmLsSet('dm_quicks', qk); renderPage();
+  });
+  if ($('rc-add')) $('rc-add').onclick = () => {
+    const rc = dmLsGet('ratecard', RC_DEFAULT); rc.items.push({name:'แพ็กเกจใหม่', price:10000}); dmLsSet('ratecard', rc); renderPage();
+  };
+  $('page').querySelectorAll('[data-rcdel]').forEach(b => b.onclick = () => {
+    const rc = dmLsGet('ratecard', RC_DEFAULT); rc.items.splice(+b.dataset.rcdel, 1); dmLsSet('ratecard', rc); renderPage();
+  });
+  if ($('rc-save')) $('rc-save').onclick = () => {
+    const ns = [...$('page').querySelectorAll('.rc-n')].map(x=>x.value.trim());
+    const ps = [...$('page').querySelectorAll('.rc-p')].map(x=>Number(x.value||0));
+    const items = ns.map((name,i)=>({name, price:ps[i]||0})).filter(x=>x.name);
+    dmLsSet('ratecard', {tagline:($('rc-tag').value||'').trim(), contact:($('rc-con').value||'').trim(), items});
+    toast('บันทึกเรทการ์ดเรียบร้อย ✓', 'ok'); DM_RCBOX = false; renderPage();
+  };
+  if ($('dm-q')) $('dm-q').oninput = e => {
+    APP.dmQ = e.target.value; renderPage();
+    const el = $('dm-q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  };
+  $('page').querySelectorAll('[data-dmtog]').forEach(el => el.onclick = () => {
+    const id = +el.dataset.dmtog;
+    const l = APP.leads.find(x => x.id === id);
+    const was = (DM_OPEN[id] !== undefined) ? DM_OPEN[id] : !!(l && l.stage === 'new');
+    DM_OPEN[id] = !was;
+    renderPage();
+    if (DM_OPEN[id] && !APP.dmNotes[id]) loadDmNotes(id, false);
+  });
+  $('page').querySelectorAll('[data-dmpin]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const pins = dmLsGet('dm_pins', {}), id = b.dataset.dmpin;
+    if (pins[id]) delete pins[id]; else pins[id] = 1;
+    dmLsSet('dm_pins', pins); renderPage();
+  });
+  $('page').querySelectorAll('[data-dmedit]').forEach(b => b.onclick = e => { e.stopPropagation(); openLeadNotesModal(+b.dataset.dmedit); });
+  $('page').querySelectorAll('[data-dmuse]').forEach(b => b.onclick = () => {
+    const [id, qi] = b.dataset.dmuse.split(':');
+    const qk = dmLsGet('dm_quicks', DM_QUICK_DEFAULT)[+qi];
+    const ta = $('dmta-' + id);
+    if (ta && qk) { ta.value = ta.value.trim() ? ta.value.trim() + ' ' + qk.text : qk.text; ta.focus(); }
+  });
+  $('page').querySelectorAll('[data-dmrate]').forEach(b => b.onclick = () => {
+    const rc = dmLsGet('ratecard', RC_DEFAULT);
+    const txt = 'อัตราค่าบริการเบื้องต้น:\n' + (rc.items||[]).map(x=>`• ${x.name}: ฿${fmt(x.price)}`).join('\n') + (rc.contact ? `\nติดต่อ: ${rc.contact}` : '');
+    const ta = $('dmta-' + b.dataset.dmrate);
+    if (ta) { ta.value = ta.value.trim() ? ta.value.trim() + '\n' + txt : txt; ta.focus(); }
+  });
+  const doSendDm = async id => {
+    const ta = $('dmta-' + id);
+    const note = (ta && ta.value || '').trim();
+    if (!note) return toast('พิมพ์ข้อความก่อนส่งครับ', 'warn');
+    const l = APP.leads.find(x => x.id === id);
+    const r = await api('/api/leads/' + id + '/notes', {method:'POST', body:{note}});
+    if (r && r.ok) {
+      if (l && l.stage === 'new') await api('/api/leads', {method:'POST', body:{action:'update', id, stage:'talking'}});
+      toast('บันทึกข้อความตอบกลับแล้ว ✓', 'ok');
+      delete APP.dmNotes[id]; DM_OPEN[id] = true;
+      await Promise.all([loadLeads(true), loadDmNotes(id, true)]);
+    } else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
+  };
+  $('page').querySelectorAll('[data-dmsend]').forEach(b => b.onclick = () => doSendDm(+b.dataset.dmsend));
+  $('page').querySelectorAll('[data-dmta]').forEach(ta => ta.onkeydown = e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doSendDm(+ta.dataset.dmta); }
+  });
+  $('page').querySelectorAll('[data-dmcp]').forEach(b => b.onclick = async () => {
+    const ta = $('dmta-' + b.dataset.dmcp);
+    const v = (ta && ta.value || '').trim();
+    if (!v) return toast('ยังไม่มีข้อความให้คัดลอก', 'warn');
+    await copyTextSafe(v); toast('คัดลอกข้อความแล้ว ✓', 'ok');
+  });
+};
+
 // ---------- 8. AD SPEND & ROAS (Live) ----------
 R.roi = function(){
   const d = APP.roi || {};
@@ -335,69 +625,174 @@ W.roi = function(){
   });
 };
 
-// ---------- 9. COMMENTS HUB & 1-CLICK CONVERT TO LEAD (Live) ----------
+// ---------- 9. COMMENTS HUB & SUPERFANS (คอมเมนต์ & แฟนคลับ — ถอดแบบจาก Mail mail_inbox.py) ----------
+let IB_F = 'open', IB_VIEW = 'list', IB_P = '', IB_Q = false, IB_REQ = false, IB_VIP = false, IB_SEARCH = '', IB_SEL = 0;
+const ibIsQ = t => /(\?|？|ไหม|มั้ย|อะไร|ยังไง|เมื่อไหร่|ที่ไหน|ราคา|เท่าไหร่|โหลด|ทำยังไง)/i.test(String(t||''));
+const ibIsReq = t => /(ขอตอน|ภาคต่อ|ตอนต่อไป|อยากดู|อยากเห็น|ทำคลิป|ช่วยเล่น|รีวิว|ขออีก)/i.test(String(t||''));
+
 R.inbox = function(){
-  const list = APP.comments || [];
-  const sel = list.find(c => c.id === APP.commentSelId) || list[0];
-  if (sel) APP.commentSelId = sel.id;
-  const intentLbl = {buying:'สนใจซื้อ', question:'ถามข้อมูล', general:'ทั่วไป'};
-  return pageHead('คอมเมนต์ & ตอบกลับ', 'รวมคอมเมนต์จาก Facebook / YouTube พร้อมปุ่มคำตอบด่วนเพื่อตอบกลับอย่างรวดเร็ว') + `
-  <div class="tabs">
-    ${[['','ทั้งหมด'],['buying','สนใจซื้อ (Buying)'],['question','ถามข้อมูล'],['general','ทั่วไป']].map(([k,l])=>`<button type="button" class="tab-btn ${APP.commentIntent===k?'on':''}" data-cint="${k}">${l}</button>`).join('')}
-    <button type="button" class="ghost" id="cm-reload" style="margin-left:auto;padding:4px 10px;font-size:12px">${svg('refresh')} รีเฟรช</button>
+  window.PM_SUB_STATE = Object.assign(window.PM_SUB_STATE || {}, {ibF: IB_F, ibView: IB_VIEW, ibQ: IB_Q, ibReq: IB_REQ, ibVip: IB_VIP});
+  const all = APP.comments || [];
+  const quicks = (APP.quickReplies && APP.quickReplies.length) ? APP.quickReplies : [
+    {label:'ขอบคุณครับ', text:'ขอบคุณมากครับที่ติดตามชมกันตลอด!'},
+    {label:'แจ้งรายละเอียด', text:'ส่งรายละเอียดเพิ่มเติมให้ทางแชทแล้วนะครับ ลองเช็กดูได้เลยครับ'},
+    {label:'ติดต่องาน', text:'สนใจรายละเอียด/ติดต่องาน ทักแชทหน้าเพจหรือ LINE OA ได้เลยครับ'},
+  ];
+  const authorCnt = {};
+  all.forEach(c => { const a = (c.author||'').trim(); if (a) authorCnt[a] = (authorCnt[a]||0) + 1; });
+  const fans = Object.entries(authorCnt).map(([name, count]) => {
+    const items = all.filter(c => (c.author||'').trim() === name);
+    return {name, count, plats:[...new Set(items.map(x=>x.platform))], last:(items[0]&&items[0].created_at)||'', items};
+  }).sort((a,b) => b.count - a.count);
+
+  const qLow = IB_SEARCH.trim().toLowerCase();
+  const rows = all.filter(c => {
+    if (IB_F === 'open' && c.replied) return false;
+    if (IB_P && String(c.platform||'').toLowerCase() !== IB_P) return false;
+    if (IB_Q && !ibIsQ(c.content)) return false;
+    if (IB_REQ && !ibIsReq(c.content)) return false;
+    if (IB_VIP && (authorCnt[(c.author||'').trim()] || 0) < 2) return false;
+    if (qLow && !(String(c.author||'') + ' ' + String(c.content||'') + ' ' + String(c.post_title||'')).toLowerCase().includes(qLow)) return false;
+    return true;
+  });
+  if (IB_SEL >= rows.length) IB_SEL = Math.max(0, rows.length - 1);
+  const mined = all.filter(c => ibIsQ(c.content) || ibIsReq(c.content));
+
+  return pageHead('คอมเมนต์ & แฟนคลับ', 'รวมคอมเมนต์ทุกช่องทาง ขุดไอเดียจากคำถามคนดู และอันดับแฟนคลับ VIP (ฟรี 0 โทเคน)') + `
+  <div class="m-bar">
+    <span class="m-pill ${IB_VIEW==='list'&&IB_F==='open'?'on':''}" data-ibf="open">ยังไม่ตอบ <span class="n">${all.filter(c=>!c.replied).length||''}</span></span>
+    <span class="m-pill ${IB_VIEW==='list'&&IB_F==='all'?'on':''}" data-ibf="all">ทั้งหมด <span class="n">${all.length||''}</span></span>
+    <span class="m-pill ${IB_VIEW==='miner'?'on':''}" data-ibv="miner">ขุดไอเดียจากคนดู <span class="n">${mined.length||''}</span></span>
+    <span class="m-pill ${IB_VIEW==='viplb'?'on':''}" data-ibv="viplb">อันดับแฟนคลับ VIP <span class="n">${fans.length||''}</span></span>
+    <span class="m-pill ${IB_Q?'on':''}" id="ib-tq">เฉพาะคำถาม (?)</span>
+    <span class="m-pill ${IB_REQ?'on':''}" id="ib-treq">คำขอจากคนดู</span>
+    <span class="m-pill ${IB_VIP?'on':''}" id="ib-tvip">★ VIP แฟนประจำ</span>
+    ${[['tiktok','TikTok'],['facebook','Facebook'],['youtube','YouTube']].map(([k,l])=>`<span class="m-pill ${IB_P===k?'on':''}" data-ibp="${k}">${plogo(k,14)} ${l}</span>`).join('')}
+    <span style="flex:1"></span>
+    <button type="button" class="ghost" id="cm-reload" style="padding:5px 10px;font-size:12px">${svg('refresh')} ดึงคอมเมนต์ใหม่</button>
   </div>
-  <div class="grid g12">
-    <div class="card" style="max-height:520px;overflow-y:auto">
-      ${list.map(c => `<div class="list-it ${sel && c.id===sel.id?'on':''}" data-csel="${c.id}">
-        ${plogo(c.platform,20)}
-        <div style="min-width:0;flex:1">
-          <div style="display:flex;gap:6px;align-items:center"><b class="ell">${E(c.author)}</b><span class="chip ${c.intent==='buying'?'warn':''}" style="margin-left:auto">${E(intentLbl[c.intent]||c.intent)}</span></div>
-          <div class="ell" style="font-size:13px">${E(c.content)}</div>
-          <div class="dim" style="font-size:11px">${E(c.created_at||'')} ${c.converted_lead_id?'· ✓ เข้า CRM แล้ว':c.replied?'· ตอบแล้ว':''}</div>
-        </div>
-      </div>`).join('') || '<div class="dim" style="padding:18px;text-align:center">ยังไม่มีคอมเมนต์</div>'}
-    </div>
-    <div class="card">
-      ${sel ? `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-        <h3 style="margin:0">${plogo(sel.platform,18)} ${E(sel.author)}</h3>
-        <span class="chip ${sel.replied?'ok':'warn'}">${sel.replied?'ตอบแล้ว ✓':'รอตอบกลับ'}</span>
+
+  ${IB_VIEW === 'miner' ? `
+  <div class="card" style="margin-bottom:10px"><b>ขุดคำถาม &amp; คำขอทำคลิปจากคนดู (${mined.length} รายการ · ฟรี 0 โทเคน)</b><div class="dim" style="font-size:12px">กดเก็บเข้าสมุดจดไอเดีย (Alt+N) เพื่อเอาไปต่อยอดทำคลิปตอบได้ทันที</div></div>
+  <div class="grid g2">${mined.map(c => `<div class="cm" style="margin:0">
+    <div class="hd">${plogo(c.platform,16)}<b>${E(c.author)}</b><span class="chip ${ibIsReq(c.content)?'ac':'warn'}">${ibIsReq(c.content)?'ขอทำคลิป':'คำถามคนดู'}</span><span style="flex:1"></span><span class="dim">${E((c.created_at||'').slice(0,10))}</span></div>
+    <div class="tx">${E(c.content)}</div>
+    <div class="vd">ใต้โพสต์: ${E(c.post_title || c.post_code || '-')}</div>
+    <div style="display:flex;gap:6px;margin-top:8px"><button type="button" data-ibidea="${c.id}" style="padding:4px 10px;font-size:12px">+ เก็บเข้าสมุดไอเดีย</button></div>
+  </div>`).join('') || '<div class="card dim">ยังไม่พบคอมเมนต์คำถามหรือคำขอจากคนดู</div>'}</div>` :
+
+  IB_VIEW === 'viplb' ? `
+  <div class="card" style="margin-bottom:10px"><b>Superfan / VIP Leaderboard — อันดับแฟนคลับขาประจำ (${fans.length} คน)</b></div>
+  ${fans.map((f,i)=>`<details class="cm"><summary class="hd" style="list-style:none">
+    <b style="min-width:26px;color:${i<3?'var(--ac)':'var(--dim)'}">#${i+1}</b>
+    <b>${E(f.name)}</b><span class="chip ac">${f.count} คอมเมนต์</span>
+    <span class="dim">${f.plats.join(' · ')} · ล่าสุด ${E((f.last||'').slice(0,10))}</span>
+    <span style="flex:1"></span>
+    <button type="button" class="ghost" data-ibwho="${E(f.name)}" style="padding:3px 9px;font-size:11.5px">ดูเมนต์คนนี้</button>
+  </summary><div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bd)">${f.items.map(it=>`<div style="font-size:13px;margin-bottom:5px">${plogo(it.platform,13)} ${E(it.content)} <span class="dim">(${E((it.created_at||'').slice(0,10))})</span></div>`).join('')}</div></details>`).join('') || '<div class="card dim">ยังไม่มีข้อมูลแฟนคลับ</div>'}` : `
+
+  <div class="m-faq">
+    <b>FAQ คำตอบคำถามซ้ำ (เติมลงคอมเมนต์ที่เลือก):</b>
+    <button type="button" class="m-qb" data-ibfaq="ขอบคุณมากครับที่ติดตามชมกันตลอด ดีใจที่ชอบคลิปนี้นะครับ!">ตอบแฟนคลับ VIP</button>
+    <button type="button" class="m-qb" data-ibfaq="ตอนต่อไปกำลังตัดอยู่ครับ ลงให้ดูเร็วๆ นี้ กดติดตามรอไว้ได้เลย!">ถามตอนต่อไป/EP</button>
+    <button type="button" class="m-qb" data-ibfaq="สนใจรายละเอียดหรือติดต่องาน ทักแชทหน้าเพจหรือ LINE OA ได้เลยครับ">ติดต่องาน/สอบถาม</button>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+    <input id="ib-srch" value="${E(IB_SEARCH)}" placeholder="ค้นหาคอมเมนต์, ชื่อคนเม้น หรือชื่อคลิป…" style="max-width:340px">
+    <span class="dim" style="font-size:12px">คีย์ลัดตอบไว: <b>Ctrl+Enter</b> ส่งคำตอบทันที</span>
+  </div>
+  ${rows.map((c, ri) => {
+    const vip = (authorCnt[(c.author||'').trim()] || 0) >= 2;
+    return `<div class="cm ${c.replied?'done':''} ${ri===IB_SEL?'kb-sel':''}" data-ibri="${ri}">
+      <div class="hd">
+        ${plogo(c.platform,16)}<b>${E(c.author)}</b>
+        ${vip?`<span class="chip ac">★ VIP (${authorCnt[c.author.trim()]})</span>`:''}
+        ${c.intent==='buying'?'<span class="chip warn">สนใจซื้อ</span>':''}
+        ${ibIsQ(c.content)?'<span class="chip">คำถาม</span>':''}
+        ${ibIsReq(c.content)?'<span class="chip ok">คำขอคนดู</span>':''}
+        ${c.replied?'<span class="chip ok">ตอบแล้ว ✓</span>':''}
+        <span style="flex:1"></span>
+        <button type="button" class="ghost" data-ibidea="${c.id}" style="padding:2px 8px;font-size:11.5px">+ เก็บเป็นไอเดีย</button>
+        ${!c.converted_lead_id?`<button type="button" class="ghost" data-ibconv="${c.id}" style="padding:2px 8px;font-size:11.5px">ส่งเข้าแชทงาน →</button>`:'<span class="chip ok">เข้าแชทงานแล้ว</span>'}
+        <span class="dim" style="font-size:11.5px">${E((c.created_at||'').slice(0,10))}</span>
       </div>
-      <div class="dim" style="margin-bottom:8px">โพสต์: ${E(sel.post_title || sel.post_code || '-')} · ${E(sel.created_at||'')}</div>
-      <div class="msg" style="margin-bottom:12px">${E(sel.content)}</div>
-      ${sel.replied && sel.reply_text ? `<div class="msg me" style="margin-bottom:12px">คำตอบที่บันทึกไว้: ${E(sel.reply_text)}</div>` : ''}
-      <div style="margin-bottom:8px">
-        <div class="dim" style="font-size:12px;margin-bottom:5px">ปุ่มคำตอบด่วน (คลิกเพื่อเติมข้อความ):</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          ${APP.quickReplies.map(q=>`<button type="button" class="ghost" data-qr="${E(q.text)}" style="padding:4px 9px;font-size:12px">${E(q.label)}</button>`).join('')}
-        </div>
-      </div>
-      <textarea id="cm-rep" rows="3" placeholder="พิมพ์คำตอบคอมเมนต์...">${E(sel.reply_text||'')}</textarea>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-        <button type="button" id="cm-send">${svg('send')} บันทึกคำตอบ</button>
-        ${sel.source_url?`<a class="ghost" href="${E(sel.source_url)}" target="_blank" rel="noopener" style="padding:7px 12px;border-radius:10px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:13px">เปิดโพสต์ต้นทาง ↗</a>`:''}
-      </div>` : '<div class="dim">เลือกคอมเมนต์ทางซ้ายเพื่อตอบหรือแปลงเป็นลูกค้าใน CRM</div>'}
-    </div>
-  </div>`;
+      <div class="tx">${E(c.content)}</div>
+      <div class="vd">ใต้คลิป/โพสต์: ${E(c.post_title || c.post_code || '-')}</div>
+      ${c.replied && c.reply_text ? `<div class="mine">คำตอบของคุณ: ${E(c.reply_text)}</div>` : `
+      <div class="m-qrow">${quicks.map((q,qi)=>`<button type="button" class="m-qb" data-ibq="${c.id}:${qi}">${qi+1}. ${E(q.label)}</button>`).join('')}</div>
+      <div class="rp">
+        <textarea rows="2" id="ibta-${c.id}" data-ibta="${c.id}" placeholder="พิมพ์คำตอบ… (Ctrl+Enter เพื่อส่ง)">${E(c.reply_text||'')}</textarea>
+        <button type="button" data-ibsend="${c.id}">${svg('send')} ส่ง</button>
+        <button type="button" class="ghost" data-ibcp="${c.id}">คัดลอก${c.source_url?' + เปิด':''}</button>
+      </div>`}
+    </div>`;
+  }).join('') || '<div class="card dim" style="text-align:center;padding:24px">ไม่มีคอมเมนต์ที่ตรงเงื่อนไข</div>'}`}`;
 };
+
 W.inbox = function(){
   if (!APP.loaded.comments) loadComments(false);
   if ($('cm-reload')) $('cm-reload').onclick = () => loadComments(true);
-  $('page').querySelectorAll('[data-cint]').forEach(b => b.onclick = () => { APP.commentIntent = b.dataset.cint; loadComments(true); });
-  $('page').querySelectorAll('[data-csel]').forEach(el => el.onclick = () => { APP.commentSelId = +el.dataset.csel; renderPage(); });
-  $('page').querySelectorAll('[data-qr]').forEach(b => b.onclick = () => { if ($('cm-rep')) { $('cm-rep').value = b.dataset.qr; $('cm-rep').focus(); } });
-  const sel = APP.comments.find(c => c.id === APP.commentSelId);
-  if ($('cm-send') && sel) $('cm-send').onclick = async () => {
-    const reply_text = ($('cm-rep').value||'').trim();
-    if (!reply_text) return toast('กรุณาพิมพ์คำตอบ', 'warn');
-    const r = await api('/api/comments', {method:'POST', body:{id:sel.id, reply_text}});
+  $('page').querySelectorAll('[data-ibf]').forEach(el => el.onclick = () => { IB_VIEW = 'list'; IB_F = el.dataset.ibf; IB_SEL = 0; renderPage(); });
+  $('page').querySelectorAll('[data-ibv]').forEach(el => el.onclick = () => { IB_VIEW = el.dataset.ibv; renderPage(); });
+  $('page').querySelectorAll('[data-ibp]').forEach(el => el.onclick = () => { IB_P = (IB_P === el.dataset.ibp) ? '' : el.dataset.ibp; renderPage(); });
+  if ($('ib-tq')) $('ib-tq').onclick = () => { IB_Q = !IB_Q; renderPage(); };
+  if ($('ib-treq')) $('ib-treq').onclick = () => { IB_REQ = !IB_REQ; renderPage(); };
+  if ($('ib-tvip')) $('ib-tvip').onclick = () => { IB_VIP = !IB_VIP; renderPage(); };
+  if ($('ib-srch')) $('ib-srch').oninput = e => {
+    IB_SEARCH = e.target.value; renderPage();
+    const el = $('ib-srch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  };
+  $('page').querySelectorAll('[data-ibri]').forEach(el => el.onclick = () => {
+    IB_SEL = +el.dataset.ibri;
+    $('page').querySelectorAll('[data-ibri]').forEach(x => x.classList.toggle('kb-sel', +x.dataset.ibri === IB_SEL));
+  });
+  $('page').querySelectorAll('[data-ibwho]').forEach(b => b.onclick = e => {
+    e.preventDefault(); e.stopPropagation();
+    IB_SEARCH = b.dataset.ibwho; IB_VIEW = 'list'; IB_F = 'all'; renderPage();
+  });
+  $('page').querySelectorAll('[data-ibfaq]').forEach(b => b.onclick = () => {
+    const card = $('page').querySelector(`.cm[data-ibri="${IB_SEL}"]`), ta = card && card.querySelector('textarea');
+    if (!ta) return toast('คลิกเลือกคอมเมนต์ที่ยังไม่ตอบก่อนครับ', 'warn');
+    ta.value = ta.value.trim() ? ta.value.trim() + ' ' + b.dataset.ibfaq : b.dataset.ibfaq; ta.focus();
+  });
+  const quicks = (APP.quickReplies && APP.quickReplies.length) ? APP.quickReplies : [
+    {label:'ขอบคุณครับ', text:'ขอบคุณมากครับที่ติดตามชมกันตลอด!'},
+    {label:'แจ้งรายละเอียด', text:'ส่งรายละเอียดเพิ่มเติมให้ทางแชทแล้วนะครับ ลองเช็กดูได้เลยครับ'},
+    {label:'ติดต่องาน', text:'สนใจรายละเอียด/ติดต่องาน ทักแชทหน้าเพจหรือ LINE OA ได้เลยครับ'},
+  ];
+  $('page').querySelectorAll('[data-ibq]').forEach(b => b.onclick = () => {
+    const [id, qi] = b.dataset.ibq.split(':'), q = quicks[+qi], ta = $('ibta-' + id);
+    if (ta && q) { ta.value = ta.value.trim() ? ta.value.trim() + ' ' + q.text : q.text; ta.focus(); }
+  });
+  const doSendIb = async id => {
+    const ta = $('ibta-' + id), reply_text = (ta && ta.value || '').trim();
+    if (!reply_text) return toast('กรุณาพิมพ์คำตอบก่อนครับ', 'warn');
+    const r = await api('/api/comments', {method:'POST', body:{id, reply_text}});
     if (r && r.ok) { toast('บันทึกคำตอบเรียบร้อย ✓', 'ok'); loadComments(true); }
   };
-  if ($('cm-conv') && sel) $('cm-conv').onclick = async () => {
-    const r = await api('/api/comments/convert-lead', {method:'POST', body:{comment_id:sel.id}});
-    if (r && r.ok) { toast(r.message || 'ส่งเข้า CRM เรียบร้อย ✓', 'ok'); loadComments(true); loadLeads(true); }
+  $('page').querySelectorAll('[data-ibsend]').forEach(b => b.onclick = () => doSendIb(+b.dataset.ibsend));
+  $('page').querySelectorAll('[data-ibta]').forEach(ta => ta.onkeydown = e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doSendIb(+ta.dataset.ibta); }
+  });
+  $('page').querySelectorAll('[data-ibcp]').forEach(b => b.onclick = async () => {
+    const id = +b.dataset.ibcp, c = APP.comments.find(x => x.id === id), ta = $('ibta-' + id);
+    const v = (ta && ta.value || '').trim();
+    if (v) await copyTextSafe(v);
+    if (c && c.source_url) window.open(c.source_url, '_blank', 'noopener');
+    toast(v ? 'คัดลอกคำตอบแล้ว ✓' : 'เปิดโพสต์ต้นทางแล้ว', 'ok');
+  });
+  $('page').querySelectorAll('[data-ibidea]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const c = APP.comments.find(x => x.id === +b.dataset.ibidea); if (!c) return;
+    const r = await api('/api/ideas', {method:'POST', body:{title:`[ไอเดียจากคอมเมนต์] ${String(c.content||'').slice(0,75)}`, platform:c.platform||'facebook'}});
+    if (r && r.ok) toast('เก็บเข้าสมุดจดไอเดียแล้ว ✓ (กด Alt+N เพื่อดู)', 'ok');
+  });
+  $('page').querySelectorAll('[data-ibconv]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const r = await api('/api/comments/convert-lead', {method:'POST', body:{comment_id:+b.dataset.ibconv}});
+    if (r && r.ok) { toast(r.message || 'ส่งเข้าแชท & ติดต่องานเรียบร้อย ✓', 'ok'); loadComments(true); loadLeads(true); }
     else toast((r && r.error) || 'แปลงไม่สำเร็จ', 'warn');
-  };
+  });
 };
 
 // ---------- 10. REPORTS & EXPORTS (Live) ----------
@@ -569,6 +964,71 @@ R.settings = function(){
       <button type="button" id="c-save-all">${svg('save')} บันทึกการเชื่อมต่อทั้งหมด</button>
       <button type="button" class="ghost" id="c-sync-all">${svg('refresh')} ซิงก์ทุกช่องทางทันที</button>
     </div>
+  </div>
+
+  <div class="grid g2" style="margin-bottom:14px">
+    <div class="card">
+      <h3>${svg('download')} แนวทางที่ 2: ซิงก์ข้อมูลจริง 1 คลิกจากแอป Mail</h3>
+      <div class="dim" style="margin-bottom:9px">นำเข้าผู้ติดตาม 4 ช่อง, คลิปจริง (YT/TT/FB/IG), เกณฑ์ YPP 90/365 วัน, คอมเมนต์, แชท DM และปฏิทินจากโฟลเดอร์ stats ของแอป Mail เข้าบริษัทนี้ทันที</div>
+      <div style="display:grid;gap:8px">
+        <div><label class="dim">โฟลเดอร์ stats ของแอป Mail</label><input id="c-maildir" value="${E((cs.mail_stats_dir && cs.mail_stats_dir.preview) || 'D:\\my_remas\\_toolkit\\stats')}"></div>
+        <label style="display:inline-flex;align-items:center;gap:7px;font-size:13px"><input type="checkbox" id="c-mail-clr" style="width:16px;height:16px;accent-color:var(--ac)"> ล้างข้อมูลตัวอย่างของบริษัทนี้ก่อนนำเข้า (สำรอง .db อัตโนมัติ)</label>
+        <button type="button" id="c-mail-go">${svg('refresh')} ซิงก์ข้อมูลจริงจากแอป Mail ทันที</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>${plogo('yt',18)}${plogo('ig',18)}${plogo('tt',18)} แนวทางที่ 3: YouTube OAuth (YPP) · Instagram API · TikTok CSV</h3>
+      <div style="display:grid;gap:8px">
+        <div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:3px"><label class="dim">YouTube OAuth client_secret.json (สำหรับดึง YPP 90/365 วัน)</label>${badgeCfg('yt_oauth_token_json')}</div>
+          <textarea id="c-ytoauth" rows="2" placeholder='วางเนื้อหาไฟล์ client_secret.json จาก Google Cloud (Desktop App)'></textarea>
+          <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap">
+            <button type="button" class="ghost" id="c-yt-login" style="padding:4px 10px;font-size:12px">ล็อกอิน &amp; ดึง YPP (OAuth)</button>
+            <button type="button" class="ghost" id="c-yt-pull" style="padding:4px 10px;font-size:12px">ดึง YPP ล่าสุด</button>
+          </div>
+        </div>
+        <div class="grid g2" style="gap:7px">
+          <div><label class="dim">Instagram Account ID (เว้นว่าง = me)</label><input id="c-igid" value="${E((cs.ig_account_id && cs.ig_account_id.preview) || '')}" placeholder="178414..."></div>
+          <div><div style="display:flex;justify-content:space-between"><label class="dim">IG Access Token</label>${badgeCfg('ig_access_token')}</div><input type="password" id="c-igtok" placeholder="IGAA..."></div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="ghost" id="c-ig-sync" style="padding:4px 10px;font-size:12px">${plogo('ig',14)} ซิงก์ Instagram API</button>
+        </div>
+        <div style="border-top:1px solid var(--bd);padding-top:8px">
+          <label class="dim">นำเข้าไฟล์ CSV จาก TikTok Studio</label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px">
+            <input type="file" id="c-ttcsv" accept=".csv,text/csv" style="flex:1;min-width:160px;padding:4px">
+            <input type="number" id="c-ttfol" placeholder="ผู้ติดตาม TikTok" style="width:130px;padding:5px 8px;font-size:12.5px">
+            <button type="button" id="c-tt-imp" style="padding:5px 10px;font-size:12px">นำเข้า CSV</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div><b>แนวทางที่ 1: ดึงข้อมูลผ่านเบราว์เซอร์อัตโนมัติ (Playwright แยกโปรไฟล์ตามบริษัท)</b>
+        <div class="dim" style="font-size:12px">ใช้สำหรับ TikTok / Facebook / Instagram / LINE OA บนเครื่อง Windows โดยไม่ต้องขอ API Key · แยกคุกกี้เฉพาะบริษัท #${wsId}</div>
+      </div>
+      <span class="chip ${(APP.browserStatus && APP.browserStatus.playwright_ready)?'ok':'warn'}">${(APP.browserStatus && APP.browserStatus.playwright_ready)?'Playwright พร้อมใช้งาน ✓':'ยังไม่พบ Playwright'}</span>
+    </div>
+    <div class="grid g4">
+      ${[['tiktok','TikTok'],['facebook','Facebook'],['instagram','Instagram'],['line','LINE OA']].map(([k,lb]) => {
+        const ps = (APP.browserStatus && APP.browserStatus.platforms && APP.browserStatus.platforms[k]) || {};
+        return `<div class="card" style="padding:10px 12px;background:var(--surf3)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:7px">
+            <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700">${plogo(k,16)} ${lb}</span>
+            <span class="chip ${ps.logged_in?'ok':''}" style="font-size:10.5px">${ps.logged_in?'ล็อกอินแล้ว':'ยังไม่ล็อกอิน'}</span>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <button type="button" class="ghost" data-brlogin="${k}" style="padding:3px 8px;font-size:11.5px">ล็อกอิน Chrome</button>
+            ${k!=='line'?`<button type="button" data-brsync="${k}" style="padding:3px 8px;font-size:11.5px">ดึงข้อมูล</button>`:''}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
   </div>` :
 
   prefs.setSub === 'brand' ? `
@@ -699,15 +1159,74 @@ W.settings = function(){
       yt_channel_id:$('c-ytid').value.trim(), yt_channel_name:$('c-ytname').value.trim(),
       api_credentials: {},
     };
-    if ($('c-gsa').value.trim()) body.api_credentials.google_service_account_json = $('c-gsa').value.trim();
-    if ($('c-fbtok').value.trim()) body.api_credentials.fb_page_token = $('c-fbtok').value.trim();
-    if ($('c-ytkey').value.trim()) body.api_credentials.yt_api_key = $('c-ytkey').value.trim();
-    if ($('c-linesec').value.trim()) body.api_credentials.line_channel_secret = $('c-linesec').value.trim();
+    if ($('c-gsa') && $('c-gsa').value.trim()) body.api_credentials.google_service_account_json = $('c-gsa').value.trim();
+    if ($('c-fbtok') && $('c-fbtok').value.trim()) body.api_credentials.fb_page_token = $('c-fbtok').value.trim();
+    if ($('c-ytkey') && $('c-ytkey').value.trim()) body.api_credentials.yt_api_key = $('c-ytkey').value.trim();
+    if ($('c-linesec') && $('c-linesec').value.trim()) body.api_credentials.line_channel_secret = $('c-linesec').value.trim();
+    if ($('c-ytoauth') && $('c-ytoauth').value.trim()) body.api_credentials.yt_oauth_client_json = $('c-ytoauth').value.trim();
+    if ($('c-igid') && $('c-igid').value.trim()) body.api_credentials.ig_account_id = $('c-igid').value.trim();
+    if ($('c-igtok') && $('c-igtok').value.trim()) body.api_credentials.ig_access_token = $('c-igtok').value.trim();
+    if ($('c-maildir') && $('c-maildir').value.trim()) body.api_credentials.mail_stats_dir = $('c-maildir').value.trim();
     const r = await api('/api/workspace', {method:'POST', body});
     if (r && r.ok) { toast('บันทึกการตั้งค่า API เรียบร้อย ✓', 'ok'); loadSettingsData(true); }
     else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
   };
   if ($('c-sync-all')) $('c-sync-all').onclick = () => syncConnector('all');
+  if ($('c-mail-go')) $('c-mail-go').onclick = async () => {
+    const clear_demo = !!($('c-mail-clr') && $('c-mail-clr').checked);
+    const stats_dir = ($('c-maildir') && $('c-maildir').value || '').trim();
+    toast('กำลังดึงข้อมูลจริงจากแอป Mail…', 'ok');
+    const r = await api('/api/connectors/import-mail', {method:'POST', body:{stats_dir, clear_demo}});
+    if (r && r.ok) {
+      toast(r.message || 'ซิงก์ข้อมูลจากแอป Mail สำเร็จ ✓', 'ok');
+      resetWorkspaceCache();
+      const me = await api('/api/auth/me'); if (me && me.ok) APP.workspaces = me.workspaces || [];
+      loadSettingsData(true);
+    } else toast((r && r.error) || 'ซิงก์ไม่สำเร็จ', 'warn');
+  };
+  if ($('c-yt-login')) $('c-yt-login').onclick = async () => {
+    if ($('c-ytoauth') && $('c-ytoauth').value.trim()) {
+      await api('/api/workspace', {method:'POST', body:{api_credentials:{yt_oauth_client_json:$('c-ytoauth').value.trim()}}});
+    }
+    toast('กำลังเปิดหน้าต่าง Google OAuth สำหรับ YouTube…', 'ok');
+    const r = await api('/api/connectors/youtube-oauth', {method:'POST', body:{launch_login:true}});
+    toast((r && (r.message || r.error)) || 'ดำเนินการแล้ว', r && r.ok ? 'ok' : 'warn');
+    if (r && r.ok) { resetWorkspaceCache(); loadSettingsData(true); }
+  };
+  if ($('c-yt-pull')) $('c-yt-pull').onclick = async () => {
+    toast('กำลังดึงข้อมูล YouTube Analytics & YPP…', 'ok');
+    const r = await api('/api/connectors/youtube-oauth', {method:'POST', body:{launch_login:false}});
+    toast((r && (r.message || r.error)) || 'ดำเนินการแล้ว', r && r.ok ? 'ok' : 'warn');
+    if (r && r.ok) { resetWorkspaceCache(); loadSettingsData(true); }
+  };
+  if ($('c-ig-sync')) $('c-ig-sync').onclick = async () => {
+    const creds = {};
+    if ($('c-igid') && $('c-igid').value.trim()) creds.ig_account_id = $('c-igid').value.trim();
+    if ($('c-igtok') && $('c-igtok').value.trim()) creds.ig_access_token = $('c-igtok').value.trim();
+    if (Object.keys(creds).length) await api('/api/workspace', {method:'POST', body:{api_credentials:creds}});
+    syncConnector('instagram');
+  };
+  if ($('c-tt-imp')) $('c-tt-imp').onclick = async () => {
+    const inp = $('c-ttcsv');
+    const f = inp && inp.files && inp.files[0];
+    if (!f) return toast('กรุณาเลือกไฟล์ .csv จาก TikTok Studio ก่อนครับ', 'warn');
+    const csv_text = await f.text();
+    const followers = Number(($('c-ttfol') && $('c-ttfol').value) || 0);
+    const r = await api('/api/connectors/import-tiktok-csv', {method:'POST', body:{csv_text, followers}});
+    toast((r && (r.message || r.error)) || 'นำเข้าแล้ว', r && r.ok ? 'ok' : 'warn');
+    if (r && r.ok) { resetWorkspaceCache(); loadSettingsData(true); }
+  };
+  $('page').querySelectorAll('[data-brlogin]').forEach(b => b.onclick = async () => {
+    const r = await api('/api/connectors/browser/login', {method:'POST', body:{platform:b.dataset.brlogin}});
+    toast((r && (r.message || r.error)) || 'เปิด Chrome แล้ว', r && r.ok ? 'ok' : 'warn');
+    setTimeout(() => loadSettingsData(true), 2500);
+  });
+  $('page').querySelectorAll('[data-brsync]').forEach(b => b.onclick = async () => {
+    toast(`กำลังดึงข้อมูล ${b.dataset.brsync.toUpperCase()} ผ่านเบราว์เซอร์…`, 'ok');
+    const r = await api('/api/connectors/browser/sync', {method:'POST', body:{platform:b.dataset.brsync}});
+    toast((r && (r.message || r.error)) || 'ดึงข้อมูลแล้ว', r && r.ok ? 'ok' : 'warn');
+    if (r && r.ok) { resetWorkspaceCache(); loadSettingsData(true); }
+  });
   if ($('set-clear-demo')) $('set-clear-demo').onclick = async () => {
     if (!confirm('ยืนยันล้างข้อมูลตัวอย่างของบริษัทนี้และสลับเป็น Live Mode?\n(ระบบจะสำรองไฟล์ .db ให้อัตโนมัติก่อนล้าง)')) return;
     const r = await api('/api/workspace/clear-demo', {method:'POST', body:{confirm:'CLEAR_DEMO'}});
@@ -860,6 +1379,25 @@ R.about = function(){
 W.about = function(){
   if (!APP.loaded.settings) loadSettingsData(false);
   if ($('ab-reload')) $('ab-reload').onclick = () => loadSettingsData(true);
+};
+
+// Contextual Sub-Sidebar handler for DM & Inbox
+window.PM_SUB_HANDLER = function(ns, val){
+  if (ns === 'dmf') { DM_F = val; renderPage(); return; }
+  if (ns === 'dm') {
+    if (val === 'new') openNewLeadModal();
+    else if (val === 'quick') { DM_QBOX = !DM_QBOX; renderPage(); }
+    else if (val === 'kit') { downloadMediaKitPng(); toast('บันทึกภาพ Media Kit PNG แล้ว ✓', 'ok'); }
+    return;
+  }
+  if (ns === 'ib') {
+    if (val === 'open' || val === 'all') { IB_VIEW = 'list'; IB_F = val; IB_SEL = 0; }
+    else if (val === 'miner' || val === 'viplb') { IB_VIEW = val; }
+    else if (val === 'q') { IB_VIEW = 'list'; IB_Q = !IB_Q; }
+    else if (val === 'req') { IB_VIEW = 'list'; IB_REQ = !IB_REQ; }
+    else if (val === 'vip') { IB_VIEW = 'list'; IB_VIP = !IB_VIP; }
+    renderPage();
+  }
 };
 
 // Boot the unified production suite!
