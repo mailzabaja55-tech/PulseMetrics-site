@@ -1,5 +1,5 @@
-/* PulseMetrics × Mail 24-Theme Pack & Living Animated Canvas FX Engine
- * Exact 24 themes from Mail (14 Static + 10 Living Animated Themes + Mouse Interactive FX).
+/* PulseMetrics × Mail 23-Theme Pack & Living Animated Canvas FX Engine
+ * Exact 23 themes from Mail (14 Static + 10 Living Animated Themes + Mouse Interactive FX).
  * Shared across PulseMetrics Desktop/Web App, GitHub Pages Demo, and Landing Website.
  */
 (function(){
@@ -513,7 +513,7 @@ function mountSitePicker(opts){
         + FONTS.map(f => `<button type="button" class="sth-seg ${pr.font===f.id?'on':''}" data-fn="${f.id}">${E(f.name)}</button>`).join('') + `</div>`
         + `<div class="sth-note">ธีมที่เลือกจะซิงก์กับหน้าแดชบอร์ด Demo อัตโนมัติเมื่อกดเข้าเล่นครับ</div>`;
     }
-    P.innerHTML = `<div class="sth-hd"><div><b>ธีม PulseMetrics (24 แบบ)</b><small>${E(tObj.name)} · ชุดเดียวกับแอป Mail</small></div><button type="button" class="sth-rst" id="sth-rst">รีเซ็ต</button></div>`
+    P.innerHTML = `<div class="sth-hd"><div><b>ธีม PulseMetrics (23 แบบ)</b><small>${E(tObj.name)} · ชุดเดียวกับแอป Mail</small></div><button type="button" class="sth-rst" id="sth-rst">รีเซ็ต</button></div>`
       + `<div class="sth-tabs">`
       + `<button type="button" class="sth-tab ${tab==='static'?'on':''}" data-tht="static">ธีมสี (${statTh.length})</button>`
       + `<button type="button" class="sth-tab ${tab==='anim'?'on':''}" data-tht="anim">อนิเมชั่น (${animTh.length})</button>`
