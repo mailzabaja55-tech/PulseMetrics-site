@@ -342,7 +342,7 @@ R.home = function(){
   const quickTiles = [
     {k:'stats', ic:'chart', title:'สถิติ & วิเคราะห์', sub:'เทียบยอดวิวปกติ · แนวโน้ม · ทดลอง A/B', bd:''},
     {k:'marketing', ic:'megaphone', title:'การตลาด & กลยุทธ์', sub:'แคปชันได้ผล · คลังฮุกปัง · ส่องคู่แข่ง', bd:''},
-    {k:'goal', ic:'target', title:'เป้าหมาย & YPP', sub:'เกณฑ์เปิดสร้างรายได้ · What-If Simulator', bd:''},
+    {k:'goal', ic:'target', title:'เป้าหมาย & YPP', sub:'เกณฑ์เปิดสร้างรายได้ · เป้ารายเดือน', bd:''},
     {k:'post', ic:'upload', title:'ปฏิทิน & ลงคลิป', sub:'TikTok + FB + YT + IG & ตารางคิว', bd:nextCal.length ? String(nextCal.length) : ''},
     {k:'dm', ic:'send', title:'แชท & ติดต่องาน', sub:'DM สปอนเซอร์ · เรทการ์ด · ใบเสนอราคา', bd:newDm ? String(newDm) : ''},
     {k:'inbox', ic:'chats', title:'คอมเมนต์ & แฟนคลับ', sub:'ทุกแพลตฟอร์ม · ขุดไอเดีย · แฟนคลับ VIP', bd:openCm ? String(openCm) : ''},
@@ -1570,8 +1570,6 @@ W.marketing = function(){
 // ============================================================================
 // 5. GOAL — เป้าหมาย & YPP (ถอดแบบจาก Mail megel_goal.py + Live /api/goals)
 // ============================================================================
-let SIM_F = 1.5, SIM_L = 25;
-
 R.goal = function(){
   const d = APP.dash || {}, cur = d.current || {};
   const ser = (d.series && d.series.current) || [];
@@ -1597,18 +1595,16 @@ R.goal = function(){
   const bestKey = xS <= xH ? 'shorts' : 'hours';
   const daily7 = chStats.daily_7d || [];
 
-  const mult = +(SIM_F * (1 + SIM_L / 100)).toFixed(2);
   const leftSub = Math.max(0, 1000 - ypp.subs);
   const curRate = Math.max(0.1, Number(ypp.subs_day || 1));
-  const simRate = +(curRate * mult).toFixed(2);
-  const curD = Math.ceil(leftSub / curRate), simD = Math.ceil(leftSub / simRate), saveD = Math.max(0, curD - simD);
+  const curD = Math.ceil(leftSub / curRate);
   const etaDate = days => { const dt = new Date(); dt.setDate(dt.getDate() + Math.round(days)); return thDate(dt.toISOString().slice(0,10)); };
 
   const nowM = todayIso().slice(0, 7);
   const startM = nowM + '-01';
   const endM = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).toISOString().slice(0, 10);
 
-  return pageHead('เป้าหมาย & YPP', 'ห่างเกณฑ์เปิดสร้างรายได้แค่ไหน · จำลองสปีด What-If · ติดตามเป้ารายเดือนจริง',
+  return pageHead('เป้าหมาย & YPP', 'ห่างเกณฑ์เปิดสร้างรายได้แค่ไหน · ติดตามเป้ารายเดือนจริง',
     `<button type="button" class="ghost" id="ypp-edit-btn">${svg('settings')} ปรับตัวเลขช่อง YPP</button><button type="button" class="ghost" id="goal-sync-yt">${svg('refresh')} อัปเดตตัวเลข YouTube</button>`) + `
   <div class="card" style="margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
@@ -1630,25 +1626,6 @@ R.goal = function(){
       <div style="display:flex;justify-content:space-between;gap:8px"><b>${bestKey==='hours'?'⭐ ':''}ชั่วโมงดูคลิปยาว 365 วัน</b><span>${fmt(ypp.hours365)} / 4,000 ชม.</span></div>
       <div class="gbar"><div class="gold" style="width:${Math.min(100, Math.max(1.5, ypp.hours365/40))}%"></div></div>
       <div class="dim">ต้องได้ <b>${needH} ชม./วัน</b> · ตอนนี้เฉลี่ย ${hPace} ชม./วัน → ต้องเพิ่ม <b>${xH}×</b></div>
-    </div>
-  </div>
-
-  <div class="card" style="margin-bottom:14px">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <h3 style="margin:0">🧮 จำลองเส้นทางเปิดสร้างรายได้ (What-If Simulator)</h3>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button type="button" class="ghost" data-spres="1:0" style="padding:4px 9px;font-size:12px">เท่าเดิม (1×)</button>
-        <button type="button" class="ghost" data-spres="1.5:25" style="padding:4px 9px;font-size:12px">เร่งเบาๆ</button>
-        <button type="button" class="ghost" data-spres="2:50" style="padding:4px 9px;font-size:12px">ลุยเต็มที่</button>
-      </div>
-    </div>
-    <div class="sim-sl">
-      <label><span>ความถี่ลงคลิปเทียบปัจจุบัน</span><b>${SIM_F}×</b><input id="sim-f" type="range" min="1" max="3" step="0.25" value="${SIM_F}"></label>
-      <label><span>ยอดวิวเฉลี่ยต่อคลิปดีขึ้น (ปก + ฮุก)</span><b>+${SIM_L}%</b><input id="sim-l" type="range" min="0" max="150" step="5" value="${SIM_L}"></label>
-    </div>
-    <div class="sim-res">
-      <div>แรงส่งรวมจากแผนนี้: <b style="color:var(--ac-ink)">${mult}×</b> ของความเร็วปัจจุบัน</div>
-      <div>${leftSub<=0?'<b style="color:var(--ok)">ครบ 1,000 ผู้ติดตามแล้ว ✓</b>':`ความเร็วใหม่ <b>+${simRate} ซับ/วัน</b> → ถึง 1,000 ประมาณ <b style="color:var(--ok)">${etaDate(simD)}</b> (~${fmt(simD)} วัน)${saveD>0?` · <b style="color:var(--ok)">เร็วขึ้น ${fmt(saveD)} วัน!</b>`:''}`}</div>
     </div>
   </div>
 
@@ -1691,11 +1668,6 @@ W.goal = function(){
     if (r && r.ok) { toast(r.message, 'ok'); loadDash(true); }
     else syncConnector('youtube');
   };
-  if ($('sim-f')) $('sim-f').oninput = e => { SIM_F = +e.target.value; renderPage(); };
-  if ($('sim-l')) $('sim-l').oninput = e => { SIM_L = +e.target.value; renderPage(); };
-  $('page').querySelectorAll('[data-spres]').forEach(b => b.onclick = () => {
-    const [f,l] = b.dataset.spres.split(':').map(Number); SIM_F = f; SIM_L = l; renderPage();
-  });
   if ($('ypp-edit-btn')) $('ypp-edit-btn').onclick = () => {
     const ypp = lsGet('ypp_cfg', {subs:420, subs_day:3.5, shorts90:185000, hours365:680, tt_fol:640, fb_fol:1250, ig_fol:380});
     openModal(`

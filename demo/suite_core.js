@@ -685,7 +685,6 @@ function getSubNavModel(){
     sections:[
       {label:'เป้าหมายช่อง', items:[
         {id:'goal:ypp', ic:'target', label:'YouTube Partner (YPP)', on:true},
-        {id:'goal:sim', ic:'sparkles', label:'What-If Simulator'},
         {id:'goal:edit', ic:'settings', label:'ปรับตัวเลขช่อง YPP'},
         {id:'goal:sync', ic:'refresh', label:'อัปเดตตัวเลข YouTube'},
       ]},
@@ -806,7 +805,6 @@ function handleSubAction(act){
   if (ns === 'goal') {
     if (val === 'edit' && $('ypp-edit-btn')) $('ypp-edit-btn').click();
     else if (val === 'sync' && $('goal-sync-yt')) $('goal-sync-yt').click();
-    else if (val === 'sim') { const el = $('sim-f'); if (el) el.scrollIntoView({behavior:'smooth', block:'center'}); }
     else window.scrollTo({top:0, behavior:'smooth'});
     return;
   }
