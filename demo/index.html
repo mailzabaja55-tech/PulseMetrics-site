@@ -767,6 +767,11 @@ table tbody tr:hover td{background:var(--ac-soft)!important}
   *:hover{transform:none!important}
 }
 </style>
+<style id="pm-blue-accent">
+/* สีหลักของแอปเป็นน้ำเงิน (ธีมมืด/สว่าง) — specificity สูงกว่าธีมที่ theme_fx.js ฉีดทีหลัง */
+html:root[data-theme="dark"]{--ac:#3b82f6;--on-ac:#ffffff;--ac-ink:#93c5fd;--ac-soft:rgba(59,130,246,.18);--ac-bd:rgba(59,130,246,.48);--brand:#16213a;--brand-grad:linear-gradient(135deg,#1e3a6e 0%,#131a2e 100%);--brand-tx:#ffffff}
+html:root[data-theme="pink"]{--ac:#2563eb;--on-ac:#ffffff;--ac-ink:#1d4ed8;--ac-soft:#e3efff;--ac-bd:#93c5fd;--brand:#3b82f6;--brand-grad:linear-gradient(135deg,#60a5fa 0%,#2563eb 100%);--brand-tx:#ffffff}
+</style>
 </head>
 <body>
 <canvas id="mailThemeFx" aria-hidden="true"></canvas>
@@ -797,7 +802,7 @@ table tbody tr:hover td{background:var(--ac-soft)!important}
   <button type="button" class="icon-btn" id="copbtn" title="ผู้ช่วยวิเคราะห์ข้อมูลในเครื่อง (ฟรี 0 โทเคน)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg></button>
   <button type="button" class="icon-btn" id="cmdbtn" title="ค้นหาด่วน (Ctrl+K)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
   <button type="button" class="icon-btn" id="ideabtn" title="สมุดจดไอเดีย (Alt+N)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
-  <button type="button" class="icon-btn" id="thbtn" title="เปลี่ยนธีม 23 แบบ &amp; ฟอนต์ (Alt+T)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/></svg></button>
+  <button type="button" class="icon-btn" id="thbtn" title="ธีมมืด/สว่าง (Alt+T)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/></svg></button>
   <button type="button" class="icon-btn" id="focbtn" title="โหมดโฟกัส"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/></svg></button>
   <button type="button" class="icon-btn" id="bellbtn" title="การแจ้งเตือน"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bell-n">0</span></button>
 </div>
@@ -833,10 +838,10 @@ table tbody tr:hover td{background:var(--ac-soft)!important}
 <div id="mailToasts"></div>
 <div id="chartTip"></div>
 <script src="../site-config.js"></script>
-<script src="./demo-engine.js?v=363"></script>
-<script src="./theme_fx.js?v=363"></script>
-<script src="./suite_core.js?v=363"></script>
-<script src="./suite_pages.js?v=363"></script>
-<script src="./suite_ops.js?v=363"></script>
+<script src="./demo-engine.js?v=376"></script>
+<script src="./theme_fx.js?v=376"></script>
+<script src="./suite_core.js?v=376"></script>
+<script src="./suite_pages.js?v=376"></script>
+<script src="./suite_ops.js?v=376"></script>
 </body>
 </html>

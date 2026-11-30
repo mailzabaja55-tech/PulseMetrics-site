@@ -5,7 +5,7 @@ const {
   PL, $, E, fmt, svg, plogo, expIcon,
   prefs, savePrefs, applyPrefs, APP, hasPerm, api, rangeQuery, resetWorkspaceCache,
   toast, copyTextSafe, openModal, closeModal, multiLineChart,
-  pageHead, rangeBarHtml, wireRangeBar, nav, renderNav, renderPage, renderWsBar, renderThemePanel, togglePop, getCurTab,
+  pageHead, rangeBarHtml, wireRangeBar, nav, renderNav, renderPage, renderWsBar, renderThemePanel, lookHtml, bindLook, togglePop, getCurTab,
 } = window.PM;
 const {syncConnector, syncGSheetsNow, openGaSettingsModal} = window.PM_SHARED;
 
@@ -898,17 +898,30 @@ R.settings = function(){
   const isExec = hasPerm('branding');
   const badgeCfg = k => (cs[k] && cs[k].configured) ? `<span class="chip ok">ตั้งค่าแล้ว (${E(cs[k].preview||'')})</span>` : '<span class="chip warn">ยังไม่ใส่คีย์</span>';
 
-  return pageHead('ตั้งค่าระบบ & เชื่อมต่อ API จริง', 'จัดการคีย์ API (GA4/GSC/FB/YT/Sheets/LINE), ลิขสิทธิ์ขายขาด, Login Gate, สิทธิ์ทีมงาน RBAC และสำรองข้อมูล NAS',
-    `<button type="button" class="ghost" id="set-th">${svg('palette')} ธีม 23 แบบ (Alt+T)</button>`) + `
-  <div class="tabs">
-    <button type="button" class="tab-btn ${prefs.setSub==='connectors'?'on':''}" data-ssub="connectors">${svg('link')} เชื่อมต่อ API &amp; Live Mode</button>
-    <button type="button" class="tab-btn ${prefs.setSub==='brand'?'on':''}" data-ssub="brand">${svg('shield')} แบรนด์, ลิขสิทธิ์ &amp; ความปลอดภัย</button>
-    <button type="button" class="tab-btn ${prefs.setSub==='team'?'on':''}" data-ssub="team">${svg('users')} ทีมงาน (RBAC) &amp; บริษัท</button>
-    <button type="button" class="tab-btn ${prefs.setSub==='alerts'?'on':''}" data-ssub="alerts">${svg('bell')} แจ้งเตือนมือถือ</button>
-    <button type="button" class="tab-btn ${prefs.setSub==='nas'?'on':''}" data-ssub="nas">${svg('wrench')} สำรองข้อมูล NAS &amp; Doctor</button>
-  </div>
+  const HUB = [
+    ['connectors','link','เชื่อมต่อ API & Live Mode','คีย์ YouTube/Google/Facebook, นำเข้า CSV, Sheets, Sync'],
+    ['brand','shield','แบรนด์, ลิขสิทธิ์ & ความปลอดภัย','ชื่อแบรนด์, Login Gate, รหัสผ่าน Admin'],
+    ['team','users','ทีมงาน (RBAC) & บริษัท','สิทธิ์ผู้ใช้งาน, ข้อมูลบริษัท'],
+    ['alerts','bell','แจ้งเตือนมือถือ','Discord, Telegram, LINE Push'],
+    ['look','palette','หน้าตาแอป','ธีมทั้ง 23 แบบ, สีกำหนดเอง, ฟอนต์, ขนาด, การเคลื่อนไหว'],
+    ['nas','wrench','สำรองข้อมูล NAS & Doctor','สำรอง/กู้คืน SQLite, ตรวจสุขภาพระบบ'],
+  ];
+  const sub = prefs.setSub || 'hub';
+  const isHub = !HUB.some(h => h[0] === sub);
+  const curHub = HUB.find(h => h[0] === sub);
+  const topRight = isHub
+    ? `<input id="set-filter" placeholder="กรองหัวข้อตั้งค่า…" style="min-width:220px">`
+    : `<button type="button" class="ghost" data-ssub="hub">← กลับหน้าตั้งค่า</button>`;
+  const hubCards = `<style>.set-card .ic,.set-card svg{width:44px;height:44px;stroke-width:1.6}.set-card:hover{border-color:var(--ac)}</style><div class="grid g3" id="set-hub" style="gap:14px">${HUB.map(h => `
+    <div role="button" tabindex="0" class="card set-card" data-ssub="${h[0]}" data-kw="${E((h[2]+' '+h[3]).toLowerCase())}" style="text-align:center;cursor:pointer;padding:26px 14px;display:flex;flex-direction:column;align-items:center;gap:8px">
+      <span style="width:44px;height:44px;color:var(--ac)">${svg(h[1])}</span>
+      <b style="font-size:15px">${h[2]}</b><span class="dim" style="font-size:12.5px">${h[3]}</span>
+    </div>`).join('')}</div>`;
 
-  ${prefs.setSub === 'connectors' ? `
+  return pageHead(isHub ? 'ตั้งค่า & ระบบ' : curHub[2], isHub ? 'เลือกหัวข้อที่ต้องการตั้งค่า' : curHub[3], topRight) + `
+  ${isHub ? hubCards : ''}
+
+  ${isHub ? '' : prefs.setSub === 'connectors' ? `
   <div class="card" style="margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
       <div>
@@ -1098,6 +1111,9 @@ R.settings = function(){
     </div>
   </div>` :
 
+  prefs.setSub === 'look' ? `
+  <div class="card" id="look-card" style="max-width:640px"><h3>${svg('palette')} หน้าตาแอป (ธีม · สี · ฟอนต์ · ขนาด)</h3>${lookHtml()}</div>` :
+
   prefs.setSub === 'alerts' ? `
   <div class="card">
     <h3>${svg('bell')} แจ้งเตือนเข้ามือถือ (Discord / Telegram / LINE Push)</h3>
@@ -1144,8 +1160,9 @@ R.settings = function(){
 };
 W.settings = function(){
   if (!APP.loaded.settings) loadSettingsData(false);
-  if ($('set-th')) $('set-th').onclick = () => togglePop('thpanel', renderThemePanel);
+  if ($('set-filter')) $('set-filter').oninput = e => { const q = e.target.value.trim().toLowerCase(); $('page').querySelectorAll('.set-card').forEach(c => c.style.display = (!q || c.dataset.kw.includes(q)) ? '' : 'none'); };
   $('page').querySelectorAll('[data-ssub]').forEach(b => b.onclick = () => { prefs.setSub = b.dataset.ssub; savePrefs(); renderPage(); });
+  if ($('look-card')) { const redo = () => { $('look-card').innerHTML = '<h3>' + svg('palette') + ' หน้าตาแอป (ธีม · สี · ฟอนต์ · ขนาด)</h3>' + lookHtml(); bindLook($('look-card'), redo); }; bindLook($('look-card'), redo); }
 
   // Tab 1: Connectors & Clear Demo
   $('page').querySelectorAll('[data-ctest]').forEach(b => b.onclick = async () => {

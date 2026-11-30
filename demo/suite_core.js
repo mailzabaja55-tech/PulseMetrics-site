@@ -52,7 +52,7 @@ const ICONS = {
 const FX = window.PM_THEME_FX || null;
 if (FX && FX.injectThemeCss) FX.injectThemeCss();
 
-const THEMES = (FX && FX.THEMES) || [
+const THEMES_ALL = (FX && FX.THEMES) || [
   {id:'pink',name:'ชมพูสว่าง',sub:'ค่าเริ่มต้น',dark:false,anim:false,sw1:'#f6f7fb',sw2:'#FF6FAE'},
   {id:'dark',name:'โหมดมืด',sub:'Midnight Pink',dark:true,anim:false,sw1:'#181b28',sw2:'#ff5ca0'},
   {id:'cyber',name:'ดาร์กไซเบอร์',sub:'Dark Cyan',dark:true,anim:false,sw1:'#131a2a',sw2:'#22d3ee'},
@@ -77,6 +77,9 @@ const THEMES = (FX && FX.THEMES) || [
   {id:'ember',name:'สะเก็ดไฟลาวา',sub:'Ember Forge',dark:true,anim:true,sw1:'#180906',sw2:'#f97316'},
   {id:'deepsea',name:'ใต้ทะเลลึก',sub:'Deep Ocean',dark:true,anim:true,sw1:'#051926',sw2:'#38bdf8'},
 ];
+// แผงธีมด่วนมีแค่ มืด/สว่าง — ธีมอื่นทั้งหมดเลือกได้ที่ ตั้งค่า › หน้าตาแอป
+const THEMES = THEMES_ALL.map(t => t.id === 'dark' ? {...t, name:'โหมดมืด', sub:'Dark Blue', sw2:'#3b82f6'}
+  : t.id === 'pink' ? {...t, name:'โหมดสว่าง', sub:'Light Blue', sw2:'#2563eb'} : t);
 const FONTS = (FX && FX.FONTS) || [{id:'noto',name:'Noto Thai'},{id:'plex',name:'IBM Plex'},{id:'prompt',name:'Prompt'},{id:'sys',name:'ระบบเดิม'}];
 const SIZES = (FX && FX.SIZES) || [{id:'sm',name:'กะทัดรัด'},{id:'md',name:'ปกติ'},{id:'lg',name:'ใหญ่'}];
 const DENSITIES = (FX && FX.DENSITIES) || [{id:'compact',name:'กะทัดรัด'},{id:'normal',name:'ปกติ'},{id:'spacious',name:'โปร่งสบาย'}];
@@ -159,7 +162,7 @@ let prefs = {
   brandTitle:'PulseMetrics', sb_v1:1,
   rangePreset:'month', rangeCompare:'auto', rangeStart:'', rangeEnd:'',
   postSub:'cal', postFold:false, calView:'week', stTab:'overview', stPf:'', mkPlat:'', mkSub:'captions',
-  setSub:'connectors', webSub:'overview', webMetric:'visitors',
+  setSub:'hub', webSub:'overview', webMetric:'visitors',
   crmView:'kanban', homeSub:'overview', homeHide:{},
 };
 try {
@@ -169,6 +172,7 @@ try {
   Object.assign(prefs, prev);
 } catch(e){}
 if (!THEMES.some(t => t.id === prefs.theme)) prefs.theme = 'dark';
+prefs.theme_sys = false;
 if (!prefs._sub_v2) { prefs.sub_open = true; prefs._sub_v2 = 1; }
 prefs.nav_pill = prefs.nav_pill !== false;
 prefs.theme_ripple = prefs.theme_ripple !== false;
@@ -365,9 +369,12 @@ function pmLandCards(){
   });
 }
 
+const _mqDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+function effThemeId(){ return prefs.theme_sys ? ((_mqDark && !_mqDark.matches) ? 'pink' : 'dark') : prefs.theme; }
+if (_mqDark && _mqDark.addEventListener) _mqDark.addEventListener('change', () => { if (prefs.theme_sys) applyPrefs(); });
 function applyPrefs(){
   const h = document.documentElement;
-  const curObj = THEMES.find(t => t.id === prefs.theme) || THEMES[0];
+  const curObj = THEMES.find(t => t.id === effThemeId()) || THEMES[0];
   h.setAttribute('data-theme', curObj.id);
   h.setAttribute('data-dark', curObj.dark ? '1' : '0');
   h.setAttribute('data-anim', curObj.anim ? '1' : '0');
@@ -625,6 +632,7 @@ function renderNavItems(){
   });
   host.querySelectorAll('[data-nav]').forEach(a => a.onclick = () => {
     const k = a.dataset.nav;
+    if (k === 'settings') { prefs.setSub = 'hub'; savePrefs(); if (k === curTab) { _navOpen[k] = true; renderNav(); renderPage(); return; } }
     if (k === curTab) {
       const mod = getSubNavModel(k);
       if (mod && mod.sections && mod.sections.length) {
@@ -783,14 +791,17 @@ function getSubNavModel(tabKey = curTab){
       ]},
     ],
   };
-  if (tabKey === 'settings') return {
+  if (tabKey === 'settings') return null; // เมนูย่อยของตั้งค่าอยู่ในหน้าการ์ดแทน
+  if (false) return {
     title:'ตั้งค่า & ระบบ', sub:'API · แบรนด์ · ทีม · NAS',
     sections:[
       {label:'หมวดตั้งค่า', items:[
-        {id:'set:connectors', ic:'link', label:'เชื่อมต่อ API & Live Mode', on:(prefs.setSub||'connectors')==='connectors'},
+        {id:'set:hub', ic:'settings', label:'ภาพรวมตั้งค่า (การ์ด)', on:(prefs.setSub||'hub')==='hub'},
+        {id:'set:connectors', ic:'link', label:'เชื่อมต่อ API & Live Mode', on:prefs.setSub==='connectors'},
         {id:'set:brand', ic:'shield', label:'แบรนด์, ลิขสิทธิ์ & รหัสผ่าน', on:prefs.setSub==='brand'},
         {id:'set:team', ic:'users', label:'ทีมงาน (RBAC) & บริษัท', on:prefs.setSub==='team'},
         {id:'set:alerts', ic:'bell', label:'แจ้งเตือนมือถือ', on:prefs.setSub==='alerts'},
+        {id:'set:look', ic:'palette', label:'หน้าตาแอป (สี·ฟอนต์)', on:prefs.setSub==='look'},
         {id:'set:nas', ic:'wrench', label:'สำรองข้อมูล NAS & Doctor', on:prefs.setSub==='nas'},
       ]},
     ],
@@ -881,89 +892,69 @@ function renderBell(map){
   $('bellpanel').querySelectorAll('[data-nav]').forEach(r => r.onclick = () => nav(r.dataset.nav));
 }
 
-// ---------- Panels: Theme 24 (14 Static + 10 Living Animated), Live Ideas (/api/ideas), Live Search (Ctrl+K), Advisor Drawer ----------
-let thTab = 'static';
-try {
-  const sv = localStorage.getItem('pulsemetrics_th_tab');
-  if (sv && ['static','anim','sys'].includes(sv)) thTab = sv;
-  else if ((THEMES.find(t => t.id === prefs.theme) || {}).anim) thTab = 'anim';
-} catch(e){}
+// ---------- Panels: Theme (Dark / Light only) + Look controls (live in Settings) ----------
+function lookHtml(){
+  const curObj = THEMES.find(t => t.id === effThemeId()) || THEMES[0];
+  const dots = ['','#e8458b','#c2552d','#f59e0b','#2563eb','#7c3aed','#10b981'];
+  const seg = (id, label, on) => `<button type="button" class="th-seg ${on?'on':''}" id="${id}">${label}: ${on?'เปิด':'ปิด'}</button>`;
+  const thBtn = t => `<button type="button" class="th-opt ${prefs.theme===t.id?'on':''}" data-th="${t.id}"><span class="thsw ${t.anim?'anim':''}" style="background:linear-gradient(135deg,${t.sw1} 50%,${t.sw2} 50%)"></span><span class="thnm">${E(t.name)}<small>${E(t.sub)}</small></span></button>`;
+  const statTh = THEMES.filter(t => !t.anim), animTh = THEMES.filter(t => t.anim);
+  return `<div class="th-sec" style="margin-top:2px">ธีมสี (${statTh.length})</div><div class="th-grid">${statTh.map(thBtn).join('')}</div>`
+    + `<div class="th-sec">ธีมอนิเมชั่น (${animTh.length})</div><div class="th-grid">${animTh.map(thBtn).join('')}</div>`
+    + `<div class="th-sec">สีธีมกำหนดเอง (Custom Accent)</div>`
+    + `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">`
+    + dots.map(c => `<button type="button" class="th-dot ${prefs.accent===c?'on':''}" data-ac="${c}" title="${c||'ค่าเริ่มต้นธีม'}" style="background:${c||'conic-gradient(#ff6fae,#3b82f6,#10b981,#ff6fae)'}"></button>`).join('')
+    + `<input type="color" id="th-col" value="${E(prefs.accent || curObj.sw2)}" title="เลือกสีอิสระ" style="width:28px;height:24px;padding:1px;border-radius:6px;cursor:pointer"></div>`
+    + `<div class="th-sec">ฟอนต์ภาษาไทย</div>`
+    + `<div class="th-segs f2">${FONTS.map(f => `<button type="button" class="th-seg ${prefs.font===f.id?'on':''}" data-fn="${f.id}">${E(f.name)}</button>`).join('')}</div>`
+    + `<div class="th-sec">ขนาดตัวอักษร</div>`
+    + `<div class="th-segs">${SIZES.map(s => `<button type="button" class="th-seg ${prefs.size===s.id?'on':''}" data-sz="${s.id}">${E(s.name)}</button>`).join('')}</div>`
+    + `<div class="th-sec">ความหนาแน่นหน้าจอ (UI Density)</div>`
+    + `<div class="th-segs">${DENSITIES.map(d => `<button type="button" class="th-seg ${(prefs.density||'normal')===d.id?'on':''}" data-dn="${d.id}">${E(d.name)}</button>`).join('')}</div>`
+    + `<div class="th-sec">การเคลื่อนไหว</div>`
+    + `<div class="th-segs f2">${seg('th-mouse','เมาส์โต้ตอบ (ธีมอนิเมชั่น)',prefs.fx_mouse!==false)}${seg('th-pill','เมนูยืด-หด',prefs.nav_pill)}${seg('th-rip','ธีมวงกลม',prefs.theme_ripple)}${seg('th-land','การ์ดลอยเข้า',prefs.card_land)}</div>`
+    + `<div style="margin-top:12px"><button type="button" class="ghost" id="th-rst" style="padding:4px 10px;font-size:12px">รีเซ็ตการตั้งค่าหน้าตา</button></div>`;
+}
+function bindLook(root, after){
+  const q = sel => root.querySelectorAll(sel), one = id => root.querySelector('#' + id);
+  q('[data-th]').forEach(b => b.onclick = e => { e.stopPropagation(); withThemeRipple(e, () => { prefs.theme = b.dataset.th; prefs.accent = ''; applyPrefs(); after(); }); });
+  if (one('th-mouse')) one('th-mouse').onclick = e => { e.stopPropagation(); prefs.fx_mouse = !(prefs.fx_mouse !== false); applyPrefs(); after(); };
+  q('[data-fn]').forEach(b => b.onclick = e => { e.stopPropagation(); prefs.font = b.dataset.fn; applyPrefs(); after(); });
+  q('[data-sz]').forEach(b => b.onclick = e => { e.stopPropagation(); prefs.size = b.dataset.sz; applyPrefs(); after(); });
+  q('[data-dn]').forEach(b => b.onclick = e => { e.stopPropagation(); prefs.density = b.dataset.dn; applyPrefs(); after(); });
+  q('[data-ac]').forEach(b => b.onclick = e => { e.stopPropagation(); prefs.accent = b.dataset.ac; applyPrefs(); after(); });
+  if (one('th-col')) { one('th-col').onclick = e => e.stopPropagation(); one('th-col').oninput = e => { prefs.accent = e.target.value.toLowerCase(); applyPrefs(); }; }
+  if (one('th-pill')) one('th-pill').onclick = e => { e.stopPropagation(); prefs.nav_pill = !prefs.nav_pill; applyPrefs(); after(); };
+  if (one('th-rip')) one('th-rip').onclick = e => { e.stopPropagation(); prefs.theme_ripple = !prefs.theme_ripple; applyPrefs(); after(); };
+  if (one('th-land')) one('th-land').onclick = e => { e.stopPropagation(); prefs.card_land = !prefs.card_land; applyPrefs(); after(); };
+  if (one('th-rst')) one('th-rst').onclick = e => {
+    e.stopPropagation();
+    withThemeRipple(e, () => { prefs.theme='dark'; prefs.theme_sys=false; prefs.font='noto'; prefs.size='md'; prefs.density='normal'; prefs.accent=''; prefs.rail_pin=false; prefs.sub_open=true; prefs.nav_pill=true; prefs.theme_ripple=true; prefs.card_land=true; prefs.fx_mouse=true; applyPrefs(); after(); });
+  };
+}
 
 function renderThemePanel(){
-  const curObj = THEMES.find(t => t.id === prefs.theme) || THEMES[0];
-  const statTh = THEMES.filter(t => !t.anim), animTh = THEMES.filter(t => t.anim);
-  const dots = ['','#e8458b','#c2552d','#f59e0b','#2563eb','#7c3aed','#10b981'];
-  const thBtn = t => `<button type="button" class="th-opt ${prefs.theme===t.id?'on':''}" data-th="${t.id}"><span class="thsw ${t.anim?'anim':''}" style="background:linear-gradient(135deg,${t.sw1} 50%,${t.sw2} 50%)"></span><span class="thnm">${E(t.name)}<small>${E(t.sub)}</small></span></button>`;
-  let body = '';
-  if (thTab === 'static') {
-    body = `<div class="th-grid">${statTh.map(thBtn).join('')}</div>`
-      + `<div class="th-sec">สีธีมกำหนดเอง (Custom Accent)</div>`
-      + `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">`
-      + dots.map(c => `<button type="button" class="th-dot ${prefs.accent===c?'on':''}" data-ac="${c}" title="${c||'ค่าเริ่มต้นธีม'}" style="background:${c||'conic-gradient(#ff6fae,#3b82f6,#10b981,#ff6fae)'}"></button>`).join('')
-      + `<input type="color" id="th-col" value="${E(prefs.accent || curObj.sw2)}" title="เลือกสีอิสระ" style="width:28px;height:24px;padding:1px;border-radius:6px;cursor:pointer"></div>`;
-  } else if (thTab === 'anim') {
-    body = `<div class="th-grid">${animTh.map(thBtn).join('')}</div>`
-      + `<div class="th-sec">เอฟเฟกต์แอนิเมชัน (ชุดเดียวกับแอป Mail)</div>`
-      + `<div class="th-segs f2">`
-      + `<button type="button" class="th-seg ${prefs.fx_mouse!==false?'on':''}" id="th-mouse" title="ขยับเมาส์ผ่านฉากหลังแล้วอนุภาค/กลีบดอกไม้/หิ่งห้อยโต้ตอบตามเมาส์">เมาส์โต้ตอบ: ${prefs.fx_mouse!==false?'เปิด':'ปิด'}</button>`
-      + `<button type="button" class="th-seg ${prefs.nav_pill?'on':''}" id="th-pill">เมนูยืด-หด: ${prefs.nav_pill?'เปิด':'ปิด'}</button>`
-      + `<button type="button" class="th-seg ${prefs.theme_ripple?'on':''}" id="th-rip">ธีมวงกลม: ${prefs.theme_ripple?'เปิด':'ปิด'}</button>`
-      + `<button type="button" class="th-seg ${prefs.card_land?'on':''}" id="th-land">การ์ดลอยเข้า: ${prefs.card_land?'เปิด':'ปิด'}</button>`
-      + `</div>`;
-  } else {
-    body = `<div class="th-sec" style="margin-top:2px">ฟอนต์ภาษาไทย</div>`
-      + `<div class="th-segs f2">${FONTS.map(f => `<button type="button" class="th-seg ${prefs.font===f.id?'on':''}" data-fn="${f.id}">${E(f.name)}</button>`).join('')}</div>`
-      + `<div class="th-sec">ขนาดตัวอักษร</div>`
-      + `<div class="th-segs">${SIZES.map(s => `<button type="button" class="th-seg ${prefs.size===s.id?'on':''}" data-sz="${s.id}">${E(s.name)}</button>`).join('')}</div>`
-      + `<div class="th-sec">ความหนาแน่นหน้าจอ (UI Density)</div>`
-      + `<div class="th-segs">${DENSITIES.map(d => `<button type="button" class="th-seg ${(prefs.density||'normal')===d.id?'on':''}" data-dn="${d.id}">${E(d.name)}</button>`).join('')}</div>`;
-  }
+  const curObj = THEMES.find(t => t.id === effThemeId()) || THEMES[0];
+  const mode = prefs.theme === 'pink' ? 'pink' : (prefs.theme === 'dark' ? 'dark' : 'custom');
+  const radio = (id, label) => `<button type="button" class="th-radio ${mode===id?'on':''}" data-mode="${id}" role="radio" aria-checked="${mode===id}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;padding:7px 4px;color:var(--tx);font-size:13.5px;cursor:pointer"><span style="width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center">${mode===id?'<span style="width:9px;height:9px;border-radius:50%;background:var(--tx)"></span>':''}</span>${label}</button>`;
   $('thpanel').innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-      <div><b>ตกแต่งหน้าตาแอป (${THEMES.length} ธีม)</b><div class="dim" style="font-size:11px">${E(curObj.name)}</div></div>
-      <button type="button" class="ghost" style="padding:3px 9px;font-size:11.5px" id="th-rst">รีเซ็ต</button>
-    </div>
-    <div class="th-tabs">
-      <button type="button" class="th-tab ${thTab==='static'?'on':''}" data-tht="static">ธีมสี (${statTh.length})</button>
-      <button type="button" class="th-tab ${thTab==='anim'?'on':''}" data-tht="anim">อนิเมชั่น (${animTh.length})</button>
-      <button type="button" class="th-tab ${thTab==='sys'?'on':''}" data-tht="sys">ฟอนต์ &amp; ระบบ</button>
-    </div>
-    ${body}
-    <div class="th-f">
-      <button type="button" class="th-q" id="th-flip">${curObj.dark?'สลับโหมดสว่าง':'สลับโหมดมืด'}</button>
+    <div class="dim" style="font-size:13px;margin-bottom:4px">ธีม (Theme)</div>
+    ${radio('dark','มืด (Dark)')}${radio('pink','สว่าง (Light)')}
+    ${mode==='custom'?`<div class="dim" style="font-size:11.5px;margin:4px 0">ตอนนี้ใช้ธีม: ${E(curObj.name)} (เลือกที่ตั้งค่า)</div>`:''}
+    <div class="th-f" style="margin-top:6px">
       <button type="button" class="th-q" id="th-mini">${prefs.mini?'ขยายแถบซ้าย':'ย่อแถบซ้าย'}</button>
-    </div>`;
-  $('thpanel').querySelectorAll('[data-tht]').forEach(b => b.onclick = e => {
+    </div>
+    <div class="dim" style="font-size:11px;margin-top:8px">ธีมอื่น สีกำหนดเอง ฟอนต์ ขนาด → <a href="#" id="th-more">ตั้งค่า › หน้าตาแอป</a></div>`;
+  $('thpanel').querySelectorAll('[data-mode]').forEach(b => b.onclick = e => {
     e.stopPropagation();
-    thTab = b.dataset.tht;
-    try { localStorage.setItem('pulsemetrics_th_tab', thTab); } catch(err){}
-    renderThemePanel();
+    withThemeRipple(e, () => {
+      if (b.dataset.mode === 'system') prefs.theme_sys = true;
+      else { prefs.theme_sys = false; prefs.theme = b.dataset.mode; }
+      prefs.accent = ''; applyPrefs(); renderThemePanel();
+    });
   });
-  $('thpanel').querySelectorAll('[data-th]').forEach(b => b.onclick = e => {
-    e.stopPropagation();
-    withThemeRipple(e, () => { prefs.theme = b.dataset.th; prefs.accent = ''; applyPrefs(); renderThemePanel(); });
-  });
-  $('thpanel').querySelectorAll('[data-fn]').forEach(b => b.onclick = e => { e.stopPropagation(); prefs.font = b.dataset.fn; applyPrefs(); renderThemePanel(); });
-  $('thpanel').querySelectorAll('[data-sz]').forEach(b => b.onclick = e => { e.stopPropagation(); prefs.size = b.dataset.sz; applyPrefs(); renderThemePanel(); });
-  $('thpanel').querySelectorAll('[data-dn]').forEach(b => b.onclick = e => { e.stopPropagation(); prefs.density = b.dataset.dn; applyPrefs(); renderThemePanel(); });
-  $('thpanel').querySelectorAll('[data-ac]').forEach(b => b.onclick = e => { e.stopPropagation(); prefs.accent = b.dataset.ac; applyPrefs(); renderThemePanel(); });
-  if ($('th-col')) {
-    $('th-col').onclick = e => e.stopPropagation();
-    $('th-col').oninput = e => { prefs.accent = e.target.value.toLowerCase(); applyPrefs(); };
-  }
-  if ($('th-mouse')) $('th-mouse').onclick = e => { e.stopPropagation(); prefs.fx_mouse = !(prefs.fx_mouse !== false); applyPrefs(); renderThemePanel(); toast(prefs.fx_mouse ? 'เปิดเอฟเฟกต์เมาส์โต้ตอบแล้ว' : 'ปิดเอฟเฟกต์เมาส์โต้ตอบแล้ว', 'ok'); };
-  if ($('th-pill')) $('th-pill').onclick = e => { e.stopPropagation(); prefs.nav_pill = !prefs.nav_pill; applyPrefs(); renderThemePanel(); };
-  if ($('th-rip')) $('th-rip').onclick = e => { e.stopPropagation(); prefs.theme_ripple = !prefs.theme_ripple; applyPrefs(); renderThemePanel(); };
-  if ($('th-land')) $('th-land').onclick = e => { e.stopPropagation(); prefs.card_land = !prefs.card_land; applyPrefs(); renderThemePanel(); };
-  if ($('th-flip')) $('th-flip').onclick = e => {
-    e.stopPropagation();
-    withThemeRipple(e, () => { prefs.theme = curObj.dark ? 'pink' : 'dark'; prefs.accent = ''; applyPrefs(); renderThemePanel(); });
-  };
-  if ($('th-mini')) $('th-mini').onclick = e => { e.stopPropagation(); prefs.rail_pin = !prefs.rail_pin; applyPrefs(); renderThemePanel(); };
-  if ($('th-rst')) $('th-rst').onclick = e => {
-    e.stopPropagation();
-    withThemeRipple(e, () => { prefs.theme='dark'; prefs.font='noto'; prefs.size='md'; prefs.density='normal'; prefs.accent=''; prefs.rail_pin=false; prefs.sub_open=true; prefs.nav_pill=true; prefs.theme_ripple=true; prefs.card_land=true; prefs.fx_mouse=true; applyPrefs(); renderThemePanel(); });
-  };
+  $('th-mini').onclick = e => { e.stopPropagation(); prefs.rail_pin = !prefs.rail_pin; applyPrefs(); renderThemePanel(); };
+  $('th-more').onclick = e => { e.preventDefault(); e.stopPropagation(); prefs.setSub = 'look'; savePrefs(); closePops(); nav('settings'); };
 }
 
 async function renderIdeas(reload=false){
@@ -1041,7 +1032,7 @@ function renderCmd(q, remote){
     {kind:'คำสั่ง', label:'ย่อ/ขยาย แถบเครื่องมือมุมขวาบน', q:'dock', fn:()=>{ prefs.dock_mini=!(prefs.dock_mini!==false); applyPrefs(); }},
     {kind:'คำสั่ง', label:'เปิด/ปิด แอนิเมชันเมนูยืด-หด (Elastic Pill)', q:'pill slide motion', fn:()=>{ prefs.nav_pill=!prefs.nav_pill; applyPrefs(); }},
     {kind:'คำสั่ง', label:'เปิด/ปิด เอฟเฟกต์เมาส์โต้ตอบ (Mouse FX)', q:'mouse fx animation อนิเมชั่น', fn:()=>{ prefs.fx_mouse=!(prefs.fx_mouse!==false); applyPrefs(); toast(prefs.fx_mouse?'เปิดเอฟเฟกต์เมาส์โต้ตอบแล้ว':'ปิดเอฟเฟกต์เมาส์โต้ตอบแล้ว','ok'); }},
-    ...THEMES.map(t => ({kind:t.anim?'ธีมอนิเมชั่น':'ธีม', label:'ธีม: ' + t.name + ' (' + t.sub + ')', q:'theme ธีม ' + (t.anim?'anim อนิเมชั่น ':'') + t.id + ' ' + t.sub, fn:()=>{ prefs.theme=t.id; prefs.accent=''; applyPrefs(); toast('เปลี่ยนเป็นธีม ' + t.name + ' แล้ว', 'ok'); }})),
+    ...THEMES.map(t => ({kind:t.anim?'ธีมอนิเมชั่น':'ธีม', label:'ธีม: ' + t.name + ' (' + t.sub + ')', q:'theme ธีม ' + (t.anim?'anim อนิเมชั่น ':'') + t.id + ' ' + t.sub, fn:()=>{ prefs.theme_sys=false; prefs.theme=t.id; prefs.accent=''; applyPrefs(); toast('เปลี่ยนเป็นธีม ' + t.name + ' แล้ว', 'ok'); }})),
   ].filter(x => !low || (x.label + ' ' + x.kind + ' ' + (x.q||'')).toLowerCase().includes(low));
 
   const extra = [];
@@ -1106,7 +1097,7 @@ window.PM = {
   prefs, savePrefs, applyPrefs, APP, hasPerm, api, rangeQuery, resetWorkspaceCache,
   toast, copyTextSafe, openModal, closeModal, deltaChip, multiLineChart, donutSvg, gradeTitle,
   pageHead, rangeBarHtml, wireRangeBar,
-  nav, renderNav, renderPage, renderWsBar, renderThemePanel, togglePop, closePops,
+  nav, renderNav, renderPage, renderWsBar, renderThemePanel, lookHtml, bindLook, togglePop, closePops,
   getCurTab: () => curTab,
 };
 
@@ -1159,8 +1150,8 @@ document.addEventListener('keydown', e => {
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmd(); }
   else if (e.altKey && e.key.toLowerCase() === 't') {
     e.preventDefault();
-    const curObj = THEMES.find(t => t.id === prefs.theme) || THEMES[0];
-    withThemeRipple(null, () => { prefs.theme = curObj.dark ? 'pink' : 'dark'; prefs.accent = ''; applyPrefs(); });
+    const curObj = THEMES.find(t => t.id === effThemeId()) || THEMES[0];
+    withThemeRipple(null, () => { prefs.theme_sys = false; prefs.theme = curObj.dark ? 'pink' : 'dark'; prefs.accent = ''; applyPrefs(); });
   }
   else if (e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); togglePop('ideapanel', () => renderIdeas(true)); }
   else if (e.key === 'Escape') { closePops(); $('copDrawer').classList.remove('open'); $('drawerBg').classList.remove('open'); $('cmdov').classList.remove('open'); closeModal(); }
