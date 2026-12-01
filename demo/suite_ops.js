@@ -41,12 +41,23 @@ async function loadDmNotes(leadId, force=false){
   const key = 'dmn_' + leadId;
   if (APP.loading[key]) return;
   APP.loading[key] = true;
+  let changed = false;
   try {
     const r = await api('/api/leads/' + leadId + '/notes');
-    if (r && r.ok) APP.dmNotes[leadId] = r.notes || [];
+    if (r && r.ok) {
+      const prev = APP.dmNotes[leadId] || [];
+      APP.dmNotes[leadId] = r.notes || [];
+      changed = force || APP.dmNotes[leadId].length > 0 || prev.length > 0;
+    }
   } finally {
     APP.loading[key] = false;
-    if (getCurTab() === 'dm') renderPage();
+    if (changed && getCurTab() === 'dm') {
+      const ae = document.activeElement;
+      const keepId = (ae && ae.id && ae.id.startsWith('dmta-')) ? ae.id : '';
+      const pos = keepId ? ae.selectionStart : 0;
+      renderPage();
+      if (keepId && $(keepId)) { $(keepId).focus(); try { $(keepId).setSelectionRange(pos, pos); } catch(e){} }
+    }
   }
 }
 
@@ -301,9 +312,20 @@ const RC_DEFAULT = {
   ],
 };
 let DM_SEL = 0;
+const DM_DRAFT = {};
+const DM_FILE = {};
+let DM_POP = '';
+const DM_EMOJIS = ['😀','😂','🥰','😍','🤩','🥳','😎','🤔','😅','🙏','👍','👌','👏','🤝','❤️','🩷','🔥','✨','💯','🎉','📸','🎬','💰','✅','📌','⏰','🚀','🙌'];
+const DM_IC_IMG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>';
+const DM_IC_ZAP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
+const DM_IC_EMO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>';
 const lnIni = n => (String(n || '?').trim().charAt(0) || '?').toUpperCase();
 const lnCol = n => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 55% 48%)`; };
-const lnAv = (n, sz) => `<div class="ln-av" style="background:${lnCol(n)};${sz ? `width:${sz}px;height:${sz}px;font-size:${Math.round(sz*0.4)}px` : ''}">${E(lnIni(n))}</div>`;
+const lnAv = (n, sz, av) => {
+  const st = sz ? `width:${sz}px;height:${sz}px;font-size:${Math.round(sz*0.4)}px` : '';
+  if (av) return `<div class="ln-av" style="background:${lnCol(n)};${st};overflow:hidden;position:relative"><span style="position:absolute;inset:0;display:grid;place-items:center">${E(lnIni(n))}</span><img src="${E(av)}" alt="" loading="lazy" style="position:relative;z-index:1;width:100%;height:100%;object-fit:cover;display:block" onerror="this.remove()"></div>`;
+  return `<div class="ln-av" style="background:${lnCol(n)};${st}">${E(lnIni(n))}</div>`;
+};
 let DM_F = 'all', DM_P = '', DM_OPEN = {}, DM_QBOX = false, DM_RCBOX = false, DM_TAXBOX = false;
 function dmWsKey(k){ return 'pm_ws' + ((APP.me && APP.me.workspace_id) || 1) + '_' + k; }
 function dmLsGet(k, def){ try { const v = localStorage.getItem(dmWsKey(k)); return v ? JSON.parse(v) : def; } catch(e){ return def; } }
@@ -341,33 +363,97 @@ function downloadMediaKitPng(){
   const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'MediaKit_RateCard.png'; a.click();
 }
 
+const DM_TH_MO = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function dmDayLbl(ms){
+  const d = new Date(Number(ms)); if (!isFinite(d.getTime())) return '';
+  return `${d.getDate()} ${DM_TH_MO[d.getMonth()]} ${d.getFullYear() + 543}`;
+}
+function dmFullTs(ms){
+  const d = new Date(Number(ms)); if (!isFinite(d.getTime())) return '';
+  const hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
+  return `${d.getDate()} ${DM_TH_MO[d.getMonth()]} ${d.getFullYear() + 543} · ${hh}:${mm} น.`;
+}
+function dmListTime(iso){
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/);
+  if (!m) return String(iso || '').slice(5, 16);
+  const y = +m[1], mo = +m[2] - 1, day = +m[3], hm = m[4] || '';
+  const nowY = new Date().getFullYear();
+  if (y === nowY) return `${day} ${DM_TH_MO[mo] || ''}${hm ? ' ' + hm : ''}`;
+  return `${day} ${DM_TH_MO[mo] || ''} ${String((y + 543) % 100).padStart(2, '0')}`;
+}
+const DM_SEP_RE = /^(\d{1,2}\s+(ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?|มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b|\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{1,2}:\d{2}|(จ\.|อ\.|พ\.|พฤ\.|ศ\.|ส\.|อา\.|Mon|Tue|Wed|Thu|Fri|Sat|Sun|วันนี้|เมื่อวาน|Today|Yesterday)\s+\d{1,2}:\d{2})/i;
+
 // LINE-style two-pane chat: conversation list (left) + bubbles & input (right)
 function dmLine(rows, pins, quicks){
   const stLbl = {new:'ทักใหม่', talking:'กำลังคุย', quoted:'เสนอราคาแล้ว', won:'ปิดงานแล้ว', lost:'ไม่ปิด'};
   const sel = rows.find(l => l.id === DM_SEL) || rows[0] || null;
   if (sel) DM_SEL = sel.id;
-  const list = rows.map(l => `<div class="ln-item ${sel && l.id === sel.id ? 'on' : ''}" data-dmsel="${l.id}">${lnAv(l.customer_name)}
-      <div class="ln-meta"><div class="ln-nm"><span class="ell">${pins[l.id] ? '📌 ' : ''}${E(l.customer_name)}</span><time>${E((l.created_at || '').slice(5, 16))}</time></div>
-      <div class="ln-pv">${plogo(l.channel, 12)}<span class="ell" style="flex:1">${E(l.message || l.contact || '-')}</span>${l.sla_overdue ? '<span class="chip bad" style="font-size:10px">SLA</span>' : ''}${l.stage === 'new' ? '<span class="ln-bd">1</span>' : ''}</div></div></div>`).join('')
+  const list = rows.map(l => {
+    const ucnt = Number(l.unread_count || 0) || (l.stage === 'new' ? 1 : 0);
+    return `<div class="ln-item ${sel && l.id === sel.id ? 'on' : ''}" data-dmsel="${l.id}">${lnAv(l.customer_name, 0, l.avatar_url)}
+      <div class="ln-meta"><div class="ln-nm"><span class="ell">${pins[l.id] ? '📌 ' : ''}${E(l.customer_name)}</span><time title="${E(l.updated_at || l.created_at || '')}">${E(dmListTime(l.updated_at || l.created_at || ''))}</time></div>
+      <div class="ln-pv">${plogo(l.channel, 12)}<span class="ell" style="flex:1">${E(l.message || l.contact || '-')}</span>${l.sla_overdue ? '<span class="chip bad" style="font-size:10px">SLA</span>' : ''}${ucnt > 0 ? `<span class="ln-bd">${ucnt}</span>` : ''}</div></div></div>`;
+  }).join('')
     || '<div class="dim" style="padding:24px;text-align:center">ไม่พบรายการแชทที่ตรงเงื่อนไข</div>';
   let chat = '<div class="ln-empty">เลือกแชทจากรายการด้านซ้าย</div>';
   if (sel) {
-    const notes = APP.dmNotes[sel.id] || [];
+    const notes = (APP.dmNotes[sel.id] || []).slice().reverse();
+    let tmsgs = [];
+    try { const parsed = JSON.parse(sel.thread_msgs_json || '[]'); if (Array.isArray(parsed)) tmsgs = parsed; } catch(e){}
     const pinned = !!pins[sel.id], work = isWorkLead(sel);
-    chat = `<div class="ln-hd">${lnAv(sel.customer_name, 36)}<b>${E(sel.customer_name)}</b>
+    const extUrl = /^https?:\/\//i.test(sel.landing_page || '') ? sel.landing_page : '';
+    let msgBubbles = '';
+    if (tmsgs.length) {
+      let lastDay = '', lastSep = '';
+      msgBubbles = tmsgs.map(m => {
+        const rawTxt = String(m.text || '').trim();
+        if (m.sep || (!m.ts && !m.img && rawTxt.length <= 42 && DM_SEP_RE.test(rawTxt))) {
+          lastSep = rawTxt;
+          return `<div class="ln-day"><span>${E(rawTxt)}</span></div>`;
+        }
+        let dayHtml = '';
+        if (m.ts) {
+          const dl = dmDayLbl(m.ts);
+          if (dl && dl !== lastDay) { lastDay = dl; dayHtml = `<div class="ln-day"><span>${E(dl)}</span></div>`; }
+        }
+        const imgHtml = m.img ? `<img class="ln-img" src="${E(m.img)}" alt="รูปภาพในแชท" fetchpriority="high" data-dmzoom="${E(m.img)}" onerror="this.remove()">` : '';
+        const hideGeneric = m.img && (rawTxt === '[รูปภาพ]' || rawTxt === '[ไฟล์แนบ]');
+        const bodyHtml = hideGeneric ? '' : E(rawTxt);
+        const tsTxt = m.ts ? dmFullTs(m.ts) : (m.tstr || lastSep || '');
+        return `${dayHtml}<div class="ln-b ${m.me ? 'out' : 'in'}">${imgHtml}${bodyHtml}<div class="ln-t">${E(m.who || (m.me ? 'คุณ' : sel.customer_name))}${tsTxt ? ' · ' + E(tsTxt) : ''}</div></div>`;
+      }).join('');
+    } else {
+      const dtShow = dmListTime(sel.updated_at || sel.created_at || '');
+      msgBubbles = `<div class="ln-b in">${E(sel.message || '(ไม่มีข้อความ)')}<div class="ln-t">${E(sel.contact || sel.customer_name)} · ${E(dtShow)}</div></div>`;
+    }
+    chat = `<div class="ln-hd">${lnAv(sel.customer_name, 36, sel.avatar_url)}<b>${E(sel.customer_name)}</b>
         <span class="chip ${sel.stage === 'won' ? 'ok' : sel.stage === 'new' ? 'ac' : 'warn'}">${E(stLbl[sel.stage] || sel.stage)}</span>
         ${work ? `<span class="chip warn">งาน/สปอน${sel.deal_value ? ' · ฿' + fmt(sel.deal_value) : ''}</span>` : ''}
         <span style="flex:1"></span>
+        ${['tiktok','instagram','facebook','line'].includes(String(sel.channel||'').toLowerCase()) ? `<button type="button" class="ghost" data-dmhist="${sel.id}" style="padding:3px 9px;font-size:12px">โหลดแชทย้อนหลัง</button>` : ''}
+        ${extUrl ? `<a class="ghost" href="${E(extUrl)}" target="_blank" rel="noopener" style="padding:3px 9px;border-radius:8px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:12px">เปิดแชทจริง ↗</a>` : ''}
         <a class="ghost" href="/quote/${sel.id}" target="_blank" rel="noopener" style="padding:3px 9px;border-radius:8px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:12px">ใบเสนอราคา</a>
         <button type="button" class="ghost" data-dmedit="${sel.id}" style="padding:3px 9px;font-size:12px">ดีล/โน้ต</button>
         <button type="button" class="ghost" data-dmpin="${sel.id}" style="padding:3px 9px;font-size:12px">${pinned ? 'เลิกปักหมุด' : 'ปักหมุด'}</button></div>
       <div class="ln-msgs" id="ln-msgs">
-        <div class="ln-b in">${E(sel.message || '(ไม่มีข้อความ)')}<div class="ln-t">${E(sel.contact || sel.customer_name)} · ${E((sel.created_at || '').slice(0, 16))}</div></div>
-        ${notes.map(n => `<div class="ln-b out">${E(n.note)}<div class="ln-t">${E(n.author_name || 'ทีมงาน')} · ${E(n.created_at || '')}</div></div>`).join('')}
+        ${msgBubbles}
+        ${notes.map(n => `<div class="ln-b out">${E(n.note)}<div class="ln-t">โน้ตในแอป · ${E(n.author_name || 'ทีมงาน')} · ${E(n.created_at || '')}</div></div>`).join('')}
       </div>
-      <div class="m-qrow" style="padding:6px 12px;background:var(--surf);margin:0">${quicks.map((qk, qi) => `<button type="button" class="m-qb" data-dmuse="${sel.id}:${qi}">${E(qk.label)}</button>`).join('')}<button type="button" class="m-qb rate" data-dmrate="${sel.id}">ใส่เรทการ์ด 1 คลิก</button></div>
-      <div class="ln-in"><textarea rows="1" id="dmta-${sel.id}" data-dmta="${sel.id}" placeholder="พิมพ์ข้อความ… (Ctrl+Enter เพื่อส่ง)"></textarea>
-        <button type="button" data-dmsend="${sel.id}">${svg('send')} ส่ง</button><button type="button" class="ghost" data-dmcp="${sel.id}">คัดลอก</button></div>`;
+      <div class="ln-comp">
+        ${DM_POP === 'quick' ? `<div class="ln-pop left"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:12.5px">คำตอบด่วน &amp; เรทการ์ด</b><span class="dim" style="font-size:11px">คลิกเพื่อเติมข้อความ</span></div><div class="ln-qkpop">${quicks.map((qk, qi) => `<button type="button" data-dmuse="${sel.id}:${qi}"><span>${E(qk.label)}</span><span class="dim ell" style="max-width:170px;font-weight:400">${E(qk.text)}</span></button>`).join('')}<button type="button" data-dmrate="${sel.id}" style="border-color:var(--ac-bd);color:var(--ac-ink)"><span>ใส่เรทการ์ด 1 คลิก</span><span>⚡</span></button></div></div>` : ''}
+        ${DM_POP === 'emoji' ? `<div class="ln-pop right"><div class="ln-emogrid">${DM_EMOJIS.map(em => `<button type="button" data-dmepick="${sel.id}:${em}">${em}</button>`).join('')}</div></div>` : ''}
+        ${DM_FILE[sel.id] ? `<div class="ln-att"><img src="${E(DM_FILE[sel.id].url)}" alt=""><div style="flex:1;min-width:0"><div class="ell" style="font-size:12.5px;font-weight:600">${E(DM_FILE[sel.id].name)}</div><div class="dim" style="font-size:11px">พร้อมส่งรูปภาพ${String(sel.channel||'').toLowerCase()==='tiktok' ? ' (TikTok เว็บไม่รองรับแนบรูป)' : ''}</div></div><button type="button" class="ghost" data-dmfclr="${sel.id}" style="padding:3px 9px;font-size:12px">× เอาออก</button></div>` : ''}
+        <div class="ln-in msgr">
+          <input type="file" id="dm-file-${sel.id}" data-dmfile="${sel.id}" accept="image/*" style="display:none">
+          <button type="button" class="ln-ico" data-dmimg="${sel.id}" title="แนบรูปภาพ (หรือกด Ctrl+V วางรูป)">${DM_IC_IMG}</button>
+          <button type="button" class="ln-ico ${DM_POP === 'quick' ? 'on' : ''}" data-dmqkpop="${sel.id}" title="คำตอบด่วน &amp; เรทการ์ด">${DM_IC_ZAP}</button>
+          <div class="ln-pill">
+            <textarea rows="1" id="dmta-${sel.id}" data-dmta="${sel.id}" placeholder="Aa">${E(DM_DRAFT[sel.id] || '')}</textarea>
+            <button type="button" class="ln-emo ${DM_POP === 'emoji' ? 'on' : ''}" data-dmemo="${sel.id}" title="แทรกอีโมจิ">${DM_IC_EMO}</button>
+          </div>
+          <button type="button" class="ln-send" data-dmsend="${sel.id}" title="ส่ง (Ctrl+Enter)">${svg('send')}</button>
+        </div>
+      </div>`;
   }
   return `<div class="ln"><div class="ln-list"><div style="padding:8px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--surf);z-index:1"><input id="dm-q" value="${E(APP.dmQ)}" placeholder="ค้นหาชื่อหรือข้อความ…"></div>${list}</div><div class="ln-chat">${chat}</div></div>`;
 }
@@ -405,13 +491,13 @@ R.dm = function(){
     <span class="m-pill ${DM_F==='unread'?'on':''}" data-dmf="unread">ยังไม่อ่าน / ทักใหม่ <span class="n">${unreadCnt||''}</span></span>
     <span class="m-pill ${DM_F==='work'?'on':''}" data-dmf="work">ติดต่องาน / สปอน <span class="n">${workCnt||''}</span></span>
     <span class="m-pill ${DM_F==='deals'?'on':''}" data-dmf="deals">ดีลสปอนเซอร์ <span class="n">${leads.length||''}</span></span>
-    ${[['tiktok','TikTok'],['instagram','Instagram'],['facebook','เพจ Facebook'],['line','LINE OA']].map(([k,lb])=>`<span class="m-pill ${DM_P===k?'on':''}" data-dmp="${k}">${plogo(k,14)} ${lb} <span class="n">${byPlat[k]||''}</span></span>`).join('')}
+    ${[['tiktok','TikTok'],['instagram','Instagram'],['facebook','Facebook Page'],['line','LINE OA']].map(([k,lb])=>`<span class="m-pill ${DM_P===k?'on':''}" data-dmp="${k}">${plogo(k,14)} ${lb} <span class="n">${byPlat[k]||''}</span></span>`).join('')}
     <span style="flex:1"></span>
     <button type="button" class="ghost" id="dm-qbtn" style="padding:5px 10px;font-size:12px">คำตอบด่วน</button>
     <button type="button" class="ghost" id="dm-pitch" style="padding:5px 10px;font-size:12px">คัดลอกสถิติส่งสปอน</button>
     <button type="button" class="ghost" id="dm-mkpng" style="padding:5px 10px;font-size:12px">Media Kit PNG</button>
-    <button type="button" id="dm-new" style="padding:5px 10px;font-size:12px">${svg('plus')} เพิ่มแชท / ดีล</button>
-    <button type="button" class="ghost" id="dm-reload" style="padding:5px 10px;font-size:12px">${svg('refresh')} รีเฟรช</button>
+    <button type="button" id="dm-new" style="padding:5px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap">${svg('plus')} เพิ่มแชท / ดีล</button>
+    <button type="button" class="ghost" id="dm-pull" style="padding:5px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap">${svg('download')} ${DM_P ? 'ดึงแชท ' + DM_P.toUpperCase() : 'ดึงแชทจริง'}</button>
   </div>
 
   ${DM_QBOX ? `
@@ -466,7 +552,47 @@ W.dm = function(){
     renderPage();
   });
   if ($('dm-new')) $('dm-new').onclick = openNewLeadModal;
-  if ($('dm-reload')) $('dm-reload').onclick = () => { APP.dmNotes = {}; loadLeads(true); };
+  if ($('dm-pull')) $('dm-pull').onclick = async () => {
+    const btn = $('dm-pull');
+    const targets = DM_P ? [DM_P] : ['tiktok', 'instagram', 'facebook', 'line'];
+    if (btn) btn.disabled = true;
+    try {
+      let okCnt = 0, msgs = [];
+      for (const pl of targets) {
+        toast(`กำลังดึงแชท ${pl.toUpperCase()} (อ่านอย่างเดียว ไม่ขึ้น Seen)…`, 'ok');
+        const r = await api('/api/connectors/browser/dm', {method:'POST', body:{platform:pl}});
+        if (r && r.ok) { okCnt++; msgs.push(r.message || `${pl.toUpperCase()} สำเร็จ`); }
+        else if (DM_P) msgs.push((r && r.error) || `${pl.toUpperCase()} ไม่สำเร็จ`);
+      }
+      toast(msgs.join(' · ') || (okCnt ? 'ดึงแชทเสร็จแล้ว ✓' : 'ยังไม่มีช่องที่ล็อกอินไว้ในเบราว์เซอร์'), okCnt ? 'ok' : 'warn');
+      const rws = await api('/api/workspace');
+      if (rws && rws.ok) APP.ws = rws.workspace;
+      APP.dmNotes = {};
+      await loadLeads(true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+  $('page').querySelectorAll('[data-dmhist]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const id = +b.dataset.dmhist;
+    const l = (APP.leads || []).find(x => x.id === id);
+    const isUnread = l && (Number(l.unread_count || 0) > 0 || l.stage === 'new');
+    let confirmUnread = false;
+    if (isUnread && String(l.channel || '').toLowerCase() !== 'line') {
+      if (!confirm('แชทนี้ยังไม่อ่าน — การโหลดแชทย้อนหลังจะต้องเปิดห้องแชท ทำให้ผู้ส่งเห็นว่าอ่านแล้ว (Seen) ยืนยันหรือไม่?')) return;
+      confirmUnread = true;
+    }
+    b.disabled = true;
+    try {
+      toast('กำลังโหลดแชทย้อนหลัง…', 'ok');
+      const r = await api('/api/connectors/browser/dm-history', {method:'POST', body:{lead_id:id, confirm_unread:confirmUnread}});
+      toast((r && (r.message || r.error)) || 'โหลดแชทย้อนหลังแล้ว', r && r.ok ? 'ok' : 'warn');
+      if (r && r.ok) { DM_SEL = id; await loadLeads(true); }
+    } finally {
+      b.disabled = false;
+    }
+  });
   if ($('dm-qbtn')) $('dm-qbtn').onclick = () => { DM_QBOX = !DM_QBOX; renderPage(); };
   if ($('dm-qcls')) $('dm-qcls').onclick = () => { DM_QBOX = false; renderPage(); };
   if ($('dm-taxbtn')) $('dm-taxbtn').onclick = () => { DM_TAXBOX = !DM_TAXBOX; renderPage(); };
@@ -504,7 +630,35 @@ W.dm = function(){
     APP.dmQ = e.target.value; renderPage();
     const el = $('dm-q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   };
-  $('page').querySelectorAll('[data-dmsel]').forEach(el => el.onclick = () => { DM_SEL = +el.dataset.dmsel; renderPage(); });
+  $('page').querySelectorAll('[data-dmsel]').forEach(el => el.onclick = () => { DM_SEL = +el.dataset.dmsel; DM_POP = ''; renderPage(); });
+  $('page').querySelectorAll('[data-dmimg]').forEach(b => b.onclick = () => { const fi = $('dm-file-' + b.dataset.dmimg); if (fi) fi.click(); });
+  $('page').querySelectorAll('[data-dmfile]').forEach(fi => fi.onchange = () => {
+    const id = +fi.dataset.dmfile, f = fi.files && fi.files[0];
+    if (!f) return;
+    if (DM_FILE[id] && DM_FILE[id].url) try { URL.revokeObjectURL(DM_FILE[id].url); } catch(e){}
+    DM_FILE[id] = {file: f, url: URL.createObjectURL(f), name: f.name || 'image.jpg'};
+    DM_POP = ''; renderPage();
+  });
+  $('page').querySelectorAll('[data-dmfclr]').forEach(b => b.onclick = () => {
+    const id = +b.dataset.dmfclr;
+    if (DM_FILE[id] && DM_FILE[id].url) try { URL.revokeObjectURL(DM_FILE[id].url); } catch(e){}
+    delete DM_FILE[id]; renderPage();
+  });
+  $('page').querySelectorAll('[data-dmemo]').forEach(b => b.onclick = () => { DM_POP = (DM_POP === 'emoji' ? '' : 'emoji'); renderPage(); });
+  $('page').querySelectorAll('[data-dmqkpop]').forEach(b => b.onclick = () => { DM_POP = (DM_POP === 'quick' ? '' : 'quick'); renderPage(); });
+  $('page').querySelectorAll('[data-dmepick]').forEach(b => b.onclick = () => {
+    const i = b.dataset.dmepick.indexOf(':');
+    const id = +b.dataset.dmepick.slice(0, i), em = b.dataset.dmepick.slice(i + 1);
+    const ta = $('dmta-' + id);
+    if (ta) {
+      const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? ta.value.length;
+      ta.value = ta.value.slice(0, s) + em + ta.value.slice(e);
+      DM_DRAFT[id] = ta.value;
+      DM_POP = ''; renderPage();
+      const ta2 = $('dmta-' + id);
+      if (ta2) { ta2.focus(); try { ta2.setSelectionRange(s + em.length, s + em.length); } catch(err){} }
+    }
+  });
   $('page').querySelectorAll('[data-dmpin]').forEach(b => b.onclick = e => {
     e.stopPropagation();
     const pins = dmLsGet('dm_pins', {}), id = b.dataset.dmpin;
@@ -516,30 +670,125 @@ W.dm = function(){
     const [id, qi] = b.dataset.dmuse.split(':');
     const qk = dmLsGet('dm_quicks', DM_QUICK_DEFAULT)[+qi];
     const ta = $('dmta-' + id);
-    if (ta && qk) { ta.value = ta.value.trim() ? ta.value.trim() + ' ' + qk.text : qk.text; ta.focus(); }
+    if (ta && qk) {
+      ta.value = ta.value.trim() ? ta.value.trim() + ' ' + qk.text : qk.text;
+      DM_DRAFT[+id] = ta.value;
+      DM_POP = ''; renderPage();
+      const ta2 = $('dmta-' + id); if (ta2) ta2.focus();
+    }
   });
   $('page').querySelectorAll('[data-dmrate]').forEach(b => b.onclick = () => {
+    const id = +b.dataset.dmrate;
     const rc = dmLsGet('ratecard', RC_DEFAULT);
     const txt = 'อัตราค่าบริการเบื้องต้น:\n' + (rc.items||[]).map(x=>`• ${x.name}: ฿${fmt(x.price)}`).join('\n') + (rc.contact ? `\nติดต่อ: ${rc.contact}` : '');
-    const ta = $('dmta-' + b.dataset.dmrate);
-    if (ta) { ta.value = ta.value.trim() ? ta.value.trim() + '\n' + txt : txt; ta.focus(); }
-  });
-  const doSendDm = async id => {
     const ta = $('dmta-' + id);
-    const note = (ta && ta.value || '').trim();
-    if (!note) return toast('พิมพ์ข้อความก่อนส่งครับ', 'warn');
+    if (ta) {
+      ta.value = ta.value.trim() ? ta.value.trim() + '\n' + txt : txt;
+      DM_DRAFT[id] = ta.value;
+      DM_POP = ''; renderPage();
+      const ta2 = $('dmta-' + id); if (ta2) ta2.focus();
+    }
+  });
+  const saveDmNote = async (id, note) => {
     const l = APP.leads.find(x => x.id === id);
     const r = await api('/api/leads/' + id + '/notes', {method:'POST', body:{note}});
     if (r && r.ok) {
       if (l && l.stage === 'new') await api('/api/leads', {method:'POST', body:{action:'update', id, stage:'talking'}});
-      toast('บันทึกข้อความตอบกลับแล้ว ✓', 'ok');
+      toast('บันทึกโน้ตในแอปแล้ว ✓', 'ok');
+      delete DM_DRAFT[id];
       delete APP.dmNotes[id]; DM_SEL = id;
       await Promise.all([loadLeads(true), loadDmNotes(id, true)]);
     } else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
   };
+  const doSendDm = async id => {
+    const ta = $('dmta-' + id);
+    const text = (ta && ta.value || '').trim();
+    const att = DM_FILE[id] || null;
+    if (!text && !att) return toast('พิมพ์ข้อความหรือแนบรูปก่อนส่งครับ', 'warn');
+    const l = (APP.leads || []).find(x => x.id === id);
+    const ch = String((l && l.channel) || '').toLowerCase();
+    const canReal = ['tiktok', 'instagram', 'facebook', 'line'].includes(ch) && (l.external_id || /^https?:\/\//i.test(l.landing_page || ''));
+    if (!canReal) return saveDmNote(id, text || `[แนบรูป: ${att.name}]`);
+    const plName = {facebook:'Facebook', instagram:'Instagram', tiktok:'TikTok', line:'LINE OA'}[ch] || ch.toUpperCase();
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <b style="font-size:15.5px;display:inline-flex;align-items:center;gap:7px">${plogo(ch, 18)} ยืนยันการส่งข้อความ</b>
+        <button type="button" class="ghost" id="dms-cls" style="padding:4px 10px;font-size:12px">ปิด</button>
+      </div>
+      <div class="dim" style="margin-bottom:8px">ผู้รับ: <b style="color:var(--tx)">${E(l.customer_name)}</b> · ช่องทาง <b>${E(plName)}</b></div>
+      <div class="card" style="background:var(--surf3);padding:10px 12px;margin-bottom:14px;white-space:pre-wrap;font-size:13.5px">
+        ${att ? `<img src="${E(att.url)}" style="max-width:220px;max-height:200px;border-radius:10px;display:block;margin-bottom:${text ? '8px' : '0'};object-fit:cover">` : ''}
+        ${text ? E(text) : ''}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <button type="button" class="ghost" id="dms-cancel">ยกเลิก</button>
+        ${text ? `<button type="button" class="ghost" id="dms-note">${svg('save')} บันทึกโน้ตในแอปอย่างเดียว</button>` : ''}
+        <button type="button" id="dms-real">${svg('send')} ส่งจริงไปที่ ${E(plName)}</button>
+      </div>`);
+    if ($('dms-cls')) $('dms-cls').onclick = closeModal;
+    if ($('dms-cancel')) $('dms-cancel').onclick = closeModal;
+    if ($('dms-note')) $('dms-note').onclick = async () => { closeModal(); await saveDmNote(id, text); };
+    if ($('dms-real')) $('dms-real').onclick = async () => {
+      const btn = $('dms-real'); if (btn) { btn.disabled = true; btn.textContent = 'กำลังส่ง…'; }
+      let r;
+      if (att && att.file) {
+        const fd = new FormData();
+        fd.append('lead_id', String(id));
+        fd.append('text', text);
+        fd.append('image', att.file, att.name);
+        r = await api('/api/connectors/browser/dm-send', {method:'POST', body:fd});
+      } else {
+        r = await api('/api/connectors/browser/dm-send', {method:'POST', body:{lead_id:id, text}});
+      }
+      closeModal();
+      if (r && r.ok) {
+        toast(r.message || 'ส่งข้อความเรียบร้อย ✓', 'ok');
+        delete DM_DRAFT[id];
+        if (DM_FILE[id] && DM_FILE[id].url) try { URL.revokeObjectURL(DM_FILE[id].url); } catch(e){}
+        delete DM_FILE[id];
+        DM_SEL = id;
+        await loadLeads(true);
+      } else {
+        toast((r && r.error) || 'ส่งข้อความไม่สำเร็จ', 'warn');
+      }
+    };
+  };
   $('page').querySelectorAll('[data-dmsend]').forEach(b => b.onclick = () => doSendDm(+b.dataset.dmsend));
-  $('page').querySelectorAll('[data-dmta]').forEach(ta => ta.onkeydown = e => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doSendDm(+ta.dataset.dmta); }
+  $('page').querySelectorAll('[data-dmta]').forEach(ta => {
+    ta.oninput = () => {
+      DM_DRAFT[+ta.dataset.dmta] = ta.value;
+      ta.style.height = 'auto';
+      ta.style.height = Math.min(ta.scrollHeight, 110) + 'px';
+    };
+    ta.onpaste = e => {
+      const its = e.clipboardData && e.clipboardData.items;
+      if (!its) return;
+      for (const it of its) {
+        if (it.type && it.type.startsWith('image/')) {
+          const f = it.getAsFile();
+          if (f) {
+            e.preventDefault();
+            const id = +ta.dataset.dmta;
+            if (DM_FILE[id] && DM_FILE[id].url) try { URL.revokeObjectURL(DM_FILE[id].url); } catch(err){}
+            DM_FILE[id] = {file: f, url: URL.createObjectURL(f), name: f.name || 'clipboard.png'};
+            renderPage();
+            break;
+          }
+        }
+      }
+    };
+    ta.onkeydown = e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doSendDm(+ta.dataset.dmta); }
+    };
+  });
+  $('page').querySelectorAll('[data-dmzoom]').forEach(im => im.onclick = () => {
+    const src = im.dataset.dmzoom;
+    openModal(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <b>รูปภาพในแชท</b>
+        <div style="display:flex;gap:6px"><a class="ghost" href="${E(src)}" target="_blank" rel="noopener" style="padding:4px 10px;border-radius:8px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:12px">เปิดรูปเต็ม ↗</a><button type="button" class="ghost" id="dmz-cls" style="padding:4px 10px;font-size:12px">ปิด</button></div>
+      </div>
+      <div style="text-align:center"><img src="${E(src)}" style="max-width:100%;max-height:74vh;border-radius:12px;object-fit:contain"></div>`);
+    if ($('dmz-cls')) $('dmz-cls').onclick = closeModal;
   });
   $('page').querySelectorAll('[data-dmcp]').forEach(b => b.onclick = async () => {
     const ta = $('dmta-' + b.dataset.dmcp);
@@ -618,7 +867,13 @@ W.roi = function(){
 };
 
 // ---------- 9. COMMENTS HUB & SUPERFANS (คอมเมนต์ & แฟนคลับ — ถอดแบบจาก Mail mail_inbox.py) ----------
-let IB_F = 'open', IB_VIEW = 'list', IB_P = '', IB_Q = false, IB_REQ = false, IB_VIP = false, IB_SEARCH = '', IB_SEL = 0, IB_SELID = 0;
+let IB_F = 'open', IB_VIEW = 'list', IB_P = '', IB_Q = false, IB_REQ = false, IB_VIP = false, IB_SEARCH = '', IB_SEL = 0, IB_SELID = 0, IB_POP = '';
+const IB_DRAFT = {};
+const IB_FAQS = [
+  {label:'ตอบแฟนคลับ VIP', text:'ขอบคุณมากครับที่ติดตามชมกันตลอด ดีใจที่ชอบคลิปนี้นะครับ!'},
+  {label:'ถามตอนต่อไป / EP', text:'ตอนต่อไปกำลังตัดอยู่ครับ ลงให้ดูเร็วๆ นี้ กดติดตามรอไว้ได้เลย!'},
+  {label:'ติดต่องาน / สอบถาม', text:'สนใจรายละเอียดหรือติดต่องาน ทักแชทหน้าเพจหรือ LINE OA ได้เลยครับ'},
+];
 const ibIsQ = t => /(\?|？|ไหม|มั้ย|อะไร|ยังไง|เมื่อไหร่|ที่ไหน|ราคา|เท่าไหร่|โหลด|ทำยังไง)/i.test(String(t||''));
 const ibIsReq = t => /(ขอตอน|ภาคต่อ|ตอนต่อไป|อยากดู|อยากเห็น|ทำคลิป|ช่วยเล่น|รีวิว|ขออีก)/i.test(String(t||''));
 
@@ -626,34 +881,43 @@ function ibLine(rows, authorCnt, quicks){
   const sel = rows[IB_SEL] || null;
   IB_SELID = sel ? sel.id : 0;
   const list = rows.map((c, ri) => `<div class="ln-item ${ri === IB_SEL ? 'on' : ''}" data-ibri="${ri}">${lnAv(c.author)}
-      <div class="ln-meta"><div class="ln-nm"><span class="ell">${(authorCnt[(c.author || '').trim()] || 0) >= 2 ? '★ ' : ''}${E(c.author)}</span><time>${E((c.created_at || '').slice(5, 10))}</time></div>
+      <div class="ln-meta"><div class="ln-nm"><span class="ell">${(authorCnt[(c.author || '').trim()] || 0) >= 2 ? '★ ' : ''}${E(c.author)}</span><time title="${E(c.created_at || '')}">${E(dmListTime(c.created_at || ''))}</time></div>
       <div class="ln-pv">${plogo(c.platform, 12)}<span class="ell" style="flex:1">${E(c.content)}</span>${c.replied ? '<span class="chip ok" style="font-size:10px">ตอบแล้ว</span>' : '<span class="ln-bd">1</span>'}</div></div></div>`).join('')
     || '<div class="dim" style="padding:24px;text-align:center">ไม่มีคอมเมนต์ที่ตรงเงื่อนไข</div>';
   let chat = '<div class="ln-empty">เลือกคอมเมนต์จากรายการด้านซ้าย</div>';
   if (sel) {
     const vip = (authorCnt[(sel.author || '').trim()] || 0) >= 2;
+    const extUrl = /^https?:\/\//i.test(sel.source_url || '') ? sel.source_url : '';
+    const postLbl = String(sel.post_title || sel.post_code || '').split('\n')[0].trim();
+    const dtTxt = dmListTime(sel.created_at || '');
+    const allQk = [...IB_FAQS, ...quicks];
+    const draftVal = (IB_DRAFT[sel.id] !== undefined) ? IB_DRAFT[sel.id] : '';
     chat = `<div class="ln-hd">${lnAv(sel.author, 36)}<b>${E(sel.author)}</b>${plogo(sel.platform, 15)}
         ${vip ? `<span class="chip ac">★ VIP (${authorCnt[sel.author.trim()]})</span>` : ''}
         ${sel.intent === 'buying' ? '<span class="chip warn">สนใจซื้อ</span>' : ''}${ibIsQ(sel.content) ? '<span class="chip">คำถาม</span>' : ''}${ibIsReq(sel.content) ? '<span class="chip ok">คำขอคนดู</span>' : ''}
         <span style="flex:1"></span>
+        ${extUrl ? `<a class="ghost" href="${E(extUrl)}" target="_blank" rel="noopener" style="padding:3px 9px;border-radius:8px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:12px">เปิดโพสต์ ↗</a>` : ''}
         <button type="button" class="ghost" data-ibidea="${sel.id}" style="padding:3px 9px;font-size:12px">+ เก็บเป็นไอเดีย</button>
         ${!sel.converted_lead_id ? `<button type="button" class="ghost" data-ibconv="${sel.id}" style="padding:3px 9px;font-size:12px">ส่งเข้าแชทงาน →</button>` : '<span class="chip ok">เข้าแชทงานแล้ว</span>'}</div>
       <div class="ln-msgs" id="ln-msgs">
-        <div class="dim" style="align-self:center;font-size:11.5px;background:var(--surf2);padding:2px 12px;border-radius:999px">ใต้คลิป/โพสต์: ${E(sel.post_title || sel.post_code || '-')} · ${E((sel.created_at || '').slice(0, 10))}</div>
-        <div class="ln-b in">${E(sel.content)}</div>
-        ${sel.replied && sel.reply_text ? `<div class="ln-b out">${E(sel.reply_text)}</div>` : ''}
+        <div class="ln-day"><span>${postLbl ? 'ใต้คลิป/โพสต์: ' + E(postLbl.slice(0, 80)) : 'คอมเมนต์'}${dtTxt ? ' · ' + E(dtTxt) : ''}</span></div>
+        <div class="ln-b in">${E(sel.content)}<div class="ln-t">${E(sel.author)}${dtTxt ? ' · ' + E(dtTxt) : ''}</div></div>
+        ${sel.replied && sel.reply_text ? `<div class="ln-b out">${E(sel.reply_text)}<div class="ln-t">คุณตอบแล้ว</div></div>` : (sel.replied ? '<div class="ln-day"><span>ทำเครื่องหมายว่าตอบแล้ว</span></div>' : '')}
       </div>
-      ${sel.replied ? '' : `<div class="m-qrow" style="padding:6px 12px;background:var(--surf);margin:0">${quicks.map((q, qi) => `<button type="button" class="m-qb" data-ibq="${sel.id}:${qi}">${qi + 1}. ${E(q.label)}</button>`).join('')}</div>
-      <div class="ln-in"><textarea rows="1" id="ibta-${sel.id}" data-ibta="${sel.id}" placeholder="พิมพ์คำตอบ… (Ctrl+Enter เพื่อส่ง)">${E(sel.reply_text || '')}</textarea>
-        <button type="button" data-ibsend="${sel.id}">${svg('send')} ส่ง</button><button type="button" class="ghost" data-ibcp="${sel.id}">คัดลอก${sel.source_url ? ' + เปิด' : ''}</button></div>`}`;
+      <div class="ln-comp">
+        ${IB_POP === 'quick' ? `<div class="ln-pop left"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:12.5px">คำตอบด่วน &amp; FAQ</b><span class="dim" style="font-size:11px">คลิกเพื่อเติมข้อความ</span></div><div class="ln-qkpop">${allQk.map((q, qi) => `<button type="button" data-ibq="${sel.id}:${qi}"><span>${E(q.label)}</span><span class="dim ell" style="max-width:170px;font-weight:400">${E(q.text)}</span></button>`).join('')}</div></div>` : ''}
+        ${IB_POP === 'emoji' ? `<div class="ln-pop right"><div class="ln-emogrid">${DM_EMOJIS.map(em => `<button type="button" data-ibepick="${sel.id}:${em}">${em}</button>`).join('')}</div></div>` : ''}
+        <div class="ln-in msgr">
+          <button type="button" class="ln-ico ${IB_POP === 'quick' ? 'on' : ''}" data-ibqkpop="${sel.id}" title="คำตอบด่วน &amp; FAQ">${DM_IC_ZAP}</button>
+          <div class="ln-pill">
+            <textarea rows="1" id="ibta-${sel.id}" data-ibta="${sel.id}" placeholder="${sel.replied ? 'ตอบเพิ่ม หรือแก้ไขคำตอบ…' : 'Aa'}">${E(draftVal)}</textarea>
+            <button type="button" class="ln-emo ${IB_POP === 'emoji' ? 'on' : ''}" data-ibemo="${sel.id}" title="แทรกอีโมจิ">${DM_IC_EMO}</button>
+          </div>
+          <button type="button" class="ln-send" data-ibsend="${sel.id}" title="ส่งคำตอบ (Ctrl+Enter)">${svg('send')}</button>
+        </div>
+      </div>`;
   }
-  return `<div class="m-faq">
-    <b>FAQ คำตอบคำถามซ้ำ (เติมลงคอมเมนต์ที่เลือก):</b>
-    <button type="button" class="m-qb" data-ibfaq="ขอบคุณมากครับที่ติดตามชมกันตลอด ดีใจที่ชอบคลิปนี้นะครับ!">ตอบแฟนคลับ VIP</button>
-    <button type="button" class="m-qb" data-ibfaq="ตอนต่อไปกำลังตัดอยู่ครับ ลงให้ดูเร็วๆ นี้ กดติดตามรอไว้ได้เลย!">ถามตอนต่อไป/EP</button>
-    <button type="button" class="m-qb" data-ibfaq="สนใจรายละเอียดหรือติดต่องาน ทักแชทหน้าเพจหรือ LINE OA ได้เลยครับ">ติดต่องาน/สอบถาม</button>
-  </div>
-  <div class="ln"><div class="ln-list"><div style="padding:8px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--surf);z-index:1"><input id="ib-srch" value="${E(IB_SEARCH)}" placeholder="ค้นหาคอมเมนต์, ชื่อคนเม้น หรือชื่อคลิป…"></div>${list}</div><div class="ln-chat">${chat}</div></div>`;
+  return `<div class="ln"><div class="ln-list"><div style="padding:8px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--surf);z-index:1"><input id="ib-srch" value="${E(IB_SEARCH)}" placeholder="ค้นหาคอมเมนต์, ชื่อคนเม้น หรือชื่อคลิป…"></div>${list}</div><div class="ln-chat">${chat}</div></div>`;
 }
 
 R.inbox = function(){
@@ -664,8 +928,12 @@ R.inbox = function(){
     {label:'แจ้งรายละเอียด', text:'ส่งรายละเอียดเพิ่มเติมให้ทางแชทแล้วนะครับ ลองเช็กดูได้เลยครับ'},
     {label:'ติดต่องาน', text:'สนใจรายละเอียด/ติดต่องาน ทักแชทหน้าเพจหรือ LINE OA ได้เลยครับ'},
   ];
+  const byPlat = {};
   const authorCnt = {};
-  all.forEach(c => { const a = (c.author||'').trim(); if (a) authorCnt[a] = (authorCnt[a]||0) + 1; });
+  all.forEach(c => {
+    const a = (c.author||'').trim(); if (a) authorCnt[a] = (authorCnt[a]||0) + 1;
+    const p = String(c.platform||'').toLowerCase(); if (p) byPlat[p] = (byPlat[p]||0) + 1;
+  });
   const fans = Object.entries(authorCnt).map(([name, count]) => {
     const items = all.filter(c => (c.author||'').trim() === name);
     return {name, count, plats:[...new Set(items.map(x=>x.platform))], last:(items[0]&&items[0].created_at)||'', items};
@@ -693,9 +961,9 @@ R.inbox = function(){
     <span class="m-pill ${IB_Q?'on':''}" id="ib-tq">เฉพาะคำถาม (?)</span>
     <span class="m-pill ${IB_REQ?'on':''}" id="ib-treq">คำขอจากคนดู</span>
     <span class="m-pill ${IB_VIP?'on':''}" id="ib-tvip">★ VIP แฟนประจำ</span>
-    ${[['tiktok','TikTok'],['facebook','Facebook'],['youtube','YouTube']].map(([k,l])=>`<span class="m-pill ${IB_P===k?'on':''}" data-ibp="${k}">${plogo(k,14)} ${l}</span>`).join('')}
+    ${[['tiktok','TikTok'],['instagram','Instagram'],['facebook','Facebook'],['youtube','YouTube']].map(([k,l])=>`<span class="m-pill ${IB_P===k?'on':''}" data-ibp="${k}">${plogo(k,14)} ${l} <span class="n">${byPlat[k]||''}</span></span>`).join('')}
     <span style="flex:1"></span>
-    <button type="button" class="ghost" id="cm-reload" style="padding:5px 10px;font-size:12px">${svg('refresh')} ดึงคอมเมนต์ใหม่</button>
+    <button type="button" class="ghost" id="cm-reload" style="padding:5px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap">${svg('download')} ${IB_P ? 'ดึงคอมเมนต์ ' + IB_P.toUpperCase() : 'ดึงคอมเมนต์จริง'}</button>
   </div>
 
   ${IB_VIEW === 'miner' ? `
@@ -722,7 +990,27 @@ R.inbox = function(){
 
 W.inbox = function(){
   if (!APP.loaded.comments) loadComments(false);
-  if ($('cm-reload')) $('cm-reload').onclick = () => loadComments(true);
+  if ($('cm-reload')) $('cm-reload').onclick = async () => {
+    const btn = $('cm-reload');
+    const plats = IB_P ? [IB_P] : ['instagram', 'facebook', 'tiktok'];
+    if (btn) btn.disabled = true;
+    try {
+      let okN = 0, addedN = 0, errs = [];
+      for (const pl of plats) {
+        toast(`กำลังดึงคอมเมนต์ ${pl.toUpperCase()}…`, 'ok');
+        const r = pl === 'youtube'
+          ? await api('/api/connectors/sync', {method:'POST', body:{platform:'youtube'}})
+          : await api('/api/connectors/browser/comments', {method:'POST', body:{platform:pl}});
+        if (r && r.ok) { okN++; addedN += Number(r.added || 0); }
+        else errs.push(`${pl.toUpperCase()}: ${(r && r.error) || 'ไม่สำเร็จ'}`);
+      }
+      if (okN) toast(`ดึงคอมเมนต์เสร็จแล้ว (${okN}/${plats.length} ช่อง · ใหม่ ${addedN}) ✓`, 'ok');
+      if (errs.length) toast(errs.slice(0, 2).join(' | '), 'warn');
+      await loadComments(true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
   $('page').querySelectorAll('[data-ibf]').forEach(el => el.onclick = () => { IB_VIEW = 'list'; IB_F = el.dataset.ibf; IB_SEL = 0; renderPage(); });
   $('page').querySelectorAll('[data-ibv]').forEach(el => el.onclick = () => { IB_VIEW = el.dataset.ibv; renderPage(); });
   $('page').querySelectorAll('[data-ibp]').forEach(el => el.onclick = () => { IB_P = (IB_P === el.dataset.ibp) ? '' : el.dataset.ibp; renderPage(); });
@@ -733,42 +1021,104 @@ W.inbox = function(){
     IB_SEARCH = e.target.value; renderPage();
     const el = $('ib-srch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   };
-  $('page').querySelectorAll('[data-ibri]').forEach(el => el.onclick = () => { IB_SEL = +el.dataset.ibri; renderPage(); });
+  $('page').querySelectorAll('[data-ibri]').forEach(el => el.onclick = () => { IB_SEL = +el.dataset.ibri; IB_POP = ''; renderPage(); });
   const lm = $('ln-msgs'); if (lm) lm.scrollTop = lm.scrollHeight;
   $('page').querySelectorAll('[data-ibwho]').forEach(b => b.onclick = e => {
     e.preventDefault(); e.stopPropagation();
-    IB_SEARCH = b.dataset.ibwho; IB_VIEW = 'list'; IB_F = 'all'; renderPage();
+    IB_SEARCH = b.dataset.ibwho; IB_VIEW = 'list'; IB_F = 'all'; IB_POP = ''; renderPage();
   });
-  $('page').querySelectorAll('[data-ibfaq]').forEach(b => b.onclick = () => {
-    const ta = $('ibta-' + IB_SELID);
-    if (!ta) return toast('คลิกเลือกคอมเมนต์ที่ยังไม่ตอบก่อนครับ', 'warn');
-    ta.value = ta.value.trim() ? ta.value.trim() + ' ' + b.dataset.ibfaq : b.dataset.ibfaq; ta.focus();
+  $('page').querySelectorAll('[data-ibemo]').forEach(b => b.onclick = () => { IB_POP = (IB_POP === 'emoji' ? '' : 'emoji'); renderPage(); });
+  $('page').querySelectorAll('[data-ibqkpop]').forEach(b => b.onclick = () => { IB_POP = (IB_POP === 'quick' ? '' : 'quick'); renderPage(); });
+  $('page').querySelectorAll('[data-ibepick]').forEach(b => b.onclick = () => {
+    const i = b.dataset.ibepick.indexOf(':');
+    const id = +b.dataset.ibepick.slice(0, i), em = b.dataset.ibepick.slice(i + 1);
+    const ta = $('ibta-' + id);
+    if (ta) {
+      const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? ta.value.length;
+      ta.value = ta.value.slice(0, s) + em + ta.value.slice(e);
+      IB_DRAFT[id] = ta.value;
+      IB_POP = ''; renderPage();
+      const ta2 = $('ibta-' + id);
+      if (ta2) { ta2.focus(); try { ta2.setSelectionRange(s + em.length, s + em.length); } catch(err){} }
+    }
   });
   const quicks = (APP.quickReplies && APP.quickReplies.length) ? APP.quickReplies : [
     {label:'ขอบคุณครับ', text:'ขอบคุณมากครับที่ติดตามชมกันตลอด!'},
     {label:'แจ้งรายละเอียด', text:'ส่งรายละเอียดเพิ่มเติมให้ทางแชทแล้วนะครับ ลองเช็กดูได้เลยครับ'},
     {label:'ติดต่องาน', text:'สนใจรายละเอียด/ติดต่องาน ทักแชทหน้าเพจหรือ LINE OA ได้เลยครับ'},
   ];
+  const allQk = [...IB_FAQS, ...quicks];
   $('page').querySelectorAll('[data-ibq]').forEach(b => b.onclick = () => {
-    const [id, qi] = b.dataset.ibq.split(':'), q = quicks[+qi], ta = $('ibta-' + id);
-    if (ta && q) { ta.value = ta.value.trim() ? ta.value.trim() + ' ' + q.text : q.text; ta.focus(); }
+    const [id, qi] = b.dataset.ibq.split(':'), q = allQk[+qi], ta = $('ibta-' + id);
+    if (ta && q) {
+      ta.value = ta.value.trim() ? ta.value.trim() + ' ' + q.text : q.text;
+      IB_DRAFT[+id] = ta.value;
+      IB_POP = ''; renderPage();
+      const ta2 = $('ibta-' + id); if (ta2) ta2.focus();
+    }
   });
+  const saveIbLocal = async (id, reply_text) => {
+    const r = await api('/api/comments', {method:'POST', body:{id, reply_text}});
+    if (r && r.ok) {
+      delete IB_DRAFT[id];
+      toast('บันทึกว่าตอบแล้วในแอปเรียบร้อย ✓', 'ok');
+      await loadComments(true);
+    } else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
+  };
   const doSendIb = async id => {
     const ta = $('ibta-' + id), reply_text = (ta && ta.value || '').trim();
-    if (!reply_text) return toast('กรุณาพิมพ์คำตอบก่อนครับ', 'warn');
-    const r = await api('/api/comments', {method:'POST', body:{id, reply_text}});
-    if (r && r.ok) { toast('บันทึกคำตอบเรียบร้อย ✓', 'ok'); loadComments(true); }
+    if (!reply_text) return toast('กรุณาพิมพ์คำตอบก่อนส่งครับ', 'warn');
+    const c = (APP.comments || []).find(x => x.id === id);
+    const pl = String((c && c.platform) || '').toLowerCase();
+    const plName = {instagram:'Instagram', facebook:'Facebook', tiktok:'TikTok', youtube:'YouTube'}[pl] || pl.toUpperCase();
+    const canReal = pl === 'instagram' && /^https?:\/\//i.test((c && c.source_url) || '');
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <b style="font-size:15.5px;display:inline-flex;align-items:center;gap:7px">${plogo(pl, 18)} ยืนยันการตอบคอมเมนต์</b>
+        <button type="button" class="ghost" id="ibs-cls" style="padding:4px 10px;font-size:12px">ปิด</button>
+      </div>
+      <div class="dim" style="margin-bottom:6px">ตอบกลับ: <b style="color:var(--tx)">${E((c && c.author) || '')}</b> · ช่องทาง <b>${E(plName)}</b></div>
+      <div class="dim" style="font-size:12px;margin-bottom:8px;padding:6px 10px;border-left:3px solid var(--bd);background:var(--surf2);border-radius:6px">“${E(String((c && c.content) || '').slice(0, 140))}”</div>
+      <div class="card" style="background:var(--surf3);padding:10px 12px;margin-bottom:14px;white-space:pre-wrap;font-size:13.5px">${E(reply_text)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <button type="button" class="ghost" id="ibs-cancel">ยกเลิก</button>
+        <button type="button" class="ghost" id="ibs-local">${svg('save')} บันทึกในแอปอย่างเดียว</button>
+        ${canReal
+          ? `<button type="button" id="ibs-real">${svg('send')} ตอบจริงใต้คอมเมนต์ ${E(plName)}</button>`
+          : `<button type="button" id="ibs-open">${svg('send')} คัดลอก + เปิดโพสต์ ${E(plName)} ↗</button>`}
+      </div>`);
+    if ($('ibs-cls')) $('ibs-cls').onclick = closeModal;
+    if ($('ibs-cancel')) $('ibs-cancel').onclick = closeModal;
+    if ($('ibs-local')) $('ibs-local').onclick = async () => { closeModal(); await saveIbLocal(id, reply_text); };
+    if ($('ibs-open')) $('ibs-open').onclick = async () => {
+      closeModal();
+      await copyTextSafe(reply_text);
+      if (c && c.source_url) window.open(c.source_url, '_blank', 'noopener');
+      await saveIbLocal(id, reply_text);
+      toast('คัดลอกคำตอบและเปิดโพสต์ต้นทางแล้ว ✓', 'ok');
+    };
+    if ($('ibs-real')) $('ibs-real').onclick = async () => {
+      const btn = $('ibs-real');
+      btn.disabled = true; btn.textContent = 'กำลังส่งคำตอบ…';
+      toast(`กำลังส่งคำตอบไปที่ ${plName}…`, 'ok');
+      const r = await api('/api/connectors/browser/comment-reply', {method:'POST', body:{comment_id:id, text:reply_text}});
+      if (r && r.ok) {
+        closeModal();
+        delete IB_DRAFT[id];
+        toast(r.message || `ส่งคำตอบไปที่ ${plName} เรียบร้อย ✓`, 'ok');
+        await loadComments(true);
+      } else {
+        btn.disabled = false; btn.innerHTML = `${svg('send')} ตอบจริงใต้คอมเมนต์ ${E(plName)}`;
+        toast((r && r.error) || 'ส่งคำตอบไม่สำเร็จ', 'warn');
+      }
+    };
   };
   $('page').querySelectorAll('[data-ibsend]').forEach(b => b.onclick = () => doSendIb(+b.dataset.ibsend));
-  $('page').querySelectorAll('[data-ibta]').forEach(ta => ta.onkeydown = e => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doSendIb(+ta.dataset.ibta); }
-  });
-  $('page').querySelectorAll('[data-ibcp]').forEach(b => b.onclick = async () => {
-    const id = +b.dataset.ibcp, c = APP.comments.find(x => x.id === id), ta = $('ibta-' + id);
-    const v = (ta && ta.value || '').trim();
-    if (v) await copyTextSafe(v);
-    if (c && c.source_url) window.open(c.source_url, '_blank', 'noopener');
-    toast(v ? 'คัดลอกคำตอบแล้ว ✓' : 'เปิดโพสต์ต้นทางแล้ว', 'ok');
+  $('page').querySelectorAll('[data-ibta]').forEach(ta => {
+    ta.oninput = () => { IB_DRAFT[+ta.dataset.ibta] = ta.value; };
+    ta.onkeydown = e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doSendIb(+ta.dataset.ibta); }
+    };
   });
   $('page').querySelectorAll('[data-ibidea]').forEach(b => b.onclick = async e => {
     e.stopPropagation();
@@ -1027,7 +1377,8 @@ R.settings = function(){
           <div style="display:flex;gap:5px;flex-wrap:wrap">
             <button type="button" class="ghost" data-brlogin="${k}" style="padding:3px 8px;font-size:11.5px">ล็อกอิน Chrome</button>
             ${k!=='line'?`<button type="button" data-brsync="${k}" style="padding:3px 8px;font-size:11.5px">ดึงข้อมูล</button>`:''}
-            ${(k==='tiktok'||k==='facebook')?`<button type="button" class="ghost" data-brcm="${k}" style="padding:3px 8px;font-size:11.5px">ดึงคอมเมนต์</button>`:''}
+            ${(k==='tiktok'||k==='facebook'||k==='instagram')?`<button type="button" class="ghost" data-brcm="${k}" style="padding:3px 8px;font-size:11.5px">ดึงคอมเมนต์</button>`:''}
+            <button type="button" class="ghost" data-brdm="${k}" style="padding:3px 8px;font-size:11.5px">ดึงแชท</button>
           </div>
         </div>`;
       }).join('')}
@@ -1238,6 +1589,12 @@ W.settings = function(){
     toast(`กำลังดึงคอมเมนต์ ${b.dataset.brcm.toUpperCase()} ผ่านเบราว์เซอร์… (อาจใช้เวลา 1–3 นาที)`, 'ok');
     const r = await api('/api/connectors/browser/comments', {method:'POST', body:{platform:b.dataset.brcm}});
     toast((r && (r.message || r.error)) || 'ดึงคอมเมนต์แล้ว', r && r.ok ? 'ok' : 'warn');
+    if (r && r.ok) { resetWorkspaceCache(); loadSettingsData(true); }
+  });
+  $('page').querySelectorAll('[data-brdm]').forEach(b => b.onclick = async () => {
+    toast(`กำลังดึงแชท ${b.dataset.brdm.toUpperCase()} ผ่านเบราว์เซอร์… (อ่านอย่างเดียว ไม่ขึ้น Seen)`, 'ok');
+    const r = await api('/api/connectors/browser/dm', {method:'POST', body:{platform:b.dataset.brdm}});
+    toast((r && (r.message || r.error)) || 'ดึงแชทแล้ว', r && r.ok ? 'ok' : 'warn');
     if (r && r.ok) { resetWorkspaceCache(); loadSettingsData(true); }
   });
   if ($('set-clear-demo')) $('set-clear-demo').onclick = async () => {

@@ -515,8 +515,8 @@ function gradeTitle(t){
 const PULL_SRC = {
   stats: [['YouTube API', ['youtube', 'youtube_oauth']], ['Facebook', ['facebook', 'browser_facebook']], ['Instagram', ['instagram', 'browser_instagram']], ['TikTok', ['browser_tiktok']]],
   home:  [['YouTube API', ['youtube', 'youtube_oauth']], ['Facebook', ['facebook', 'browser_facebook']], ['Instagram', ['instagram', 'browser_instagram']], ['TikTok', ['browser_tiktok']]],
-  inbox: [['YouTube API', ['youtube']], ['Facebook', ['facebook', 'browser_comments_facebook']], ['TikTok', ['browser_comments_tiktok']]],
-  dm:    [['LINE/FB Relay', ['supabase_relay']], ['Mail', ['mail_sync']]],
+  inbox: [['YouTube API', ['youtube']], ['Facebook', ['facebook', 'browser_comments_facebook']], ['Instagram', ['instagram', 'browser_comments_instagram']], ['TikTok', ['browser_comments_tiktok']]],
+  dm:    [['TikTok', ['browser_dm_tiktok']], ['Instagram', ['browser_dm_instagram']], ['Facebook', ['browser_dm_facebook']], ['LINE OA', ['browser_dm_line', 'supabase_relay']]],
 };
 function agoTh(ms){
   const m = Math.floor((Date.now() - ms) / 60000);

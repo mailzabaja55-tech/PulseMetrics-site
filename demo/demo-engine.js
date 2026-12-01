@@ -242,8 +242,12 @@
     const path = u.pathname;
     const method = ((opts && opts.method) || 'GET').toUpperCase();
     let body = {};
-    if (opts && opts.body && typeof opts.body === 'string') {
-      try { body = JSON.parse(opts.body); } catch (e) {}
+    if (opts && opts.body) {
+      if (typeof opts.body === 'string') {
+        try { body = JSON.parse(opts.body); } catch (e) {}
+      } else if (typeof FormData !== 'undefined' && opts.body instanceof FormData) {
+        opts.body.forEach((v, k) => { body[k] = v; });
+      }
     }
 
     if (path === '/api/auth/me') {
@@ -494,6 +498,27 @@
     if (path === '/api/system/backups') {
       if (method === 'POST') { const bk = { filename: 'pulsemetrics_demo_' + fmtD(today).replace(/-/g, '') + '.db', size_kb: 415.2, created_at: nowStr() }; DB.backups.unshift(bk); saveDB(); return jsonResp({ ok: true, backup: bk }); }
       return jsonResp({ ok: true, backups: DB.backups });
+    }
+    if (path === '/api/connectors/browser/dm-send') {
+      const lid = Number(body.lead_id || 0), txt = String(body.text || '').trim();
+      const l = DB.leads.find(x => x.id === lid);
+      if (l) {
+        DB.leadNotes[lid] = DB.leadNotes[lid] || [];
+        const hasImg = body.image && typeof body.image === 'object';
+        DB.leadNotes[lid].unshift({ id: ++DB.nextId, author_name: curUser().name, note: (hasImg ? '[แนบรูปตัวอย่าง] ' : '') + (txt || '[รูปภาพ]'), created_at: nowStr() });
+        if (l.stage === 'new') l.stage = 'talking';
+        l.updated_at = nowStr(); saveDB();
+      }
+      return jsonResp({ ok: true, message: 'โหมด Demo ออนไลน์ — จำลองการส่งข้อความเรียบร้อย ✓ (เวอร์ชันติดตั้งจริงจะส่งออกแพลตฟอร์มจริง)' });
+    }
+    if (path === '/api/connectors/browser/comment-reply') {
+      const cid = Number(body.comment_id || 0), txt = String(body.text || '').trim();
+      const cm = DB.comments.find(x => x.id === cid);
+      if (cm) { cm.replied = 1; cm.reply_text = txt; saveDB(); }
+      return jsonResp({ ok: true, message: 'โหมด Demo ออนไลน์ — จำลองการตอบคอมเมนต์เรียบร้อย ✓ (เวอร์ชันติดตั้งจริงจะส่งใต้คอมเมนต์จริง)' });
+    }
+    if (path === '/api/connectors/browser/dm' || path === '/api/connectors/browser/dm-history' || path === '/api/connectors/browser/comments' || path === '/api/connectors/browser/sync' || path === '/api/connectors/browser/login') {
+      return jsonResp({ ok: true, found: 0, added: 0, message: 'โหมด Demo ออนไลน์ — ในเวอร์ชันติดตั้งบน Windows จะดึงแชทและคอมเมนต์จริงจากเบราว์เซอร์ได้ทันที ✓' });
     }
     if (path === '/api/connectors/test' || path === '/api/connectors/sync' || path === '/api/alerts/test' || path === '/api/alerts/digest') {
       return jsonResp({ ok: true, synced_ok: 4, skipped: 0, message: 'โหมด Demo ออนไลน์ — ในเวอร์ชันติดตั้งบน Windows/NAS จะเชื่อมต่อ API จริงและแจ้งเตือนมือถือได้ทันที ✓' });
