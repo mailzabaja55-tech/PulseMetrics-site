@@ -164,6 +164,7 @@
     DB = saved ? JSON.parse(saved) : seedState();
     if (!DB || !DB.workspaces || !DB.posts) DB = seedState();
   } catch (e) { DB = seedState(); }
+  if (window.PM_REAL && window.PM_REAL.posts && DB.real_applied !== window.PM_REAL.generated) { DB.posts = window.PM_REAL.posts; DB.real_applied = window.PM_REAL.generated; try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) {} }
   const saveDB = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) {} };
   window.resetPulseDemo = () => { DB = seedState(); saveDB(); location.reload(); };
 
@@ -228,6 +229,17 @@
     };
   }
 
+  // Real-data snapshot of the owner's own app (docs/demo/real-snapshot.js): numbers, series, top posts, health come from the real DB; chat/comment/lead demo rows stay fake.
+  function withRealData(d, qs) {
+    const R = window.PM_REAL, preset = qs.get('preset') || 'month';
+    if (!R || DB.workspace_id !== 1) return d;
+    const r = R.dashboard[preset] || R.dashboard.month;
+    const keep = d.morning_brief;
+    const out = JSON.parse(JSON.stringify(r));
+    out.workspace = d.workspace; out.morning_brief = keep; out.real_snapshot = R.generated;
+    return out;
+  }
+
   function jsonResp(obj, status = 200) {
     return new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
   }
@@ -266,7 +278,7 @@
       DB.workspace_id = Number(body.workspace_id) || 1; saveDB();
       return jsonResp({ ok: true, workspace_id: DB.workspace_id });
     }
-    if (path === '/api/dashboard') return jsonResp(calcDashboard(u.searchParams));
+    if (path === '/api/dashboard') return jsonResp(withRealData(calcDashboard(u.searchParams), u.searchParams));
     if (path === '/api/website') {
       const ov = calcDashboard(u.searchParams);
       return jsonResp({ ok: true, range: ov.range, current: ov.current, deltas: ov.deltas, pages: DB.pages, keywords: DB.keywords, channels: DB.channels, recent_events: [{ event_type: 'pageview', path: '/demo/', tracking_code: 'fb-q4-promo', created_at: nowStr() }] });
