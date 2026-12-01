@@ -759,7 +759,8 @@ function getSubNavModel(tabKey = curTab){
       ]},
     ],
   };
-  if (tabKey === 'dm') return {
+  if (tabKey === 'dm') return null; // ปุ่มลัดอยู่ในหน้าแล้ว
+  if (false) return {
     title:'แชท & ติดต่องาน', sub:'DM สปอนเซอร์ & เรทการ์ด',
     sections:[
       {label:'กล่องข้อความ', items:[
@@ -775,7 +776,8 @@ function getSubNavModel(tabKey = curTab){
       ]},
     ],
   };
-  if (tabKey === 'inbox') return {
+  if (tabKey === 'inbox') return null; // ปุ่มลัดอยู่ในหน้าแล้ว
+  if (false) return {
     title:'คอมเมนต์ & แฟนคลับ', sub:'ตอบไว · ขุดไอเดีย · VIP',
     sections:[
       {label:'มุมมองคอมเมนต์', items:[

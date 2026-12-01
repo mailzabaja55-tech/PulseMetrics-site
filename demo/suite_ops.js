@@ -300,6 +300,10 @@ const RC_DEFAULT = {
     {name:'โพสต์รีวิว + ปักหมุด + ลิงก์ติดตามผล', price:12000},
   ],
 };
+let DM_SEL = 0;
+const lnIni = n => (String(n || '?').trim().charAt(0) || '?').toUpperCase();
+const lnCol = n => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 55% 48%)`; };
+const lnAv = (n, sz) => `<div class="ln-av" style="background:${lnCol(n)};${sz ? `width:${sz}px;height:${sz}px;font-size:${Math.round(sz*0.4)}px` : ''}">${E(lnIni(n))}</div>`;
 let DM_F = 'all', DM_P = '', DM_OPEN = {}, DM_QBOX = false, DM_RCBOX = false, DM_TAXBOX = false;
 function dmWsKey(k){ return 'pm_ws' + ((APP.me && APP.me.workspace_id) || 1) + '_' + k; }
 function dmLsGet(k, def){ try { const v = localStorage.getItem(dmWsKey(k)); return v ? JSON.parse(v) : def; } catch(e){ return def; } }
@@ -335,6 +339,37 @@ function downloadMediaKitPng(){
   });
   g.fillStyle = '#d4cae0'; g.font = '20px Segoe UI, sans-serif'; g.fillText('ช่องทางติดต่องาน: ' + (rc.contact||''), 48, 662);
   const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'MediaKit_RateCard.png'; a.click();
+}
+
+// LINE-style two-pane chat: conversation list (left) + bubbles & input (right)
+function dmLine(rows, pins, quicks){
+  const stLbl = {new:'ทักใหม่', talking:'กำลังคุย', quoted:'เสนอราคาแล้ว', won:'ปิดงานแล้ว', lost:'ไม่ปิด'};
+  const sel = rows.find(l => l.id === DM_SEL) || rows[0] || null;
+  if (sel) DM_SEL = sel.id;
+  const list = rows.map(l => `<div class="ln-item ${sel && l.id === sel.id ? 'on' : ''}" data-dmsel="${l.id}">${lnAv(l.customer_name)}
+      <div class="ln-meta"><div class="ln-nm"><span class="ell">${pins[l.id] ? '📌 ' : ''}${E(l.customer_name)}</span><time>${E((l.created_at || '').slice(5, 16))}</time></div>
+      <div class="ln-pv">${plogo(l.channel, 12)}<span class="ell" style="flex:1">${E(l.message || l.contact || '-')}</span>${l.sla_overdue ? '<span class="chip bad" style="font-size:10px">SLA</span>' : ''}${l.stage === 'new' ? '<span class="ln-bd">1</span>' : ''}</div></div></div>`).join('')
+    || '<div class="dim" style="padding:24px;text-align:center">ไม่พบรายการแชทที่ตรงเงื่อนไข</div>';
+  let chat = '<div class="ln-empty">เลือกแชทจากรายการด้านซ้าย</div>';
+  if (sel) {
+    const notes = APP.dmNotes[sel.id] || [];
+    const pinned = !!pins[sel.id], work = isWorkLead(sel);
+    chat = `<div class="ln-hd">${lnAv(sel.customer_name, 36)}<b>${E(sel.customer_name)}</b>
+        <span class="chip ${sel.stage === 'won' ? 'ok' : sel.stage === 'new' ? 'ac' : 'warn'}">${E(stLbl[sel.stage] || sel.stage)}</span>
+        ${work ? `<span class="chip warn">งาน/สปอน${sel.deal_value ? ' · ฿' + fmt(sel.deal_value) : ''}</span>` : ''}
+        <span style="flex:1"></span>
+        <a class="ghost" href="/quote/${sel.id}" target="_blank" rel="noopener" style="padding:3px 9px;border-radius:8px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:12px">ใบเสนอราคา</a>
+        <button type="button" class="ghost" data-dmedit="${sel.id}" style="padding:3px 9px;font-size:12px">ดีล/โน้ต</button>
+        <button type="button" class="ghost" data-dmpin="${sel.id}" style="padding:3px 9px;font-size:12px">${pinned ? 'เลิกปักหมุด' : 'ปักหมุด'}</button></div>
+      <div class="ln-msgs" id="ln-msgs">
+        <div class="ln-b in">${E(sel.message || '(ไม่มีข้อความ)')}<div class="ln-t">${E(sel.contact || sel.customer_name)} · ${E((sel.created_at || '').slice(0, 16))}</div></div>
+        ${notes.map(n => `<div class="ln-b out">${E(n.note)}<div class="ln-t">${E(n.author_name || 'ทีมงาน')} · ${E(n.created_at || '')}</div></div>`).join('')}
+      </div>
+      <div class="m-qrow" style="padding:6px 12px;background:var(--surf);margin:0">${quicks.map((qk, qi) => `<button type="button" class="m-qb" data-dmuse="${sel.id}:${qi}">${E(qk.label)}</button>`).join('')}<button type="button" class="m-qb rate" data-dmrate="${sel.id}">ใส่เรทการ์ด 1 คลิก</button></div>
+      <div class="ln-in"><textarea rows="1" id="dmta-${sel.id}" data-dmta="${sel.id}" placeholder="พิมพ์ข้อความ… (Ctrl+Enter เพื่อส่ง)"></textarea>
+        <button type="button" data-dmsend="${sel.id}">${svg('send')} ส่ง</button><button type="button" class="ghost" data-dmcp="${sel.id}">คัดลอก</button></div>`;
+  }
+  return `<div class="ln"><div class="ln-list"><div style="padding:8px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--surf);z-index:1"><input id="dm-q" value="${E(APP.dmQ)}" placeholder="ค้นหาชื่อหรือข้อความ…"></div>${list}</div><div class="ln-chat">${chat}</div></div>`;
 }
 
 R.dm = function(){
@@ -417,49 +452,13 @@ R.dm = function(){
   </div>` : `
 
   ${slaList.length ? `<div class="m-slaban"><b>⏰ แชทติดต่องานค้างตอบเกิน 4 ชม. (${slaList.length} แชท):</b> ${slaList.slice(0,4).map(a=>`<span class="chip bad">${E(a.customer_name)}</span>`).join(' ')}</div>` : ''}
-  <input id="dm-q" value="${E(APP.dmQ)}" placeholder="ค้นหาชื่อคนหรือข้อความย้อนหลังในแชททั้งหมด…" style="margin-bottom:10px">
-  ${rows.map(l => {
-    const open = (DM_OPEN[l.id] !== undefined) ? DM_OPEN[l.id] : (l.stage === 'new');
-    const notes = APP.dmNotes[l.id] || [];
-    const pinned = !!pins[l.id];
-    const work = isWorkLead(l);
-    return `<div class="dmc ${l.stage==='new'?'unread':''} ${pinned?'pinned':''}">
-      <div class="hd" data-dmtog="${l.id}">
-        ${plogo(l.channel,17)}
-        <b>${E(l.customer_name)}</b>
-        ${l.stage==='new'?'<span class="chip ac">ใหม่</span>':`<span class="chip ${l.stage==='won'?'ok':'warn'}">${E(stLbl[l.stage]||l.stage)}</span>`}
-        ${work?`<span class="chip warn">งาน/สปอน${l.deal_value?' · ฿'+fmt(l.deal_value):''}</span>`:''}
-        ${l.sla_overdue?'<span class="chip bad">SLA!</span>':''}
-        <span style="flex:1"></span>
-        <a class="ghost" href="/quote/${l.id}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="padding:2px 8px;border-radius:8px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:11.5px">ใบเสนอราคา</a>
-        <button type="button" class="ghost" data-dmedit="${l.id}" style="padding:2px 8px;font-size:11.5px">ดีล/โน้ต</button>
-        <button type="button" class="ghost" data-dmpin="${l.id}" style="padding:2px 8px;font-size:11.5px">${pinned?'ปักหมุดแล้ว':'ปักหมุด'}</button>
-        <span class="dim" style="font-size:11.5px">${E((l.created_at||'').slice(0,16))}</span>
-      </div>
-      ${open ? `
-      <div class="msgs" style="margin-top:9px;max-height:200px">
-        <div class="msg"><div>${E(l.message || '(ไม่มีข้อความ)')}</div><div class="dim" style="font-size:10.5px;margin-top:2px">${E(l.contact||l.customer_name)}</div></div>
-        ${notes.map(n=>`<div class="msg me"><div>${E(n.note)}</div><div class="dim" style="font-size:10.5px;margin-top:2px">${E(n.author_name||'ทีมงาน')} · ${E(n.created_at||'')}</div></div>`).join('')}
-      </div>
-      <div class="m-qrow">
-        ${quicks.map((qk,qi)=>`<button type="button" class="m-qb" data-dmuse="${l.id}:${qi}">${E(qk.label)}</button>`).join('')}
-        <button type="button" class="m-qb rate" data-dmrate="${l.id}">ใส่เรทการ์ด 1 คลิก</button>
-      </div>
-      <div class="rp">
-        <textarea rows="2" id="dmta-${l.id}" data-dmta="${l.id}" placeholder="พิมพ์คำตอบ… (Ctrl+Enter เพื่อส่ง)"></textarea>
-        <button type="button" data-dmsend="${l.id}">ส่ง / บันทึก</button>
-        <button type="button" class="ghost" data-dmcp="${l.id}">คัดลอก</button>
-      </div>` : `<div class="pv">${E(l.message || l.contact || '-')}</div>`}
-    </div>`;
-  }).join('') || '<div class="card dim" style="text-align:center;padding:24px">ไม่พบรายการแชทที่ตรงเงื่อนไข</div>'}`}`;
+  ${dmLine(rows, pins, quicks)}`}`;
 };
 
 W.dm = function(){
   if (!APP.loaded.leads) loadLeads(false);
-  (APP.leads || []).forEach(l => {
-    const open = (DM_OPEN[l.id] !== undefined) ? DM_OPEN[l.id] : (l.stage === 'new');
-    if (open && !APP.dmNotes[l.id]) loadDmNotes(l.id, false);
-  });
+  if (DM_SEL && !APP.dmNotes[DM_SEL]) loadDmNotes(DM_SEL, false);
+  const lm = $('ln-msgs'); if (lm) lm.scrollTop = lm.scrollHeight;
   $('page').querySelectorAll('[data-dmf]').forEach(el => el.onclick = () => { DM_F = el.dataset.dmf; renderPage(); });
   $('page').querySelectorAll('[data-dmp]').forEach(el => el.onclick = () => {
     if (DM_F === 'deals') DM_F = 'all';
@@ -505,14 +504,7 @@ W.dm = function(){
     APP.dmQ = e.target.value; renderPage();
     const el = $('dm-q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   };
-  $('page').querySelectorAll('[data-dmtog]').forEach(el => el.onclick = () => {
-    const id = +el.dataset.dmtog;
-    const l = APP.leads.find(x => x.id === id);
-    const was = (DM_OPEN[id] !== undefined) ? DM_OPEN[id] : !!(l && l.stage === 'new');
-    DM_OPEN[id] = !was;
-    renderPage();
-    if (DM_OPEN[id] && !APP.dmNotes[id]) loadDmNotes(id, false);
-  });
+  $('page').querySelectorAll('[data-dmsel]').forEach(el => el.onclick = () => { DM_SEL = +el.dataset.dmsel; renderPage(); });
   $('page').querySelectorAll('[data-dmpin]').forEach(b => b.onclick = e => {
     e.stopPropagation();
     const pins = dmLsGet('dm_pins', {}), id = b.dataset.dmpin;
@@ -541,7 +533,7 @@ W.dm = function(){
     if (r && r.ok) {
       if (l && l.stage === 'new') await api('/api/leads', {method:'POST', body:{action:'update', id, stage:'talking'}});
       toast('บันทึกข้อความตอบกลับแล้ว ✓', 'ok');
-      delete APP.dmNotes[id]; DM_OPEN[id] = true;
+      delete APP.dmNotes[id]; DM_SEL = id;
       await Promise.all([loadLeads(true), loadDmNotes(id, true)]);
     } else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
   };
@@ -626,9 +618,43 @@ W.roi = function(){
 };
 
 // ---------- 9. COMMENTS HUB & SUPERFANS (คอมเมนต์ & แฟนคลับ — ถอดแบบจาก Mail mail_inbox.py) ----------
-let IB_F = 'open', IB_VIEW = 'list', IB_P = '', IB_Q = false, IB_REQ = false, IB_VIP = false, IB_SEARCH = '', IB_SEL = 0;
+let IB_F = 'open', IB_VIEW = 'list', IB_P = '', IB_Q = false, IB_REQ = false, IB_VIP = false, IB_SEARCH = '', IB_SEL = 0, IB_SELID = 0;
 const ibIsQ = t => /(\?|？|ไหม|มั้ย|อะไร|ยังไง|เมื่อไหร่|ที่ไหน|ราคา|เท่าไหร่|โหลด|ทำยังไง)/i.test(String(t||''));
 const ibIsReq = t => /(ขอตอน|ภาคต่อ|ตอนต่อไป|อยากดู|อยากเห็น|ทำคลิป|ช่วยเล่น|รีวิว|ขออีก)/i.test(String(t||''));
+
+function ibLine(rows, authorCnt, quicks){
+  const sel = rows[IB_SEL] || null;
+  IB_SELID = sel ? sel.id : 0;
+  const list = rows.map((c, ri) => `<div class="ln-item ${ri === IB_SEL ? 'on' : ''}" data-ibri="${ri}">${lnAv(c.author)}
+      <div class="ln-meta"><div class="ln-nm"><span class="ell">${(authorCnt[(c.author || '').trim()] || 0) >= 2 ? '★ ' : ''}${E(c.author)}</span><time>${E((c.created_at || '').slice(5, 10))}</time></div>
+      <div class="ln-pv">${plogo(c.platform, 12)}<span class="ell" style="flex:1">${E(c.content)}</span>${c.replied ? '<span class="chip ok" style="font-size:10px">ตอบแล้ว</span>' : '<span class="ln-bd">1</span>'}</div></div></div>`).join('')
+    || '<div class="dim" style="padding:24px;text-align:center">ไม่มีคอมเมนต์ที่ตรงเงื่อนไข</div>';
+  let chat = '<div class="ln-empty">เลือกคอมเมนต์จากรายการด้านซ้าย</div>';
+  if (sel) {
+    const vip = (authorCnt[(sel.author || '').trim()] || 0) >= 2;
+    chat = `<div class="ln-hd">${lnAv(sel.author, 36)}<b>${E(sel.author)}</b>${plogo(sel.platform, 15)}
+        ${vip ? `<span class="chip ac">★ VIP (${authorCnt[sel.author.trim()]})</span>` : ''}
+        ${sel.intent === 'buying' ? '<span class="chip warn">สนใจซื้อ</span>' : ''}${ibIsQ(sel.content) ? '<span class="chip">คำถาม</span>' : ''}${ibIsReq(sel.content) ? '<span class="chip ok">คำขอคนดู</span>' : ''}
+        <span style="flex:1"></span>
+        <button type="button" class="ghost" data-ibidea="${sel.id}" style="padding:3px 9px;font-size:12px">+ เก็บเป็นไอเดีย</button>
+        ${!sel.converted_lead_id ? `<button type="button" class="ghost" data-ibconv="${sel.id}" style="padding:3px 9px;font-size:12px">ส่งเข้าแชทงาน →</button>` : '<span class="chip ok">เข้าแชทงานแล้ว</span>'}</div>
+      <div class="ln-msgs" id="ln-msgs">
+        <div class="dim" style="align-self:center;font-size:11.5px;background:var(--surf2);padding:2px 12px;border-radius:999px">ใต้คลิป/โพสต์: ${E(sel.post_title || sel.post_code || '-')} · ${E((sel.created_at || '').slice(0, 10))}</div>
+        <div class="ln-b in">${E(sel.content)}</div>
+        ${sel.replied && sel.reply_text ? `<div class="ln-b out">${E(sel.reply_text)}</div>` : ''}
+      </div>
+      ${sel.replied ? '' : `<div class="m-qrow" style="padding:6px 12px;background:var(--surf);margin:0">${quicks.map((q, qi) => `<button type="button" class="m-qb" data-ibq="${sel.id}:${qi}">${qi + 1}. ${E(q.label)}</button>`).join('')}</div>
+      <div class="ln-in"><textarea rows="1" id="ibta-${sel.id}" data-ibta="${sel.id}" placeholder="พิมพ์คำตอบ… (Ctrl+Enter เพื่อส่ง)">${E(sel.reply_text || '')}</textarea>
+        <button type="button" data-ibsend="${sel.id}">${svg('send')} ส่ง</button><button type="button" class="ghost" data-ibcp="${sel.id}">คัดลอก${sel.source_url ? ' + เปิด' : ''}</button></div>`}`;
+  }
+  return `<div class="m-faq">
+    <b>FAQ คำตอบคำถามซ้ำ (เติมลงคอมเมนต์ที่เลือก):</b>
+    <button type="button" class="m-qb" data-ibfaq="ขอบคุณมากครับที่ติดตามชมกันตลอด ดีใจที่ชอบคลิปนี้นะครับ!">ตอบแฟนคลับ VIP</button>
+    <button type="button" class="m-qb" data-ibfaq="ตอนต่อไปกำลังตัดอยู่ครับ ลงให้ดูเร็วๆ นี้ กดติดตามรอไว้ได้เลย!">ถามตอนต่อไป/EP</button>
+    <button type="button" class="m-qb" data-ibfaq="สนใจรายละเอียดหรือติดต่องาน ทักแชทหน้าเพจหรือ LINE OA ได้เลยครับ">ติดต่องาน/สอบถาม</button>
+  </div>
+  <div class="ln"><div class="ln-list"><div style="padding:8px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--surf);z-index:1"><input id="ib-srch" value="${E(IB_SEARCH)}" placeholder="ค้นหาคอมเมนต์, ชื่อคนเม้น หรือชื่อคลิป…"></div>${list}</div><div class="ln-chat">${chat}</div></div>`;
+}
 
 R.inbox = function(){
   window.PM_SUB_STATE = Object.assign(window.PM_SUB_STATE || {}, {ibF: IB_F, ibView: IB_VIEW, ibQ: IB_Q, ibReq: IB_REQ, ibVip: IB_VIP});
@@ -691,42 +717,7 @@ R.inbox = function(){
     <button type="button" class="ghost" data-ibwho="${E(f.name)}" style="padding:3px 9px;font-size:11.5px">ดูเมนต์คนนี้</button>
   </summary><div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bd)">${f.items.map(it=>`<div style="font-size:13px;margin-bottom:5px">${plogo(it.platform,13)} ${E(it.content)} <span class="dim">(${E((it.created_at||'').slice(0,10))})</span></div>`).join('')}</div></details>`).join('') || '<div class="card dim">ยังไม่มีข้อมูลแฟนคลับ</div>'}` : `
 
-  <div class="m-faq">
-    <b>FAQ คำตอบคำถามซ้ำ (เติมลงคอมเมนต์ที่เลือก):</b>
-    <button type="button" class="m-qb" data-ibfaq="ขอบคุณมากครับที่ติดตามชมกันตลอด ดีใจที่ชอบคลิปนี้นะครับ!">ตอบแฟนคลับ VIP</button>
-    <button type="button" class="m-qb" data-ibfaq="ตอนต่อไปกำลังตัดอยู่ครับ ลงให้ดูเร็วๆ นี้ กดติดตามรอไว้ได้เลย!">ถามตอนต่อไป/EP</button>
-    <button type="button" class="m-qb" data-ibfaq="สนใจรายละเอียดหรือติดต่องาน ทักแชทหน้าเพจหรือ LINE OA ได้เลยครับ">ติดต่องาน/สอบถาม</button>
-  </div>
-  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-    <input id="ib-srch" value="${E(IB_SEARCH)}" placeholder="ค้นหาคอมเมนต์, ชื่อคนเม้น หรือชื่อคลิป…" style="max-width:340px">
-    <span class="dim" style="font-size:12px">คีย์ลัดตอบไว: <b>Ctrl+Enter</b> ส่งคำตอบทันที</span>
-  </div>
-  ${rows.map((c, ri) => {
-    const vip = (authorCnt[(c.author||'').trim()] || 0) >= 2;
-    return `<div class="cm ${c.replied?'done':''} ${ri===IB_SEL?'kb-sel':''}" data-ibri="${ri}">
-      <div class="hd">
-        ${plogo(c.platform,16)}<b>${E(c.author)}</b>
-        ${vip?`<span class="chip ac">★ VIP (${authorCnt[c.author.trim()]})</span>`:''}
-        ${c.intent==='buying'?'<span class="chip warn">สนใจซื้อ</span>':''}
-        ${ibIsQ(c.content)?'<span class="chip">คำถาม</span>':''}
-        ${ibIsReq(c.content)?'<span class="chip ok">คำขอคนดู</span>':''}
-        ${c.replied?'<span class="chip ok">ตอบแล้ว ✓</span>':''}
-        <span style="flex:1"></span>
-        <button type="button" class="ghost" data-ibidea="${c.id}" style="padding:2px 8px;font-size:11.5px">+ เก็บเป็นไอเดีย</button>
-        ${!c.converted_lead_id?`<button type="button" class="ghost" data-ibconv="${c.id}" style="padding:2px 8px;font-size:11.5px">ส่งเข้าแชทงาน →</button>`:'<span class="chip ok">เข้าแชทงานแล้ว</span>'}
-        <span class="dim" style="font-size:11.5px">${E((c.created_at||'').slice(0,10))}</span>
-      </div>
-      <div class="tx">${E(c.content)}</div>
-      <div class="vd">ใต้คลิป/โพสต์: ${E(c.post_title || c.post_code || '-')}</div>
-      ${c.replied && c.reply_text ? `<div class="mine">คำตอบของคุณ: ${E(c.reply_text)}</div>` : `
-      <div class="m-qrow">${quicks.map((q,qi)=>`<button type="button" class="m-qb" data-ibq="${c.id}:${qi}">${qi+1}. ${E(q.label)}</button>`).join('')}</div>
-      <div class="rp">
-        <textarea rows="2" id="ibta-${c.id}" data-ibta="${c.id}" placeholder="พิมพ์คำตอบ… (Ctrl+Enter เพื่อส่ง)">${E(c.reply_text||'')}</textarea>
-        <button type="button" data-ibsend="${c.id}">${svg('send')} ส่ง</button>
-        <button type="button" class="ghost" data-ibcp="${c.id}">คัดลอก${c.source_url?' + เปิด':''}</button>
-      </div>`}
-    </div>`;
-  }).join('') || '<div class="card dim" style="text-align:center;padding:24px">ไม่มีคอมเมนต์ที่ตรงเงื่อนไข</div>'}`}`;
+  ${ibLine(rows, authorCnt, quicks)}`}`;
 };
 
 W.inbox = function(){
@@ -742,16 +733,14 @@ W.inbox = function(){
     IB_SEARCH = e.target.value; renderPage();
     const el = $('ib-srch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   };
-  $('page').querySelectorAll('[data-ibri]').forEach(el => el.onclick = () => {
-    IB_SEL = +el.dataset.ibri;
-    $('page').querySelectorAll('[data-ibri]').forEach(x => x.classList.toggle('kb-sel', +x.dataset.ibri === IB_SEL));
-  });
+  $('page').querySelectorAll('[data-ibri]').forEach(el => el.onclick = () => { IB_SEL = +el.dataset.ibri; renderPage(); });
+  const lm = $('ln-msgs'); if (lm) lm.scrollTop = lm.scrollHeight;
   $('page').querySelectorAll('[data-ibwho]').forEach(b => b.onclick = e => {
     e.preventDefault(); e.stopPropagation();
     IB_SEARCH = b.dataset.ibwho; IB_VIEW = 'list'; IB_F = 'all'; renderPage();
   });
   $('page').querySelectorAll('[data-ibfaq]').forEach(b => b.onclick = () => {
-    const card = $('page').querySelector(`.cm[data-ibri="${IB_SEL}"]`), ta = card && card.querySelector('textarea');
+    const ta = $('ibta-' + IB_SELID);
     if (!ta) return toast('คลิกเลือกคอมเมนต์ที่ยังไม่ตอบก่อนครับ', 'warn');
     ta.value = ta.value.trim() ? ta.value.trim() + ' ' + b.dataset.ibfaq : b.dataset.ibfaq; ta.focus();
   });
