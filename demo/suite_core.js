@@ -511,9 +511,36 @@ function gradeTitle(t){
   return {score: Math.min(100, score), tips};
 }
 
+// "ดึงจริงเมื่อ …" proof badges: last successful pull per source (sync_logs, UTC) shown on data pages
+const PULL_SRC = {
+  stats: [['YouTube API', ['youtube', 'youtube_oauth']], ['Facebook', ['facebook', 'browser_facebook']], ['Instagram', ['instagram', 'browser_instagram']], ['TikTok', ['browser_tiktok']]],
+  home:  [['YouTube API', ['youtube', 'youtube_oauth']], ['Facebook', ['facebook', 'browser_facebook']], ['Instagram', ['instagram', 'browser_instagram']], ['TikTok', ['browser_tiktok']]],
+  inbox: [['YouTube API', ['youtube']], ['Facebook', ['facebook', 'browser_comments_facebook']], ['TikTok', ['browser_comments_tiktok']]],
+  dm:    [['LINE/FB Relay', ['supabase_relay']], ['Mail', ['mail_sync']]],
+};
+function agoTh(ms){
+  const m = Math.floor((Date.now() - ms) / 60000);
+  if (m < 1) return 'เมื่อกี้'; if (m < 60) return m + ' นาทีที่แล้ว';
+  const h = Math.floor(m / 60); if (h < 24) return h + ' ชม.ที่แล้ว';
+  return Math.floor(h / 24) + ' วันที่แล้ว';
+}
+function pullBarHtml(tab){
+  const defs = PULL_SRC[tab]; if (!defs) return '';
+  if (!APP.ws || !APP.ws.last_ok) return '';              // web demo has no sync log: show nothing instead of fake "never pulled"
+  const lo = APP.ws.last_ok;
+  const chips = defs.map(([label, targets]) => {
+    const ts = targets.map(t => lo[t]).filter(Boolean).sort().pop();
+    const ms = ts ? Date.parse(String(ts).replace(' ', 'T') + 'Z') : NaN;
+    if (!isFinite(ms)) return `<span class="chip" title="ยังไม่เคยดึงข้อมูลจากแหล่งนี้ในแอป (อาจนำเข้าจากไฟล์ CSV)">○ ${E(label)} · ยังไม่เคยดึง</span>`;
+    const hhmm = new Date(ms).toLocaleTimeString('th-TH', {hour: '2-digit', minute: '2-digit'});
+    const old = Date.now() - ms > 6 * 3600e3;
+    return `<span class="chip ${old ? 'warn' : 'ok'}" title="ดึงสำเร็จล่าสุด ${E(new Date(ms).toLocaleString('th-TH'))}">● ${E(label)} · ${hhmm} (${agoTh(ms)})</span>`;
+  }).join('');
+  return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:-4px 0 12px"><span class="dim" style="font-size:12px">ดึงข้อมูลจริงล่าสุด:</span>${chips}</div>`;
+}
 function pageHead(title, sub, rightHtml=''){
   const back = hist.length ? `<button type="button" class="ghost" id="btn-back" style="padding:5px 11px;font-size:12.5px;margin-bottom:8px;display:inline-flex;align-items:center;gap:5px">${svg('arrow-left')} ย้อนกลับ</button>` : '';
-  return `${back}<div class="page-hd"><div><h1>${E(title)}</h1><div class="sub">${E(sub)}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${rightHtml}</div></div>`;
+  return `${back}<div class="page-hd"><div><h1>${E(title)}</h1><div class="sub">${E(sub)}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${rightHtml}</div></div>` + pullBarHtml(curTab);
 }
 
 function rangeBarHtml(extraRight=''){
@@ -1099,7 +1126,7 @@ window.PM = {
   prefs, savePrefs, applyPrefs, APP, hasPerm, api, rangeQuery, resetWorkspaceCache,
   toast, copyTextSafe, openModal, closeModal, deltaChip, multiLineChart, donutSvg, gradeTitle,
   pageHead, rangeBarHtml, wireRangeBar,
-  nav, renderNav, renderPage, renderWsBar, renderThemePanel, lookHtml, bindLook, togglePop, closePops,
+  nav, renderNav, renderPage, renderWsBar, renderThemePanel, lookHtml, bindLook, pullBarHtml, togglePop, closePops,
   getCurTab: () => curTab,
 };
 

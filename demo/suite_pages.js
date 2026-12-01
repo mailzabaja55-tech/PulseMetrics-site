@@ -5,7 +5,7 @@ const {
   PL, $, E, fmt, svg, plogo, expIcon,
   prefs, savePrefs, APP, hasPerm, api, rangeQuery,
   toast, copyTextSafe, openModal, closeModal, deltaChip, multiLineChart, donutSvg, gradeTitle,
-  pageHead, rangeBarHtml, wireRangeBar, nav, renderNav, renderPage, getCurTab,
+  pageHead, rangeBarHtml, wireRangeBar, nav, renderNav, renderPage, getCurTab, pullBarHtml,
 } = window.PM;
 
 const R = window.PM_RENDERERS = window.PM_RENDERERS || {};
@@ -1121,7 +1121,7 @@ R.stats = function(){
       : ST_SORT==='date' ? String(b.published_at||'').localeCompare(String(a.published_at||''))
       : Number(b.views||0)-Number(a.views||0));
 
-  return `
+  return pullBarHtml('stats') + `
   <div class="card" style="margin-bottom:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <button type="button" class="m-pill ${pf===''?'on':''}" data-stpf="">ทุกแพลตฟอร์ม (${allPosts.length})</button>

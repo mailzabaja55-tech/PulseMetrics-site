@@ -1027,6 +1027,7 @@ R.settings = function(){
           <div style="display:flex;gap:5px;flex-wrap:wrap">
             <button type="button" class="ghost" data-brlogin="${k}" style="padding:3px 8px;font-size:11.5px">ล็อกอิน Chrome</button>
             ${k!=='line'?`<button type="button" data-brsync="${k}" style="padding:3px 8px;font-size:11.5px">ดึงข้อมูล</button>`:''}
+            ${(k==='tiktok'||k==='facebook')?`<button type="button" class="ghost" data-brcm="${k}" style="padding:3px 8px;font-size:11.5px">ดึงคอมเมนต์</button>`:''}
           </div>
         </div>`;
       }).join('')}
@@ -1231,6 +1232,12 @@ W.settings = function(){
     toast(`กำลังดึงข้อมูล ${b.dataset.brsync.toUpperCase()} ผ่านเบราว์เซอร์…`, 'ok');
     const r = await api('/api/connectors/browser/sync', {method:'POST', body:{platform:b.dataset.brsync}});
     toast((r && (r.message || r.error)) || 'ดึงข้อมูลแล้ว', r && r.ok ? 'ok' : 'warn');
+    if (r && r.ok) { resetWorkspaceCache(); loadSettingsData(true); }
+  });
+  $('page').querySelectorAll('[data-brcm]').forEach(b => b.onclick = async () => {
+    toast(`กำลังดึงคอมเมนต์ ${b.dataset.brcm.toUpperCase()} ผ่านเบราว์เซอร์… (อาจใช้เวลา 1–3 นาที)`, 'ok');
+    const r = await api('/api/connectors/browser/comments', {method:'POST', body:{platform:b.dataset.brcm}});
+    toast((r && (r.message || r.error)) || 'ดึงคอมเมนต์แล้ว', r && r.ok ? 'ok' : 'warn');
     if (r && r.ok) { resetWorkspaceCache(); loadSettingsData(true); }
   });
   if ($('set-clear-demo')) $('set-clear-demo').onclick = async () => {
