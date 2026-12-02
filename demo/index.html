@@ -819,14 +819,15 @@ table tbody tr:hover td{background:var(--ac-soft)!important}
 .ln-qkpop button:hover{border-color:var(--ac);background:var(--ac-soft);color:var(--ac-ink)}
 .ln-empty{margin:auto;color:var(--dim)}
 .pm-dd{position:relative;display:inline-flex;z-index:55}
-.pm-dd-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid var(--bd);background:var(--surf);color:var(--tx);font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;box-shadow:none!important;transition:border-color .15s,background .15s}
-.pm-dd-btn:hover,.pm-dd-btn.open{border-color:var(--ac);background:var(--ac-soft);color:var(--ac-ink);transform:none!important}
-.pm-dd-btn.has-f{border-color:var(--ac-bd);background:var(--ac-soft);color:var(--ac-ink)}
-.pm-dd-btn .chev{font-size:10px;opacity:.7;transition:transform .15s}
-.pm-dd-btn.open .chev{transform:rotate(180deg)}
-.pm-dd-btn .n{font-size:11px;font-weight:800;padding:1px 6px;border-radius:999px;background:var(--surf2);color:var(--tx2)}
-.pm-dd-btn.has-f .n,.pm-dd-btn.open .n{background:var(--ac);color:var(--on-ac)}
-.pm-dd-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:45;min-width:230px;background:var(--surf);border:1px solid var(--bd);border-radius:14px;padding:6px;box-shadow:0 14px 36px rgba(0,0,0,.22);display:flex;flex-direction:column;gap:2px}
+.pm-dd-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:12px;height:38px;min-width:170px;padding:0 12px 0 14px;border-radius:12px;border:1px solid var(--bd);background:var(--surf);color:var(--tx);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;box-shadow:none!important;transition:border-color .15s,background .15s,box-shadow .15s}
+.pm-dd-btn.sm{min-width:136px}
+.pm-dd-btn:hover{border-color:var(--ac-bd);background:var(--surf);color:var(--tx);transform:none!important}
+.pm-dd-btn.open{border-color:var(--ac);background:var(--surf);color:var(--tx);box-shadow:0 0 0 3px var(--ac-soft)!important;transform:none!important}
+.pm-dd-btn.has-f{border-color:var(--ac-bd);color:var(--tx);font-weight:600}
+.pm-dd-lbl{display:inline-flex;align-items:center;gap:7px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pm-dd-btn .chev{width:16px;height:16px;flex:none;color:var(--tx2);transition:transform .16s ease}
+.pm-dd-btn.open .chev{transform:rotate(180deg);color:var(--ac)}
+.pm-dd-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:45;min-width:max(100%, 230px);background:var(--surf);border:1px solid var(--bd);border-radius:12px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:2px}
 .pm-dd-menu.right{left:auto;right:0}
 .pm-dd-it{width:100%;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;border:0!important;background:transparent!important;color:var(--tx)!important;font-size:13px;font-weight:500;text-align:left;cursor:pointer;box-shadow:none!important;transform:none!important}
 .pm-dd-it:hover{background:var(--surf2)!important}
@@ -907,11 +908,11 @@ html:root[data-theme="pink"]{--ac:#2563eb;--on-ac:#ffffff;--ac-ink:#1d4ed8;--ac-
 <div id="mailToasts"></div>
 <div id="chartTip"></div>
 <script src="../site-config.js"></script>
-<script src="./real-snapshot.js?v=405"></script>
-<script src="./demo-engine.js?v=405"></script>
-<script src="./theme_fx.js?v=405"></script>
-<script src="./suite_core.js?v=405"></script>
-<script src="./suite_pages.js?v=405"></script>
-<script src="./suite_ops.js?v=405"></script>
+<script src="./real-snapshot.js?v=406"></script>
+<script src="./demo-engine.js?v=406"></script>
+<script src="./theme_fx.js?v=406"></script>
+<script src="./suite_core.js?v=406"></script>
+<script src="./suite_pages.js?v=406"></script>
+<script src="./suite_ops.js?v=406"></script>
 </body>
 </html>

@@ -314,6 +314,7 @@ const RC_DEFAULT = {
 let DM_SEL = 0;
 const DM_DRAFT = {};
 const DM_FILE = {};
+const DM_IC_CHEV = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 let DM_POP = '';
 let DM_DD = '';
 let IB_DD = '';
@@ -502,7 +503,7 @@ R.dm = function(){
   return pageHead('แชท & ติดต่องาน', 'รวมข้อความติดต่องาน สปอนเซอร์ เรทการ์ด และดีลลูกค้าทุกช่องทาง (ฟรี 0 โทเคน)') + `
   <div class="m-bar">
     <div class="pm-dd">
-      <button type="button" class="pm-dd-btn ${DM_DD==='view'?'open':''} ${DM_F!=='all'?'has-f':''}" data-dmdd="view">${svg('inbox')} มุมมอง: <b>${E(dmViewLbl)}</b> <span class="n">${dmViewCnt}</span> <span class="chev">▾</span></button>
+      <button type="button" class="pm-dd-btn ${DM_DD==='view'?'open':''} ${DM_F!=='all'?'has-f':''}" data-dmdd="view"><span class="pm-dd-lbl">${E(dmViewLbl)} (${dmViewCnt})</span>${DM_IC_CHEV}</button>
       ${DM_DD==='view' ? `<div class="pm-dd-menu">
         <button type="button" class="pm-dd-it ${DM_F==='all'?'on':''}" data-dmf="all">${svg('inbox')} แชททั้งหมด <span class="bd">${leads.length}</span></button>
         <button type="button" class="pm-dd-it ${DM_F==='unread'?'on':''}" data-dmf="unread">${svg('bell')} ยังไม่อ่าน / ทักใหม่ <span class="bd">${unreadCnt}</span></button>
@@ -512,7 +513,7 @@ R.dm = function(){
       </div>` : ''}
     </div>
     <div class="pm-dd">
-      <button type="button" class="pm-dd-btn ${DM_DD==='plat'?'open':''} ${DM_P?'has-f':''}" data-dmdd="plat">${DM_P ? plogo(DM_P,14) : svg('globe')} ช่องทาง: <b>${E(dmPlatLbl)}</b> <span class="n">${dmPlatCnt}</span> <span class="chev">▾</span></button>
+      <button type="button" class="pm-dd-btn ${DM_DD==='plat'?'open':''} ${DM_P?'has-f':''}" data-dmdd="plat"><span class="pm-dd-lbl">${DM_P ? plogo(DM_P,15) : ''}${E(dmPlatLbl)}${DM_P ? ` (${dmPlatCnt})` : ''}</span>${DM_IC_CHEV}</button>
       ${DM_DD==='plat' ? `<div class="pm-dd-menu">
         <button type="button" class="pm-dd-it ${!DM_P?'on':''}" data-dmp="">${svg('globe')} ทุกช่อง <span class="bd">${leads.length}</span></button>
         <div class="pm-dd-sep"></div>
@@ -520,7 +521,7 @@ R.dm = function(){
       </div>` : ''}
     </div>
     <div class="pm-dd">
-      <button type="button" class="pm-dd-btn ${DM_DD==='tools'?'open':''}" data-dmdd="tools">${svg('wrench')} เครื่องมือ <span class="chev">▾</span></button>
+      <button type="button" class="pm-dd-btn sm ${DM_DD==='tools'?'open':''}" data-dmdd="tools"><span class="pm-dd-lbl">เครื่องมือ</span>${DM_IC_CHEV}</button>
       ${DM_DD==='tools' ? `<div class="pm-dd-menu">
         <button type="button" class="pm-dd-it" data-dmtool="new">${svg('plus')} เพิ่มแชท / ดีลใหม่</button>
         <button type="button" class="pm-dd-it ${DM_QBOX?'on':''}" data-dmtool="quick">${svg('pen')} จัดการคำตอบด่วน</button>
@@ -530,7 +531,7 @@ R.dm = function(){
       </div>` : ''}
     </div>
     <span style="flex:1"></span>
-    <button type="button" class="ghost" id="dm-pull" style="padding:5px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap">${svg('download')} ${DM_P ? 'ดึงแชท ' + DM_P.toUpperCase() : 'ดึงแชทจริง'}</button>
+    <button type="button" class="ghost" id="dm-pull" style="height:38px;padding:0 14px;border-radius:12px;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap">${svg('download')} ${DM_P ? 'ดึงแชท ' + DM_P.toUpperCase() : 'ดึงแชทจริง'}</button>
   </div>
 
   ${DM_QBOX ? `
@@ -1023,7 +1024,7 @@ R.inbox = function(){
   return pageHead('คอมเมนต์ & แฟนคลับ', 'รวมคอมเมนต์ทุกช่องทาง ขุดไอเดียจากคำถามคนดู และอันดับแฟนคลับ VIP (ฟรี 0 โทเคน)') + `
   <div class="m-bar">
     <div class="pm-dd">
-      <button type="button" class="pm-dd-btn ${IB_DD==='view'?'open':''} ${(IB_VIEW!=='list'||IB_F!=='open')?'has-f':''}" data-ibdd="view">${svg('chats')} มุมมอง: <b>${E(ibViewLbl)}</b> <span class="n">${ibViewCnt}</span> <span class="chev">▾</span></button>
+      <button type="button" class="pm-dd-btn ${IB_DD==='view'?'open':''} ${(IB_VIEW!=='list'||IB_F!=='open')?'has-f':''}" data-ibdd="view"><span class="pm-dd-lbl">${E(ibViewLbl)} (${ibViewCnt})</span>${DM_IC_CHEV}</button>
       ${IB_DD==='view' ? `<div class="pm-dd-menu">
         <button type="button" class="pm-dd-it ${IB_VIEW==='list'&&IB_F==='open'?'on':''}" data-ibf="open">${svg('chats')} ยังไม่ตอบ <span class="bd">${openCnt}</span></button>
         <button type="button" class="pm-dd-it ${IB_VIEW==='list'&&IB_F==='all'?'on':''}" data-ibf="all">${svg('inbox')} ทั้งหมด <span class="bd">${all.length}</span></button>
@@ -1033,7 +1034,7 @@ R.inbox = function(){
       </div>` : ''}
     </div>
     <div class="pm-dd">
-      <button type="button" class="pm-dd-btn ${IB_DD==='plat'?'open':''} ${IB_P?'has-f':''}" data-ibdd="plat">${IB_P ? plogo(IB_P,14) : svg('globe')} ช่องทาง: <b>${E(ibPlatLbl)}</b> <span class="n">${ibPlatCnt}</span> <span class="chev">▾</span></button>
+      <button type="button" class="pm-dd-btn ${IB_DD==='plat'?'open':''} ${IB_P?'has-f':''}" data-ibdd="plat"><span class="pm-dd-lbl">${IB_P ? plogo(IB_P,15) : ''}${E(ibPlatLbl)}${IB_P ? ` (${ibPlatCnt})` : ''}</span>${DM_IC_CHEV}</button>
       ${IB_DD==='plat' ? `<div class="pm-dd-menu">
         <button type="button" class="pm-dd-it ${!IB_P?'on':''}" data-ibp="">${svg('globe')} ทุกช่อง <span class="bd">${all.length}</span></button>
         <div class="pm-dd-sep"></div>
@@ -1041,7 +1042,7 @@ R.inbox = function(){
       </div>` : ''}
     </div>
     <div class="pm-dd">
-      <button type="button" class="pm-dd-btn ${IB_DD==='flt'?'open':''} ${ibFltCnt?'has-f':''}" data-ibdd="flt">${svg('search')} ตัวกรอง${ibFltCnt ? ` <span class="n">${ibFltCnt}</span>` : ''} <span class="chev">▾</span></button>
+      <button type="button" class="pm-dd-btn sm ${IB_DD==='flt'?'open':''} ${ibFltCnt?'has-f':''}" data-ibdd="flt"><span class="pm-dd-lbl">ตัวกรอง${ibFltCnt ? ` (${ibFltCnt})` : ''}</span>${DM_IC_CHEV}</button>
       ${IB_DD==='flt' ? `<div class="pm-dd-menu">
         <button type="button" class="pm-dd-it ${IB_Q?'on':''}" id="ib-tq">${IB_Q ? '✓' : '○'} เฉพาะคำถาม (?)</button>
         <button type="button" class="pm-dd-it ${IB_REQ?'on':''}" id="ib-treq">${IB_REQ ? '✓' : '○'} คำขอจากคนดู</button>
@@ -1050,7 +1051,7 @@ R.inbox = function(){
       </div>` : ''}
     </div>
     <span style="flex:1"></span>
-    <button type="button" class="ghost" id="cm-reload" style="padding:5px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap">${svg('download')} ${IB_P ? 'ดึงคอมเมนต์ ' + IB_P.toUpperCase() : 'ดึงคอมเมนต์จริง'}</button>
+    <button type="button" class="ghost" id="cm-reload" style="height:38px;padding:0 14px;border-radius:12px;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap">${svg('download')} ${IB_P ? 'ดึงคอมเมนต์ ' + IB_P.toUpperCase() : 'ดึงคอมเมนต์จริง'}</button>
   </div>
 
   ${IB_VIEW === 'miner' ? `
