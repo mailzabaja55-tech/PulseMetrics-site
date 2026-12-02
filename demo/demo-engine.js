@@ -166,7 +166,7 @@
     DB = saved ? JSON.parse(saved) : seedState();
     if (!DB || !DB.workspaces || !DB.posts) DB = seedState();
   } catch (e) { DB = seedState(); }
-  if (window.PM_REAL && window.PM_REAL.posts && DB.real_applied !== window.PM_REAL.generated) {
+  if (window.PM_REAL && window.PM_REAL.posts && (IS_PRIV || DB.real_applied !== window.PM_REAL.generated)) {
     DB.posts = window.PM_REAL.posts;
     if (IS_PRIV) {
       if (Array.isArray(window.PM_REAL.leads)) DB.leads = window.PM_REAL.leads;
