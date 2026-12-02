@@ -33,7 +33,7 @@ body{
 }
 button,input,select,textarea{font-family:var(--font)}
 button{cursor:pointer;border:0;border-radius:10px;padding:8px 14px;font-size:13.5px;font-weight:600;transition:.14s}
-button:not(.ghost):not(.icon-btn):not(.th-opt):not(.th-seg):not(.th-dot):not(.th-tab):not(.cmd-it):not(.sb-it):not(.sb-qa):not(.sb-pomo):not(.wstab):not(.plat):not(.cc):not(.tab-btn){
+button:not(.ghost):not(.icon-btn):not(.th-opt):not(.th-seg):not(.th-dot):not(.th-tab):not(.cmd-it):not(.sb-it):not(.sb-qa):not(.sb-pomo):not(.wstab):not(.plat):not(.cc):not(.tab-btn):not(.pm-dd-btn):not(.pm-dd-it){
   background:var(--ac);color:var(--on-ac);box-shadow:0 1px 3px rgba(232,69,139,.25)
 }
 button:hover{filter:brightness(1.04)}
@@ -751,7 +751,7 @@ aside#subnav.sb-sub .sub-it svg.ic{transition:color .16s ease,transform .18s cub
 .icon-btn:hover{transform:translateY(-1px) scale(1.09);box-shadow:0 0 14px var(--ac-soft),inset 0 0 0 1px var(--ac-bd)}
 .tab-btn,.m-pill,.m-qb,.wstab,.th-opt,.th-seg{transition:transform .16s cubic-bezier(.22,1,.36,1),border-color .16s ease,background .16s ease,color .16s ease,box-shadow .18s ease}
 .tab-btn:hover,.m-pill:hover,.m-qb:hover,.wstab:hover,.th-opt:hover,.th-seg:hover{transform:translateY(-1.5px);border-color:var(--ac-bd);box-shadow:0 4px 12px rgba(0,0,0,.14)}
-button:not(.ghost):not(.icon-btn):not(.th-opt):not(.th-seg):not(.th-dot):not(.th-tab):not(.cmd-it):not(.sb-it):not(.sb-qa):not(.sb-pomo):not(.wstab):not(.plat):not(.cc):not(.tab-btn):not(.sub-it):not(.sb-act):hover{
+button:not(.ghost):not(.icon-btn):not(.th-opt):not(.th-seg):not(.th-dot):not(.th-tab):not(.cmd-it):not(.sb-it):not(.sb-qa):not(.sb-pomo):not(.wstab):not(.plat):not(.cc):not(.tab-btn):not(.sub-it):not(.sb-act):not(.pm-dd-btn):not(.pm-dd-it):hover{
   transform:translateY(-1.5px);
   box-shadow:0 7px 20px -4px var(--ac-bd);
 }
@@ -819,11 +819,11 @@ table tbody tr:hover td{background:var(--ac-soft)!important}
 .ln-qkpop button:hover{border-color:var(--ac);background:var(--ac-soft);color:var(--ac-ink)}
 .ln-empty{margin:auto;color:var(--dim)}
 .pm-dd{position:relative;display:inline-flex;z-index:55}
-.pm-dd-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:12px;height:38px;min-width:170px;padding:0 12px 0 14px;border-radius:12px;border:1px solid var(--bd);background:var(--surf);color:var(--tx);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;box-shadow:none!important;transition:border-color .15s,background .15s,box-shadow .15s}
+.pm-dd-btn{display:inline-flex;align-items:center;justify-content:space-between;gap:12px;height:38px;min-width:170px;padding:0 12px 0 14px;border-radius:12px;border:1px solid var(--bd)!important;background:var(--surf)!important;color:var(--tx)!important;font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;box-shadow:none!important;filter:none!important;transition:border-color .15s,background .15s,box-shadow .15s}
 .pm-dd-btn.sm{min-width:136px}
-.pm-dd-btn:hover{border-color:var(--ac-bd);background:var(--surf);color:var(--tx);transform:none!important}
-.pm-dd-btn.open{border-color:var(--ac);background:var(--surf);color:var(--tx);box-shadow:0 0 0 3px var(--ac-soft)!important;transform:none!important}
-.pm-dd-btn.has-f{border-color:var(--ac-bd);color:var(--tx);font-weight:600}
+.pm-dd-btn:hover{border-color:var(--ac-bd)!important;background:var(--surf)!important;color:var(--tx)!important;transform:none!important;filter:none!important}
+.pm-dd-btn.open{border-color:var(--ac)!important;background:var(--surf)!important;color:var(--tx)!important;box-shadow:0 0 0 3px var(--ac-soft)!important;transform:none!important}
+.pm-dd-btn.has-f{border-color:var(--ac-bd)!important;color:var(--tx)!important;font-weight:600}
 .pm-dd-lbl{display:inline-flex;align-items:center;gap:7px;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .pm-dd-btn .chev{width:16px;height:16px;flex:none;color:var(--tx2);transition:transform .16s ease}
 .pm-dd-btn.open .chev{transform:rotate(180deg);color:var(--ac)}
@@ -908,11 +908,11 @@ html:root[data-theme="pink"]{--ac:#2563eb;--on-ac:#ffffff;--ac-ink:#1d4ed8;--ac-
 <div id="mailToasts"></div>
 <div id="chartTip"></div>
 <script src="../site-config.js"></script>
-<script src="./real-snapshot.js?v=406"></script>
-<script src="./demo-engine.js?v=406"></script>
-<script src="./theme_fx.js?v=406"></script>
-<script src="./suite_core.js?v=406"></script>
-<script src="./suite_pages.js?v=406"></script>
-<script src="./suite_ops.js?v=406"></script>
+<script src="./real-snapshot.js?v=407"></script>
+<script src="./demo-engine.js?v=407"></script>
+<script src="./theme_fx.js?v=407"></script>
+<script src="./suite_core.js?v=407"></script>
+<script src="./suite_pages.js?v=407"></script>
+<script src="./suite_ops.js?v=407"></script>
 </body>
 </html>
