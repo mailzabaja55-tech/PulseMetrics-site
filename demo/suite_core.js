@@ -786,32 +786,31 @@ function getSubNavModel(tabKey = curTab){
       ]},
     ],
   };
-  if (tabKey === 'dm') return null; // ปุ่มลัดอยู่ในหน้าแล้ว
-  if (false) return {
+  if (tabKey === 'dm') return {
     title:'แชท & ติดต่องาน', sub:'DM สปอนเซอร์ & เรทการ์ด',
     sections:[
       {label:'กล่องข้อความ', items:[
         {id:'dmf:all', ic:'inbox', label:'แชททั้งหมด', on:(st.dmF||'all')==='all', bd:allDm||''},
         {id:'dmf:unread', ic:'bell', label:'ยังไม่อ่าน / ทักใหม่', on:st.dmF==='unread', bd:newDm||''},
-        {id:'dmf:work', ic:'coins', label:'ติดต่องาน / สปอน', on:st.dmF==='work'},
-        {id:'dmf:deals', ic:'trophy', label:'ดีลสปอนเซอร์ & ภาษี 3%', on:st.dmF==='deals'},
+        {id:'dmf:work', ic:'coins', label:'ติดต่องาน / สปอน', on:st.dmF==='work', bd:st.dmWorkCnt||''},
+        {id:'dmf:deals', ic:'trophy', label:'ดีลสปอนเซอร์ & ภาษี 3%', on:st.dmF==='deals', bd:st.dmDealsCnt||''},
       ]},
       {label:'เครื่องมือปิดงาน', items:[
         {id:'dm:new', ic:'plus', label:'เพิ่มแชท / ดีลใหม่'},
         {id:'dm:quick', ic:'pen', label:'จัดการคำตอบด่วน'},
+        {id:'dm:pitch', ic:'copy', label:'คัดลอกสถิติส่งสปอน'},
         {id:'dm:kit', ic:'download', label:'สร้างภาพ Media Kit'},
       ]},
     ],
   };
-  if (tabKey === 'inbox') return null; // ปุ่มลัดอยู่ในหน้าแล้ว
-  if (false) return {
+  if (tabKey === 'inbox') return {
     title:'คอมเมนต์ & แฟนคลับ', sub:'ตอบไว · ขุดไอเดีย · VIP',
     sections:[
       {label:'มุมมองคอมเมนต์', items:[
         {id:'ib:open', ic:'chats', label:'ยังไม่ตอบ', on:(st.ibView||'list')==='list'&&(st.ibF||'open')==='open', bd:openCm||''},
         {id:'ib:all', ic:'inbox', label:'ทั้งหมด', on:(st.ibView||'list')==='list'&&st.ibF==='all', bd:APP.comments.length||''},
-        {id:'ib:miner', ic:'bulb', label:'ขุดไอเดียจากคนดู', on:st.ibView==='miner'},
-        {id:'ib:viplb', ic:'trophy', label:'อันดับแฟนคลับ VIP', on:st.ibView==='viplb'},
+        {id:'ib:miner', ic:'bulb', label:'ขุดไอเดียจากคนดู', on:st.ibView==='miner', bd:st.ibMinedCnt||''},
+        {id:'ib:viplb', ic:'trophy', label:'อันดับแฟนคลับ VIP', on:st.ibView==='viplb', bd:st.ibFansCnt||''},
       ]},
       {label:'ตัวกรองด่วน', items:[
         {id:'ib:q', ic:'search', label:'เฉพาะคำถาม (?)', on:!!st.ibQ},
