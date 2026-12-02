@@ -880,7 +880,7 @@ const ibIsReq = t => /(ขอตอน|ภาคต่อ|ตอนต่อไ�
 function ibLine(rows, authorCnt, quicks){
   const sel = rows[IB_SEL] || null;
   IB_SELID = sel ? sel.id : 0;
-  const list = rows.map((c, ri) => `<div class="ln-item ${ri === IB_SEL ? 'on' : ''}" data-ibri="${ri}">${lnAv(c.author)}
+  const list = rows.map((c, ri) => `<div class="ln-item ${ri === IB_SEL ? 'on' : ''}" data-ibri="${ri}">${lnAv(c.author, 0, c.avatar_url)}
       <div class="ln-meta"><div class="ln-nm"><span class="ell">${(authorCnt[(c.author || '').trim()] || 0) >= 2 ? '★ ' : ''}${E(c.author)}</span><time title="${E(c.created_at || '')}">${E(dmListTime(c.created_at || ''))}</time></div>
       <div class="ln-pv">${plogo(c.platform, 12)}<span class="ell" style="flex:1">${E(c.content)}</span>${c.replied ? '<span class="chip ok" style="font-size:10px">ตอบแล้ว</span>' : '<span class="ln-bd">1</span>'}</div></div></div>`).join('')
     || '<div class="dim" style="padding:24px;text-align:center">ไม่มีคอมเมนต์ที่ตรงเงื่อนไข</div>';
@@ -892,7 +892,7 @@ function ibLine(rows, authorCnt, quicks){
     const dtTxt = dmListTime(sel.created_at || '');
     const allQk = [...IB_FAQS, ...quicks];
     const draftVal = (IB_DRAFT[sel.id] !== undefined) ? IB_DRAFT[sel.id] : '';
-    chat = `<div class="ln-hd">${lnAv(sel.author, 36)}<b>${E(sel.author)}</b>${plogo(sel.platform, 15)}
+    chat = `<div class="ln-hd">${lnAv(sel.author, 36, sel.avatar_url)}<b>${E(sel.author)}</b>${plogo(sel.platform, 15)}
         ${vip ? `<span class="chip ac">★ VIP (${authorCnt[sel.author.trim()]})</span>` : ''}
         ${sel.intent === 'buying' ? '<span class="chip warn">สนใจซื้อ</span>' : ''}${ibIsQ(sel.content) ? '<span class="chip">คำถาม</span>' : ''}${ibIsReq(sel.content) ? '<span class="chip ok">คำขอคนดู</span>' : ''}
         <span style="flex:1"></span>
@@ -936,7 +936,8 @@ R.inbox = function(){
   });
   const fans = Object.entries(authorCnt).map(([name, count]) => {
     const items = all.filter(c => (c.author||'').trim() === name);
-    return {name, count, plats:[...new Set(items.map(x=>x.platform))], last:(items[0]&&items[0].created_at)||'', items};
+    const av = (items.find(x => x.avatar_url) || {}).avatar_url || '';
+    return {name, count, avatar: av, plats:[...new Set(items.map(x=>x.platform))], last:(items[0]&&items[0].created_at)||'', items};
   }).sort((a,b) => b.count - a.count);
 
   const qLow = IB_SEARCH.trim().toLowerCase();
@@ -969,7 +970,7 @@ R.inbox = function(){
   ${IB_VIEW === 'miner' ? `
   <div class="card" style="margin-bottom:10px"><b>ขุดคำถาม &amp; คำขอทำคลิปจากคนดู (${mined.length} รายการ · ฟรี 0 โทเคน)</b><div class="dim" style="font-size:12px">กดเก็บเข้าสมุดจดไอเดีย (Alt+N) เพื่อเอาไปต่อยอดทำคลิปตอบได้ทันที</div></div>
   <div class="grid g2">${mined.map(c => `<div class="cm" style="margin:0">
-    <div class="hd">${plogo(c.platform,16)}<b>${E(c.author)}</b><span class="chip ${ibIsReq(c.content)?'ac':'warn'}">${ibIsReq(c.content)?'ขอทำคลิป':'คำถามคนดู'}</span><span style="flex:1"></span><span class="dim">${E((c.created_at||'').slice(0,10))}</span></div>
+    <div class="hd">${lnAv(c.author, 28, c.avatar_url)}${plogo(c.platform,16)}<b>${E(c.author)}</b><span class="chip ${ibIsReq(c.content)?'ac':'warn'}">${ibIsReq(c.content)?'ขอทำคลิป':'คำถามคนดู'}</span><span style="flex:1"></span><span class="dim">${E(dmListTime(c.created_at||''))}</span></div>
     <div class="tx">${E(c.content)}</div>
     <div class="vd">ใต้โพสต์: ${E(c.post_title || c.post_code || '-')}</div>
     <div style="display:flex;gap:6px;margin-top:8px"><button type="button" data-ibidea="${c.id}" style="padding:4px 10px;font-size:12px">+ เก็บเข้าสมุดไอเดีย</button></div>
@@ -979,8 +980,9 @@ R.inbox = function(){
   <div class="card" style="margin-bottom:10px"><b>Superfan / VIP Leaderboard — อันดับแฟนคลับขาประจำ (${fans.length} คน)</b></div>
   ${fans.map((f,i)=>`<details class="cm"><summary class="hd" style="list-style:none">
     <b style="min-width:26px;color:${i<3?'var(--ac)':'var(--dim)'}">#${i+1}</b>
+    ${lnAv(f.name, 30, f.avatar)}
     <b>${E(f.name)}</b><span class="chip ac">${f.count} คอมเมนต์</span>
-    <span class="dim">${f.plats.join(' · ')} · ล่าสุด ${E((f.last||'').slice(0,10))}</span>
+    <span class="dim">${f.plats.join(' · ')} · ล่าสุด ${E(dmListTime(f.last||''))}</span>
     <span style="flex:1"></span>
     <button type="button" class="ghost" data-ibwho="${E(f.name)}" style="padding:3px 9px;font-size:11.5px">ดูเมนต์คนนี้</button>
   </summary><div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bd)">${f.items.map(it=>`<div style="font-size:13px;margin-bottom:5px">${plogo(it.platform,13)} ${E(it.content)} <span class="dim">(${E((it.created_at||'').slice(0,10))})</span></div>`).join('')}</div></details>`).join('') || '<div class="card dim">ยังไม่มีข้อมูลแฟนคลับ</div>'}` : `
@@ -1311,7 +1313,7 @@ R.settings = function(){
     </div>
   </div>
   <div class="card" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-    <div class="dim" style="font-size:12px">Webhook URL (ต้องใช้ HTTPS สาธารณะเช่น Cloudflare Tunnel):<br>LINE OA: <code>${origin}/api/webhook/line/${wsId}</code> · Facebook: <code>${origin}/api/webhook/facebook/${wsId}</code></div>
+    <div class="dim" style="font-size:12px">กรอกช่องด้านบนแล้วกด “บันทึก” ก่อนกดทดสอบ/ซิงก์ · ซิงก์ทุกช่องจะรวม GA4, Search Console, Facebook, YouTube, Instagram, YouTube Analytics และเบราว์เซอร์ที่ล็อกอินไว้</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" id="c-save-all">${svg('save')} บันทึกการเชื่อมต่อทั้งหมด</button>
       <button type="button" class="ghost" id="c-sync-all">${svg('refresh')} ซิงก์ทุกช่องทางทันที</button>
@@ -1347,13 +1349,7 @@ R.settings = function(){
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button type="button" class="ghost" id="c-ig-sync" style="padding:4px 10px;font-size:12px">${plogo('ig',14)} ซิงก์ Instagram API</button>
         </div>
-        <div style="border-top:1px solid var(--bd);padding-top:8px">
-          <label class="dim">นำเข้าไฟล์ CSV จาก TikTok Studio</label>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px">
-            <input type="file" id="c-ttcsv" accept=".csv,text/csv" style="flex:1;min-width:160px;padding:4px">
-            <input type="number" id="c-ttfol" placeholder="ผู้ติดตาม TikTok" style="width:130px;padding:5px 8px;font-size:12.5px">
-            <button type="button" id="c-tt-imp" style="padding:5px 10px;font-size:12px">นำเข้า CSV</button>
-          </div>
+        <div class="dim" style="border-top:1px solid var(--bd);padding-top:8px;font-size:12px">นำเข้าไฟล์ TikTok/YouTube/Meta/GA4 ได้ที่กล่อง “ลากวาง CSV / Excel” ด้านล่าง</div>
         </div>
       </div>
     </div>
@@ -1563,16 +1559,6 @@ W.settings = function(){
     if ($('c-igtok') && $('c-igtok').value.trim()) creds.ig_access_token = $('c-igtok').value.trim();
     if (Object.keys(creds).length) await api('/api/workspace', {method:'POST', body:{api_credentials:creds}});
     syncConnector('instagram');
-  };
-  if ($('c-tt-imp')) $('c-tt-imp').onclick = async () => {
-    const inp = $('c-ttcsv');
-    const f = inp && inp.files && inp.files[0];
-    if (!f) return toast('กรุณาเลือกไฟล์ .csv จาก TikTok Studio ก่อนครับ', 'warn');
-    const csv_text = await f.text();
-    const followers = Number(($('c-ttfol') && $('c-ttfol').value) || 0);
-    const r = await api('/api/connectors/import-tiktok-csv', {method:'POST', body:{csv_text, followers}});
-    toast((r && (r.message || r.error)) || 'นำเข้าแล้ว', r && r.ok ? 'ok' : 'warn');
-    if (r && r.ok) { resetWorkspaceCache(); loadSettingsData(true); }
   };
   $('page').querySelectorAll('[data-brlogin]').forEach(b => b.onclick = async () => {
     const r = await api('/api/connectors/browser/login', {method:'POST', body:{platform:b.dataset.brlogin}});
