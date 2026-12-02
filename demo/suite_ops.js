@@ -1340,7 +1340,7 @@ R.settings = function(){
     ['connectors','link','เชื่อมต่อ API & Live Mode','คีย์ YouTube/Google/Facebook, นำเข้า CSV, Sheets, Sync'],
     ['brand','shield','แบรนด์, ลิขสิทธิ์ & ความปลอดภัย','ชื่อแบรนด์, Login Gate, รหัสผ่าน Admin'],
     ['team','users','ทีมงาน (RBAC) & บริษัท','สิทธิ์ผู้ใช้งาน, ข้อมูลบริษัท'],
-    ['alerts','bell','แจ้งเตือนมือถือ','Discord, Telegram, LINE Push'],
+    ['alerts','bell','แจ้งเตือนหน้าจอคอม & มือถือ','เด้งมุมจอ Windows / Mac (ฟรี 0 ขั้นตอน) · Discord · Telegram · LINE'],
     ['look','palette','หน้าตาแอป','ธีมทั้ง 23 แบบ, สีกำหนดเอง, ฟอนต์, ขนาด, การเคลื่อนไหว'],
     ['nas','wrench','สำรองข้อมูล NAS & Doctor','สำรอง/กู้คืน SQLite, ตรวจสุขภาพระบบ'],
   ];
@@ -1360,18 +1360,77 @@ R.settings = function(){
   ${isHub ? hubCards : ''}
 
   ${isHub ? '' : prefs.setSub === 'connectors' ? `
+  <div class="card" style="position:sticky;top:10px;z-index:40;margin-bottom:14px;padding:11px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,.18);border-color:var(--ac-bd)">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0">
+      <span class="chip ${Number(ws.demo_mode)===1?'warn':'ok'}">${Number(ws.demo_mode)===1?'Demo Mode':'● Live Mode'}</span>
+      <span class="dim" style="font-size:12px">แก้ช่องด้านล่างแล้วกด “บันทึก” ก่อนทดสอบ/ซิงก์ · ซิงก์ทุกช่องรวม API + เบราว์เซอร์ที่ล็อกอินไว้</span>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button type="button" id="c-save-all">${svg('save')} บันทึกการเชื่อมต่อทั้งหมด</button>
+      <button type="button" class="ghost" id="c-sync-all">${svg('refresh')} ซิงก์ทุกช่องทางทันที</button>
+    </div>
+  </div>
   <div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <div><b>แนวทางที่ 1: ดึงข้อมูลอัตโนมัติทุกแพลตฟอร์ม (ตั้งความถี่แยกแต่ละช่องได้)</b>
+        <div class="dim" style="font-size:12px">YouTube ใช้ API ทางการ · TikTok / Facebook / Instagram / LINE OA ดึงผ่านเบราว์เซอร์ที่ล็อกอินไว้ (แยกคุกกี้เฉพาะบริษัท #${wsId})</div>
+      </div>
+      <span class="chip ${(APP.browserStatus && APP.browserStatus.playwright_ready)?'ok':'warn'}">${(APP.browserStatus && APP.browserStatus.playwright_ready)?'Playwright พร้อมใช้งาน ✓':'ยังไม่พบ Playwright'}</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+      ${(() => {
+        const sf = ws.sync_freq || {};
+        const freqOpts = (val) => [['1h','ทุก 1 ชม.'],['3h','ทุก 3 ชม. (แนะนำ)'],['6h','ทุก 6 ชม.'],['daily','ทุกวัน (08:00)'],['manual','ปิด (ซิงก์เอง)']].map(([v,l]) => `<option value="${v}" ${val===v?'selected':''}>${l}</option>`).join('');
+        const ytReady = !!(ws.yt_channel_id && cs.yt_api_key && cs.yt_api_key.configured);
+        const ytCard = `<div class="card" style="padding:10px 12px;background:var(--surf3);display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700">${plogo('youtube',16)} YouTube</span>
+            <span class="chip ${ytReady?'ok':''}" style="font-size:10.5px">${ytReady?'เชื่อม API แล้ว':'ยังไม่เชื่อม'}</span>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <button type="button" data-plsync="youtube" style="padding:3px 9px;font-size:11.5px">ดึงข้อมูล + YPP</button>
+            <button type="button" class="ghost" data-ctest="youtube" style="padding:3px 8px;font-size:11.5px">ทดสอบ</button>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:6px;border-top:1px solid var(--bd)">
+            <span class="dim" style="font-size:11.5px;white-space:nowrap">ซิงก์อัตโนมัติ:</span>
+            <select data-plfreq="youtube" style="width:auto;font-size:11.5px;padding:3px 7px;border-radius:8px">${freqOpts(sf.youtube||'1h')}</select>
+          </div>
+        </div>`;
+        const brCards = [['tiktok','TikTok'],['facebook','Facebook'],['instagram','Instagram'],['line','LINE OA']].map(([k,lb]) => {
+          const ps = (APP.browserStatus && APP.browserStatus.platforms && APP.browserStatus.platforms[k]) || {};
+          return `<div class="card" style="padding:10px 12px;background:var(--surf3);display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+              <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700">${plogo(k,16)} ${lb}</span>
+              <span class="chip ${ps.logged_in?'ok':''}" style="font-size:10.5px">${ps.logged_in?'ล็อกอินแล้ว':'ยังไม่ล็อกอิน'}</span>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <button type="button" class="ghost" data-brlogin="${k}" style="padding:3px 8px;font-size:11.5px">ล็อกอิน Chrome</button>
+              ${k!=='line'?`<button type="button" data-brsync="${k}" style="padding:3px 8px;font-size:11.5px">ดึงข้อมูล</button>`:''}
+              ${(k==='tiktok'||k==='facebook'||k==='instagram')?`<button type="button" class="ghost" data-brcm="${k}" style="padding:3px 8px;font-size:11.5px">ดึงคอมเมนต์</button>`:''}
+              <button type="button" class="ghost" data-brdm="${k}" style="padding:3px 8px;font-size:11.5px">ดึงแชท</button>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto;padding-top:6px;border-top:1px solid var(--bd)">
+              <span class="dim" style="font-size:11.5px;white-space:nowrap">ซิงก์อัตโนมัติ:</span>
+              <select data-plfreq="${k}" style="width:auto;font-size:11.5px;padding:3px 7px;border-radius:8px">${freqOpts(sf[k]||'3h')}</select>
+            </div>
+          </div>`;
+        }).join('');
+        return ytCard + brCards;
+      })()}
+    </div>
+  </div>
+  ${Number(ws.demo_mode)===1 ? `<div class="card" style="margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
       <div>
         <b>สถานะข้อมูลของบริษัท: ${E(ws.name||'-')}</b>
-        <div class="dim">${Number(ws.demo_mode)===1 ? 'กำลังแสดงข้อมูลตัวอย่าง (Demo Seed) — เมื่อพร้อมใช้งานจริง กดปุ่มขวาเพื่อล้างข้อมูลตัวอย่าง (ระบบสำรอง .db ก่อนล้างอัตโนมัติ)' : 'กำลังทำงานในโหมดใช้งานจริง (Live API Mode) ✓'}</div>
+        <div class="dim">กำลังแสดงข้อมูลตัวอย่าง (Demo Seed) — เมื่อพร้อมใช้งานจริง กดปุ่มขวาเพื่อล้างข้อมูลตัวอย่าง (ระบบสำรอง .db ก่อนล้างอัตโนมัติ)</div>
       </div>
-      ${Number(ws.demo_mode)===1 && hasPerm('nas_admin') ? `<button type="button" id="set-clear-demo" style="background:var(--bad);color:#fff">${svg('trash')} ล้างข้อมูลตัวอย่าง → เริ่มใช้งานจริง</button>` : '<span class="chip ok">● Live Mode</span>'}
+      ${hasPerm('nas_admin') ? `<button type="button" id="set-clear-demo" style="background:var(--bad);color:#fff">${svg('trash')} ล้างข้อมูลตัวอย่าง → เริ่มใช้งานจริง</button>` : ''}
     </div>
-  </div>
+  </div>` : ''}
   <div class="grid g2" style="margin-bottom:14px">
     <div class="card">
-      <h3>${plogo('ga4',18)} Google Analytics 4, Search Console &amp; Google Sheets</h3>
+      <h3>${plogo('ga4',18)}${plogo('sheets',18)} Google Analytics 4, Search Console &amp; Google Sheets</h3>
       <div style="display:grid;gap:9px">
         <div><label class="dim">เว็บไซต์หลัก (Website URL)</label><input id="c-web" value="${E(ws.website_url||'')}"></div>
         <div><label class="dim">GA4 Property ID</label><input id="c-ga4" value="${E(ws.ga4_property_id||'')}" placeholder="properties/123456789"></div>
@@ -1409,72 +1468,26 @@ R.settings = function(){
       </div>
     </div>
   </div>
-  <div class="card" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-    <div class="dim" style="font-size:12px">กรอกช่องด้านบนแล้วกด “บันทึก” ก่อนกดทดสอบ/ซิงก์ · ซิงก์ทุกช่องจะรวม GA4, Search Console, Facebook, YouTube, Instagram, YouTube Analytics และเบราว์เซอร์ที่ล็อกอินไว้</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button type="button" id="c-save-all">${svg('save')} บันทึกการเชื่อมต่อทั้งหมด</button>
-      <button type="button" class="ghost" id="c-sync-all">${svg('refresh')} ซิงก์ทุกช่องทางทันที</button>
-    </div>
-  </div>
-
-  <div class="grid g2" style="margin-bottom:14px">
-    <div class="card">
-      <h3>${svg('download')} แนวทางที่ 2: ซิงก์ข้อมูลจริง 1 คลิกจากแอป Mail</h3>
-      <div class="dim" style="margin-bottom:9px">นำเข้าผู้ติดตาม 4 ช่อง, คลิปจริง (YT/TT/FB/IG), เกณฑ์ YPP 90/365 วัน, คอมเมนต์, แชท DM และปฏิทินจากโฟลเดอร์ stats ของแอป Mail เข้าบริษัทนี้ทันที</div>
-      <div style="display:grid;gap:8px">
-        <div><label class="dim">โฟลเดอร์ stats ของแอป Mail</label><input id="c-maildir" value="${E((cs.mail_stats_dir && cs.mail_stats_dir.preview) || 'D:\\my_remas\\_toolkit\\stats')}"></div>
-        <label style="display:inline-flex;align-items:center;gap:7px;font-size:13px"><input type="checkbox" id="c-mail-clr" style="width:16px;height:16px;accent-color:var(--ac)"> ล้างข้อมูลตัวอย่างของบริษัทนี้ก่อนนำเข้า (สำรอง .db อัตโนมัติ)</label>
-        <button type="button" id="c-mail-go">${svg('refresh')} ซิงก์ข้อมูลจริงจากแอป Mail ทันที</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>${plogo('yt',18)}${plogo('ig',18)}${plogo('tt',18)} แนวทางที่ 3: YouTube OAuth (YPP) · Instagram API · TikTok CSV</h3>
-      <div style="display:grid;gap:8px">
-        <div>
-          <div style="display:flex;justify-content:space-between;margin-bottom:3px"><label class="dim">YouTube OAuth client_secret.json (สำหรับดึง YPP 90/365 วัน)</label>${badgeCfg('yt_oauth_token_json')}</div>
-          <textarea id="c-ytoauth" rows="2" placeholder='วางเนื้อหาไฟล์ client_secret.json จาก Google Cloud (Desktop App)'></textarea>
-          <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap">
-            <button type="button" class="ghost" id="c-yt-login" style="padding:4px 10px;font-size:12px">ล็อกอิน &amp; ดึง YPP (OAuth)</button>
-            <button type="button" class="ghost" id="c-yt-pull" style="padding:4px 10px;font-size:12px">ดึง YPP ล่าสุด</button>
-          </div>
-        </div>
-        <div class="grid g2" style="gap:7px">
-          <div><label class="dim">Instagram Account ID (เว้นว่าง = me)</label><input id="c-igid" value="${E((cs.ig_account_id && cs.ig_account_id.preview) || '')}" placeholder="178414..."></div>
-          <div><div style="display:flex;justify-content:space-between"><label class="dim">IG Access Token</label>${badgeCfg('ig_access_token')}</div><input type="password" id="c-igtok" placeholder="IGAA..."></div>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="ghost" id="c-ig-sync" style="padding:4px 10px;font-size:12px">${plogo('ig',14)} ซิงก์ Instagram API</button>
-        </div>
-        <div class="dim" style="border-top:1px solid var(--bd);padding-top:8px;font-size:12px">นำเข้าไฟล์ TikTok/YouTube/Meta/GA4 ได้ที่กล่อง “ลากวาง CSV / Excel” ด้านล่าง</div>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <div class="card" style="margin-bottom:14px">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-      <div><b>แนวทางที่ 1: ดึงข้อมูลผ่านเบราว์เซอร์อัตโนมัติ (Playwright แยกโปรไฟล์ตามบริษัท)</b>
-        <div class="dim" style="font-size:12px">ใช้สำหรับ TikTok / Facebook / Instagram / LINE OA บนเครื่อง Windows โดยไม่ต้องขอ API Key · แยกคุกกี้เฉพาะบริษัท #${wsId}</div>
+    <h3>${plogo('yt',18)}${plogo('ig',18)}${plogo('tt',18)} แนวทางที่ 2: YouTube OAuth (YPP) · Instagram API</h3>
+    <div style="display:grid;gap:8px">
+      <div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:3px"><label class="dim">YouTube OAuth client_secret.json (สำหรับดึง YPP 90/365 วัน)</label>${badgeCfg('yt_oauth_token_json')}</div>
+        <textarea id="c-ytoauth" rows="2" placeholder='วางเนื้อหาไฟล์ client_secret.json จาก Google Cloud (Desktop App)'></textarea>
+        <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap">
+          <button type="button" class="ghost" id="c-yt-login" style="padding:4px 10px;font-size:12px">ล็อกอิน &amp; ดึง YPP (OAuth)</button>
+          <button type="button" class="ghost" id="c-yt-pull" style="padding:4px 10px;font-size:12px">ดึง YPP ล่าสุด</button>
+        </div>
       </div>
-      <span class="chip ${(APP.browserStatus && APP.browserStatus.playwright_ready)?'ok':'warn'}">${(APP.browserStatus && APP.browserStatus.playwright_ready)?'Playwright พร้อมใช้งาน ✓':'ยังไม่พบ Playwright'}</span>
-    </div>
-    <div class="grid g4">
-      ${[['tiktok','TikTok'],['facebook','Facebook'],['instagram','Instagram'],['line','LINE OA']].map(([k,lb]) => {
-        const ps = (APP.browserStatus && APP.browserStatus.platforms && APP.browserStatus.platforms[k]) || {};
-        return `<div class="card" style="padding:10px 12px;background:var(--surf3)">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:7px">
-            <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700">${plogo(k,16)} ${lb}</span>
-            <span class="chip ${ps.logged_in?'ok':''}" style="font-size:10.5px">${ps.logged_in?'ล็อกอินแล้ว':'ยังไม่ล็อกอิน'}</span>
-          </div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap">
-            <button type="button" class="ghost" data-brlogin="${k}" style="padding:3px 8px;font-size:11.5px">ล็อกอิน Chrome</button>
-            ${k!=='line'?`<button type="button" data-brsync="${k}" style="padding:3px 8px;font-size:11.5px">ดึงข้อมูล</button>`:''}
-            ${(k==='tiktok'||k==='facebook'||k==='instagram')?`<button type="button" class="ghost" data-brcm="${k}" style="padding:3px 8px;font-size:11.5px">ดึงคอมเมนต์</button>`:''}
-            <button type="button" class="ghost" data-brdm="${k}" style="padding:3px 8px;font-size:11.5px">ดึงแชท</button>
-          </div>
-        </div>`;
-      }).join('')}
+      <div class="grid g2" style="gap:7px">
+        <div><label class="dim">Instagram Account ID (เว้นว่าง = me)</label><input id="c-igid" value="${E((cs.ig_account_id && cs.ig_account_id.preview) || '')}" placeholder="178414..."></div>
+        <div><div style="display:flex;justify-content:space-between"><label class="dim">IG Access Token</label>${badgeCfg('ig_access_token')}</div><input type="password" id="c-igtok" placeholder="IGAA..."></div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="ghost" id="c-ig-sync" style="padding:4px 10px;font-size:12px">${plogo('ig',14)} ซิงก์ Instagram API</button>
+      </div>
+      <div class="dim" style="border-top:1px solid var(--bd);padding-top:8px;font-size:12px">นำเข้าไฟล์ TikTok/YouTube/Meta/GA4 ได้ที่กล่อง “ลากวาง CSV / Excel” ด้านบน</div>
     </div>
   </div>` :
 
@@ -1549,23 +1562,56 @@ R.settings = function(){
   <div class="card" id="look-card" style="max-width:640px"><h3>${svg('palette')} หน้าตาแอป (ธีม · สี · ฟอนต์ · ขนาด)</h3>${lookHtml()}</div>` :
 
   prefs.setSub === 'alerts' ? `
+  <div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <div>
+        <h3 style="margin:0">${svg('bell')} แจ้งเตือนเด้งมุมจอคอม (Windows / Mac Desktop Notification)</h3>
+        <div class="dim" style="font-size:12px">พร้อมใช้ทันทีทั้ง Windows และ Mac ไม่ต้องสมัครหรือใส่คีย์ใดๆ · เด้งมุมจอคอมอัตโนมัติเมื่อมีแชทใหม่หรือฟีดแบคใหม่ แม้พับหน้าต่างแอปอยู่</div>
+      </div>
+      <span class="chip ${st.alert_desktop_notify!=='0'?'ok':'warn'}">${st.alert_desktop_notify!=='0'?'● เปิดใช้งานอยู่':'ปิดอยู่'}</span>
+    </div>
+    <div style="display:flex;gap:10px 22px;flex-wrap:wrap;align-items:center;margin-bottom:14px;font-size:13.5px">
+      <label style="display:inline-flex;gap:7px;align-items:center;font-weight:600;white-space:nowrap;cursor:pointer"><input type="checkbox" id="al-desk" ${st.alert_desktop_notify!=='0'?'checked':''} style="width:16px;height:16px;flex:0 0 auto;accent-color:var(--ac)"> เปิดแจ้งเตือนเด้งมุมจอคอม (แนะนำ)</label>
+      <label style="display:inline-flex;gap:7px;align-items:center;white-space:nowrap;cursor:pointer"><input type="checkbox" id="al-lead" ${st.alert_on_new_lead==='1'?'checked':''} style="width:16px;height:16px;flex:0 0 auto;accent-color:var(--ac)"> แจ้งเมื่อมีแชท / ลูกค้าทักใหม่</label>
+      <label style="display:inline-flex;gap:7px;align-items:center;white-space:nowrap;cursor:pointer"><input type="checkbox" id="al-fb" ${st.alert_on_feedback==='1'?'checked':''} style="width:16px;height:16px;flex:0 0 auto;accent-color:var(--ac)"> แจ้งเมื่อมีฟีดแบคใหม่</label>
+      <label style="display:inline-flex;gap:7px;align-items:center;white-space:nowrap;cursor:pointer"><input type="checkbox" id="al-wk" ${st.alert_weekly_digest==='1'?'checked':''} style="width:16px;height:16px;flex:0 0 auto;accent-color:var(--ac)"> ส่งสรุปรายสัปดาห์อัตโนมัติ (จันทร์ 08:00)</label>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" id="al-save" ${isExec?'':'disabled'}>${svg('save')} บันทึกการแจ้งเตือน</button>
+      <button type="button" class="ghost" id="al-test">${svg('send')} ทดสอบเด้งแจ้งเตือนตอนนี้</button>
+      <button type="button" class="ghost" id="al-digest">${svg('bar-chart')} ส่งสรุปรายสัปดาห์ตอนนี้</button>
+    </div>
+  </div>
   <div class="card">
-    <h3>${svg('bell')} แจ้งเตือนเข้ามือถือ (Discord / Telegram / LINE Push)</h3>
-    <div class="grid g2" style="gap:10px;margin-bottom:10px">
-      <div style="grid-column:1/-1"><label class="dim">Discord Webhook URL</label><input id="al-dc" value="${E(st.alert_discord_webhook||'')}" placeholder="https://discord.com/api/webhooks/..."></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div>
+        <h3 style="margin:0">${svg('send')} แจ้งเตือนเข้ามือถือเพิ่มเติม (ไม่บังคับ — Discord / Telegram / LINE)</h3>
+        <div class="dim" style="font-size:12px">เสริมเฉพาะกรณีอยากให้เด้งเข้ามือถือด้วย — ไม่ตั้งค่าก็ยังได้แจ้งเตือนมุมจอคอมครบทุกอย่าง</div>
+      </div>
+      ${st.alert_discord_webhook || st.alert_telegram_bot_token || st.alert_line_token
+        ? '<span class="chip ok">● เชื่อมมือถือแล้ว</span>'
+        : '<span class="chip">ไม่บังคับ</span>'}
+    </div>
+    <div class="grid g2" style="gap:10px">
+      <div style="grid-column:1/-1">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+          <label class="dim">Discord Webhook URL <span style="opacity:.75">(ฟรีไม่จำกัด · วางลิงก์เดียวจบ)</span></label>
+          ${st.alert_discord_webhook ? '<span class="chip ok">เชื่อม Discord แล้ว</span>' : ''}
+        </div>
+        <input id="al-dc" value="${E(st.alert_discord_webhook||'')}" placeholder="https://discord.com/api/webhooks/...">
+        <details style="margin-top:6px">
+          <summary class="dim" style="cursor:pointer;font-size:12px">วิธีสร้าง Discord Webhook (ฟรี ทำใน 30 วินาที)</summary>
+          <ol class="dim" style="font-size:12px;line-height:1.75;padding-left:18px;margin:5px 0 0">
+            <li>เปิดแอป <b>Discord</b> → เข้าเซิร์ฟเวอร์ส่วนตัว (หรือกด <b>+</b> สร้างเซิร์ฟเวอร์ใหม่ฟรี) → กดเฟืองตั้งค่าห้อง (<b>Edit Channel</b>)</li>
+            <li>ไปที่ <b>Integrations (การเชื่อมต่อ) → Webhooks → New Webhook</b></li>
+            <li>กด <b>Copy Webhook URL</b> แล้วนำมาวางในช่องด้านบน → กด <b>บันทึกการแจ้งเตือน</b> → กด <b>ทดสอบเด้งแจ้งเตือนตอนนี้</b></li>
+          </ol>
+        </details>
+      </div>
       <div><label class="dim">Telegram Bot Token</label><input id="al-tg-tok" value="${E(st.alert_telegram_bot_token||'')}"></div>
       <div><label class="dim">Telegram Chat ID</label><input id="al-tg-id" value="${E(st.alert_telegram_chat_id||'')}"></div>
       <div><label class="dim">LINE Channel Access Token</label><input id="al-ln-tok" value="${E(st.alert_line_token||'')}"></div>
       <div><label class="dim">LINE User / Group ID</label><input id="al-ln-id" value="${E(st.alert_line_target_id||'')}"></div>
-    </div>
-    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px;font-size:13px">
-      <label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="al-lead" ${st.alert_on_new_lead==='1'?'checked':''}> แจ้งเมื่อมีลูกค้าทักใหม่</label>
-      <label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="al-fb" ${st.alert_on_feedback==='1'?'checked':''}> แจ้งเมื่อมีฟีดแบคใหม่</label>
-      <label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="al-wk" ${st.alert_weekly_digest==='1'?'checked':''}> ส่งสรุปรายสัปดาห์อัตโนมัติ</label>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button type="button" id="al-save" ${isExec?'':'disabled'}>${svg('save')} บันทึกการแจ้งเตือน</button>
-      <button type="button" class="ghost" id="al-test">${svg('send')} ทดสอบยิงแจ้งเตือน</button>
     </div>
   </div>` : `
   <div class="grid g2">
@@ -1657,6 +1703,16 @@ W.settings = function(){
     if (Object.keys(creds).length) await api('/api/workspace', {method:'POST', body:{api_credentials:creds}});
     syncConnector('instagram');
   };
+  $('page').querySelectorAll('[data-plsync]').forEach(b => b.onclick = () => syncConnector(b.dataset.plsync));
+  $('page').querySelectorAll('[data-plfreq]').forEach(sel => sel.onchange = async () => {
+    const pl = sel.dataset.plfreq, val = sel.value;
+    const r = await api('/api/workspace', {method:'POST', body:{sync_freq: {[pl]: val}}});
+    if (r && r.ok) {
+      if (APP.ws) { APP.ws.sync_freq = Object.assign({}, APP.ws.sync_freq || {}, {[pl]: val}); }
+      const nm = {youtube:'YouTube', tiktok:'TikTok', facebook:'Facebook', instagram:'Instagram', line:'LINE OA'}[pl] || pl;
+      toast(`บันทึกความถี่ซิงก์อัตโนมัติของ ${nm} แล้ว ✓`, 'ok');
+    } else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
+  });
   $('page').querySelectorAll('[data-brlogin]').forEach(b => b.onclick = async () => {
     const r = await api('/api/connectors/browser/login', {method:'POST', body:{platform:b.dataset.brlogin}});
     toast((r && (r.message || r.error)) || 'เปิด Chrome แล้ว', r && r.ok ? 'ok' : 'warn');
@@ -1751,8 +1807,9 @@ W.settings = function(){
   };
 
   // Tab 4: Alerts
-  if ($('al-save')) $('al-save').onclick = async () => {
+  const saveAlerts = async (silent) => {
     const r = await api('/api/admin/settings', {method:'POST', body:{
+      alert_desktop_notify:($('al-desk') ? ($('al-desk').checked ? '1' : '0') : '1'),
       alert_discord_webhook:$('al-dc').value.trim(),
       alert_telegram_bot_token:$('al-tg-tok').value.trim(),
       alert_telegram_chat_id:$('al-tg-id').value.trim(),
@@ -1762,12 +1819,22 @@ W.settings = function(){
       alert_on_feedback:$('al-fb').checked ? '1' : '0',
       alert_weekly_digest:$('al-wk').checked ? '1' : '0',
     }});
-    if (r && r.ok) { APP.adminSettings = r.settings; toast('บันทึกการแจ้งเตือนมือถือแล้ว ✓', 'ok'); }
-    else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
+    if (r && r.ok) { APP.adminSettings = r.settings; if (!silent) { toast('บันทึกการตั้งค่าแจ้งเตือนแล้ว ✓', 'ok'); renderPage(); } return true; }
+    if (!silent) toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
+    return false;
   };
+  if ($('al-save')) $('al-save').onclick = () => saveAlerts(false);
   if ($('al-test')) $('al-test').onclick = async () => {
+    if (hasPerm('branding') && $('al-dc')) await saveAlerts(true);
     const r = await api('/api/alerts/test', {method:'POST'});
     toast((r && (r.message || r.error)) || 'ทดสอบแล้ว', r && r.ok ? 'ok' : 'warn');
+    if (r && r.ok) renderPage();
+  };
+  if ($('al-digest')) $('al-digest').onclick = async () => {
+    if (hasPerm('branding') && $('al-dc')) await saveAlerts(true);
+    toast('กำลังส่งสรุปรายสัปดาห์…', 'ok');
+    const r = await api('/api/alerts/digest', {method:'POST'});
+    toast((r && (r.message || r.error)) || 'ส่งแล้ว', r && r.ok ? 'ok' : 'warn');
   };
 
   // Tab 5: Backups & Doctor
@@ -1789,20 +1856,35 @@ W.settings = function(){
 
 // ---------- 13. GUIDE & ABOUT (Live System Health) ----------
 R.guide = function(){
-  return pageHead('คู่มือเริ่มใช้งานจริง (Go-Live Checklist)', '4 ขั้นตอนส่งมอบและเปิดใช้งาน PulseMetrics กับข้อมูลจริงขององค์กร') + `
-  <div class="grid g2">
+  return pageHead('คู่มือเริ่มใช้งานจริง (Go-Live Checklist)', 'สรุปขั้นตอนตั้งค่า, ระบบแจ้งเตือนหน้าจอคอม & มือถือ, การเชื่อมต่อครบทุกแพลตฟอร์ม และคีย์ลัด') + `
+  <div class="grid g2" style="margin-bottom:14px">
     <div class="card">
       <h3>${svg('check-circle')} เช็กลิสต์เริ่มใช้งานจริง 4 ขั้นตอน</h3>
-      <div class="row"><span class="chip ac">ขั้นที่ 1</span><span class="t">ไปที่ <b>ตั้งค่า → แบรนด์, ลิขสิทธิ์ &amp; ความปลอดภัย</b> เพื่อเปลี่ยนรหัสผ่าน Admin และเปิด <b>Login Gate</b></span></div>
-      <div class="row"><span class="chip ac">ขั้นที่ 2</span><span class="t">ไปที่ <b>ตั้งค่า → เชื่อมต่อ API</b> กด <b>ล้างข้อมูลตัวอย่าง → Live Mode</b> แล้วใส่คีย์ GA4 / GSC / Facebook / YouTube</span></div>
-      <div class="row"><span class="chip ac">ขั้นที่ 3</span><span class="t">คัดลอกโค้ด <code>/tracker.js</code> (1 บรรทัด) จากหน้า <b>เว็บเพจ &amp; Google GA</b> ไปแปะบนเว็บไซต์จริง</span></div>
-      <div class="row"><span class="chip ac">ขั้นที่ 4</span><span class="t">กด <b>สำรองข้อมูล SQLite</b> ในหน้าตั้งค่า NAS และตั้งแจ้งเตือน Discord/Telegram/LINE สำหรับทีมขาย</span></div>
+      <div class="row"><span class="chip ac">ขั้นที่ 1</span><span class="t"><b>เชื่อมต่อช่องทาง:</b> ไปที่ <b>ตั้งค่า → เชื่อมต่อ API &amp; Live Mode</b> กดล็อกอินผ่านเบราว์เซอร์ (TikTok · Facebook · Instagram · LINE OA) หรือเชื่อม <b>Google 1 คลิก</b> (YouTube · GA4 · Search Console · Sheets) และตั้งความถี่ซิงก์อัตโนมัติแยกแต่ละช่อง</span></div>
+      <div class="row"><span class="chip ac">ขั้นที่ 2</span><span class="t"><b>Google Sheets &amp; นำเข้าไฟล์:</b> กดปุ่ม <b>สร้างชีตใหม่ 1 คลิก</b> เพื่อซิงก์ข้อมูลขึ้นชีตอัตโนมัติ (ทุกวัน/ทุกชั่วโมง) หรือลากวางไฟล์ <code>.csv / .xlsx</code> จาก TikTok / YouTube / Meta Studio ได้ทันที</span></div>
+      <div class="row"><span class="chip ac">ขั้นที่ 3</span><span class="t"><b>แจ้งเตือนอัตโนมัติ:</b> แอปเปิด <b>แจ้งเตือนเด้งมุมจอคอม (Windows / Mac / Linux)</b> ให้ทันทีโดยไม่ต้องตั้งค่า — กดทดสอบได้ที่ <b>ตั้งค่า → แจ้งเตือนหน้าจอคอม &amp; มือถือ</b> (หรือวางลิงก์ Discord / Telegram / LINE เพิ่มถ้าอยากให้เด้งเข้ามือถือด้วย)</span></div>
+      <div class="row"><span class="chip ac">ขั้นที่ 4</span><span class="t"><b>ความปลอดภัย &amp; สำรองข้อมูล:</b> เปลี่ยนรหัสผ่าน Admin และเปิด <b>Login Gate</b> ใน <b>แบรนด์, ลิขสิทธิ์ &amp; ความปลอดภัย</b> (จำเป็นก่อนเปิด HTTPS Tunnel) พร้อมกดสำรอง SQLite 1 คลิก</span></div>
     </div>
     <div class="card">
-      <h3>${svg('bulb')} ขอบเขตการเชื่อมต่อ &amp; คีย์ลัด</h3>
-      <div class="row"><span class="chip ok">API ซิงก์อัตโนมัติ</span><span class="t">Google Analytics 4 (GA4), Google Search Console, Facebook Page, YouTube และ Google Sheets 6 ชีต</span></div>
-      <div class="row"><span class="chip">TikTok &amp; IG</span><span class="t">รองรับบันทึกโพสต์, ยิงแอด ROAS และวัดคนเข้าเว็บ/ทักแชทผ่านลิงก์ย่อ <code>/go/รหัสโพสต์</code></span></div>
-      <div class="row"><span class="chip">คีย์ลัด</span><span class="t"><code>Ctrl+K</code> ค้นหาทั้งระบบ · <code>Alt+T</code> สลับมืด/สว่าง · <code>Alt+N</code> สมุดจดไอเดีย</span></div>
+      <h3>${svg('bell')} แจ้งเตือนเด้งมุมจอคอม &amp; มือถือ</h3>
+      <div class="row"><span class="chip ok">พร้อมใช้ทันที</span><span class="t">รองรับ <b>Windows 10/11, macOS และ Linux</b> ในตัว ฟรี 0 ขั้นตอน · 0 โทเคน ไม่ต้องลงโปรแกรมเสริมหรือใส่ API Key</span></div>
+      <div class="row"><span class="chip ac">เด้งอัตโนมัติเมื่อ</span><span class="t">มีแชทใหม่จาก TikTok / IG / FB / LINE OA, มีฟีดแบคใหม่ หรือถึงเวลาส่งสรุปรายสัปดาห์ (จันทร์ 08:00) แม้พับหน้าต่างแอปอยู่</span></div>
+      <div class="row"><span class="chip warn">ถ้าไม่เห็นเด้ง</span><span class="t">เช็กว่าไม่ได้เปิดโหมด <b>ห้ามรบกวน (Focus Assist / Do Not Disturb)</b> บน Windows หรือ Mac (หากเปิดไว้ ข้อความจะรออยู่ในถาดแจ้งเตือนมุมจอแทน)</span></div>
+      <div class="row"><span class="chip">รันบน NAS</span><span class="t">การเด้งมุมจอทำงานบนเครื่องที่รันแอปโดยตรง — หากเปิดใช้งานข้ามเครื่องผ่าน NAS/มือถือ แนะนำเชื่อม <b>Discord / Telegram / LINE</b> เสริมในหน้าตั้งค่าแจ้งเตือน</span></div>
+    </div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h3>${svg('link')} ขอบเขตการเชื่อมต่อครบทุกแพลตฟอร์ม</h3>
+      <div class="row"><span class="chip ok">YouTube &amp; Google</span><span class="t">ซิงก์ยอดวิว, ผู้ติดตาม, คอมเมนต์, เกณฑ์เปิดสร้างรายได้ <b>YPP (90/365 วัน)</b>, GA4, Search Console และ Google Sheets (6 แท็บหรือแท็บกำหนดเอง)</span></div>
+      <div class="row"><span class="chip ok">TikTok · FB · IG · LINE</span><span class="t">ล็อกอินผ่านเบราว์เซอร์ 1 ครั้ง ดึงผู้ติดตามรายวัน, ยอดวิวคลิป, คอมเมนต์, แชท DM, ตอบแชทจริง และติดตามเป้าเปิดสร้างรายได้ครบ 4 แพลตฟอร์ม (LIVE/Shop · Stars/Reels · Gifts)</span></div>
+      <div class="row"><span class="chip">เว็บไซต์ &amp; ลิงก์ติดตาม</span><span class="t">แปะโค้ด <code>/tracker.js</code> 1 บรรทัด หรือใช้ลิงก์ <code>/go/รหัสโพสต์</code> วัดจำนวนคลิกและลูกค้าทักรายโพสต์</span></div>
+    </div>
+    <div class="card">
+      <h3>${svg('bulb')} คีย์ลัด &amp; ทิปการใช้งาน (ฟรี 0 โทเคน)</h3>
+      <div class="row"><span class="chip">คีย์ลัดด่วน</span><span class="t"><code>Ctrl+K</code> ค้นหาทั้งแอป · <code>Alt+T</code> สลับธีมมืด/สว่าง · <code>Alt+N</code> สมุดจดไอเดีย · <code>Alt+F</code> โหมดโฟกัส</span></div>
+      <div class="row"><span class="chip">เกณฑ์เทียบคลิป</span><span class="t">ใช้ <b>ยอดวิวปกติ</b> ของแต่ละช่องเป็นฐานเทียบความปังอย่างยุติธรรม พร้อมคำนวณตัวคูณไวรัลและสูตรแคปชันแยกแพลตฟอร์ม</span></div>
+      <div class="row"><span class="chip ok">0 โทเคน 100%</span><span class="t">ระบบวิเคราะห์สถิติ, กลยุทธ์, เป้าหมาย 4 แพลตฟอร์ม, แจ้งเตือนมุมจอคอม และซิงก์ข้อมูลทั้งหมดรันในเครื่องฟรี ไม่มีค่า API รายเดือน</span></div>
     </div>
   </div>`;
 };
@@ -1861,4 +1943,6 @@ window.PM_SUB_HANDLER = function(ns, val){
 
 // Boot the unified production suite!
 if (typeof window.PM_BOOT === 'function') window.PM_BOOT();
+
+
 })();

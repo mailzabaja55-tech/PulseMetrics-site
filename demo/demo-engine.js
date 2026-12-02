@@ -44,6 +44,7 @@
         license_key: 'PM3-PRO-DEMO-LIVE-2026',
         license_edition: 'Business Pro (Interactive Demo)',
         license_holder: 'PulseMetrics Official',
+        alert_desktop_notify: '1',
         alert_discord_webhook: '',
         alert_telegram_bot_token: '',
         alert_telegram_chat_id: '',
@@ -430,11 +431,17 @@
     }
     if (path === '/api/goals') {
       if (method === 'POST') {
-        DB.goals.unshift({ id: ++DB.nextId, ...body }); saveDB();
+        if (body.action === 'delete_goal') {
+          DB.goals = DB.goals.filter(x => x.id !== Number(body.id));
+        } else {
+          DB.goals.unshift({ id: ++DB.nextId, ...body });
+        }
+        saveDB();
       }
+      const totalPostViews = DB.posts.reduce((a, p) => a + Number(p.views || 0), 0);
       const goals = DB.goals.map(g => {
         const aVis = Math.round(g.target_visitors * 0.86), aLd = Math.round(g.target_leads * 0.91), aRev = Math.round(g.target_revenue * 0.82);
-        return { ...g, elapsed_days: 22, total_days: 30, actual: { visitors: aVis, leads: aLd, conv_pct: 21.5, revenue: aRev }, forecast: { visitors: Math.round(aVis * 1.32), leads: Math.round(aLd * 1.32), revenue: Math.round(aRev * 1.32) }, pct: { visitors: 86, leads: 91, conv_pct: 95, revenue: 82 }, on_track: true };
+        return { ...g, elapsed_days: 22, total_days: 30, actual: { visitors: aVis, post_views: totalPostViews || aVis, leads: aLd, conv_pct: 21.5, revenue: aRev }, forecast: { visitors: Math.round(aVis * 1.32), leads: Math.round(aLd * 1.32), revenue: Math.round(aRev * 1.32) }, pct: { visitors: 86, leads: 91, conv_pct: 95, revenue: 82 }, on_track: true };
       });
       return jsonResp({ ok: true, goals });
     }
@@ -479,7 +486,7 @@
         }
         Object.assign(curWs(), body); saveDB(); return jsonResp({ ok: true });
       }
-      return jsonResp({ ok: true, workspace: { ...curWs(), api_config_status: { google_service_account_json: { configured: false, preview: '' }, fb_page_token: { configured: false, preview: '' }, yt_api_key: { configured: false, preview: '' }, line_channel_secret: { configured: false, preview: '' }, fb_verify_token: { configured: false, preview: '' } } }, sync_logs: DB.syncLogs, data_dir: 'Browser Interactive Demo (localStorage)' });
+      return jsonResp({ ok: true, workspace: { ...curWs(), sync_freq: curWs().sync_freq || { youtube: '1h', tiktok: '3h', facebook: '3h', instagram: '3h', line: '3h' }, api_config_status: { google_service_account_json: { configured: false, preview: '' }, fb_page_token: { configured: false, preview: '' }, yt_api_key: { configured: false, preview: '' }, line_channel_secret: { configured: false, preview: '' }, fb_verify_token: { configured: false, preview: '' } } }, sync_logs: DB.syncLogs, data_dir: 'Browser Interactive Demo (localStorage)' });
     }
     if (path === '/api/users') {
       if (method === 'POST') {
@@ -492,10 +499,10 @@
     }
     if (path === '/api/admin/settings') {
       if (method === 'POST') { Object.assign(DB.settings, body); saveDB(); }
-      return jsonResp({ ok: true, settings: DB.settings, license: { valid: true, status: 'verified', message: 'Interactive Web Demo (เวอร์ชันสมบูรณ์ v3.1.0)' } });
+      return jsonResp({ ok: true, settings: DB.settings, license: { valid: true, status: 'verified', message: 'Interactive Web Demo (เวอร์ชันสมบูรณ์ v3.2.0)' } });
     }
     if (path === '/api/admin/license/verify') return jsonResp({ ok: true, license: { valid: true, message: 'โหมด Demo ออนไลน์ — เวอร์ชันจริงรองรับตรวจสอบ Signed Key ออฟไลน์ ✓' } });
-    if (path === '/api/system/health') return jsonResp({ ok: true, version: '3.1.0 (Web Demo)', data_dir: 'Browser Demo Mode', db_size_kb: 412.5, journal_mode: 'WAL', smb_mode: false, disk_free_gb: 248.4, disk_total_gb: 500, backup_count: DB.backups.length, scheduler: { running: true, ticks: 12 }, counts: { posts: DB.posts.length, leads: DB.leads.length } });
+    if (path === '/api/system/health') return jsonResp({ ok: true, version: '3.2.0 (Web Demo)', data_dir: 'Browser Demo Mode', db_size_kb: 412.5, journal_mode: 'WAL', smb_mode: false, disk_free_gb: 248.4, disk_total_gb: 500, backup_count: DB.backups.length, scheduler: { running: true, ticks: 12 }, counts: { posts: DB.posts.length, leads: DB.leads.length } });
     if (path === '/api/system/doctor' || path === '/api/system/doctor/fix') {
       return jsonResp({ ok: true, score: 100, passed: 7, total: 7, message: 'ซ่อมและตรวจสุขภาพระบบครบ 7/7 จุดแล้ว ✓', checks: [
         { label: 'ความสมบูรณ์ฐานข้อมูล SQLite', ok: true, detail: 'PRAGMA integrity_check: OK' },
@@ -504,7 +511,7 @@
         { label: 'พื้นที่ว่างดิสก์ / NAS', ok: true, detail: 'ว่าง 248.4 / 500 GB' },
         { label: 'จุดสำรองฐานข้อมูล (SQLite Backup)', ok: true, detail: `มี ${DB.backups.length} ไฟล์ล่าสุด` },
         { label: 'โหมดจัดเก็บฐานข้อมูล (WAL / SMB)', ok: true, detail: 'โหมด WAL พร้อมใช้งาน' },
-        { label: 'สถานะลิขสิทธิ์ขายขาด (License)', ok: true, detail: 'Interactive Demo v3.1.0 ✓' },
+        { label: 'สถานะลิขสิทธิ์ขายขาด (License)', ok: true, detail: 'Interactive Demo v3.2.0 ✓' },
       ] });
     }
     if (path === '/api/system/backups') {
@@ -529,11 +536,20 @@
       if (cm) { cm.replied = 1; cm.reply_text = txt; saveDB(); }
       return jsonResp({ ok: true, message: 'โหมด Demo ออนไลน์ — จำลองการตอบคอมเมนต์เรียบร้อย ✓ (เวอร์ชันติดตั้งจริงจะส่งใต้คอมเมนต์จริง)' });
     }
+    if (path === '/api/connectors/browser/status') {
+      return jsonResp({ ok: true, playwright_ready: true, platforms: { tiktok: { logged_in: true }, facebook: { logged_in: true }, instagram: { logged_in: true }, line: { logged_in: true } } });
+    }
+    if (path === '/api/connectors/gsheets/create') {
+      return jsonResp({ ok: true, message: 'โหมด Demo ออนไลน์ — ในเวอร์ชันติดตั้งจริงจะสร้าง Google Sheet ใหม่และซิงก์ครบ 6 แท็บให้อัตโนมัติ ✓' });
+    }
     if (path === '/api/connectors/browser/dm' || path === '/api/connectors/browser/dm-history' || path === '/api/connectors/browser/comments' || path === '/api/connectors/browser/sync' || path === '/api/connectors/browser/login') {
       return jsonResp({ ok: true, found: 0, added: 0, message: 'โหมด Demo ออนไลน์ — ในเวอร์ชันติดตั้งบน Windows จะดึงแชทและคอมเมนต์จริงจากเบราว์เซอร์ได้ทันที ✓' });
     }
-    if (path === '/api/connectors/test' || path === '/api/connectors/sync' || path === '/api/alerts/test' || path === '/api/alerts/digest') {
-      return jsonResp({ ok: true, synced_ok: 4, skipped: 0, message: 'โหมด Demo ออนไลน์ — ในเวอร์ชันติดตั้งบน Windows/NAS จะเชื่อมต่อ API จริงและแจ้งเตือนมือถือได้ทันที ✓' });
+    if (path === '/api/alerts/test' || path === '/api/alerts/digest') {
+      return jsonResp({ ok: true, sent_count: 1, configured_count: 1, message: 'โหมด Demo ออนไลน์ — ในเวอร์ชันติดตั้งจริงจะเด้งแจ้งเตือนมุมจอคอม Windows/Mac ทันที ✓' });
+    }
+    if (path === '/api/connectors/test' || path === '/api/connectors/sync') {
+      return jsonResp({ ok: true, synced_ok: 4, skipped: 0, message: 'โหมด Demo ออนไลน์ — ในเวอร์ชันติดตั้งบน Windows/NAS จะเชื่อมต่อ API จริงและแจ้งเตือนได้ทันที ✓' });
     }
     if (path === '/api/export/gsheets') return jsonResp({ ok: true, mode: 'demo', message: 'ในเวอร์ชันติดตั้งจริงจะซิงก์ครบ 6 แท็บขึ้น Google Sheets อัตโนมัติ (ลองกดดูรายงาน PDF หรือการ์ดสรุป PNG ได้เลยครับ ✓)' });
     return jsonResp({ ok: true });

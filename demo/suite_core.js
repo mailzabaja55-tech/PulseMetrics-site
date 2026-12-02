@@ -95,6 +95,7 @@ const PL = {
   fb:['Facebook','#1877F2'], facebook:['Facebook','#1877F2'],
   ig:['Instagram','#E1306C'], instagram:['Instagram','#E1306C'],
   ga4:['Google GA4','#F9AB00'], google:['Google Ads / SEO','#2563EB'],
+  sheets:['Google Sheets','#0F9D58'], gsheets:['Google Sheets','#0F9D58'], gs:['Google Sheets','#0F9D58'],
   web:['เว็บไซต์','#2563EB'], website:['เว็บไซต์','#2563EB'],
   gsc:['Search Console','#2563EB'],
   line:['LINE OA','#06C755'],
@@ -117,6 +118,8 @@ function plogo(p, sz=18){
     inner = `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="${gid}" cx="22%" cy="95%" r="105%"><stop offset="0%" stop-color="#FEDA75"/><stop offset="25%" stop-color="#FA7E1E"/><stop offset="48%" stop-color="#D62976"/><stop offset="75%" stop-color="#962FBF"/><stop offset="100%" stop-color="#4F5BD5"/></radialGradient></defs><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="url(#${gid})"/><rect x="6" y="6" width="12" height="12" rx="3.4" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="2.9" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="15.8" cy="8.2" r="1.1" fill="#fff"/></svg>`;
   } else if (k === 'ga4') {
     inner = `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#FFF4E5" stroke="#F9AB00" stroke-width="1.1"/><rect x="15.2" y="5" width="3.8" height="14" rx="1.9" fill="#F9AB00"/><rect x="10.1" y="9.8" width="3.8" height="9.2" rx="1.9" fill="#E37400"/><circle cx="6.9" cy="17.1" r="2" fill="#E37400"/></svg>`;
+  } else if (k === 'sheets' || k === 'gsheets' || k === 'gs') {
+    inner = `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#0F9D58"/><path d="M14 2v5h5z" fill="#87CEAC"/><rect x="7" y="10.5" width="10" height="7.5" rx=".8" fill="none" stroke="#fff" stroke-width="1.4"/><line x1="7" y1="14.2" x2="17" y2="14.2" stroke="#fff" stroke-width="1.3"/><line x1="11.2" y1="10.5" x2="11.2" y2="18" stroke="#fff" stroke-width="1.3"/></svg>`;
   } else if (k === 'line') {
     inner = `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#06C755"/><path d="M12 6.3c-3.9 0-7 2.5-7 5.6 0 2.8 2.4 5.1 5.7 5.5.2.05.5.15.6.35l.1.8c0 .25.2.35.4.2 1.9-1.1 4.6-2.9 6-4.7 1-.9 1.2-1.8 1.2-2.1 0-3.1-3.1-5.6-7-5.6z" fill="#fff"/></svg>`;
   } else {
@@ -127,7 +130,7 @@ function plogo(p, sz=18){
 }
 const plStrip = (sz=16) => `<span class="pl-strip">${['ga4','gsc','fb','yt'].map(p => plogo(p, sz)).join('')}</span>`;
 function expIcon(kind){
-  if (kind === 'gs') return '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="2.5" fill="#0F9D58"/><rect x="6.5" y="8" width="11" height="9.5" rx="1" fill="none" stroke="#fff" stroke-width="1.5"/><line x1="6.5" y1="12" x2="17.5" y2="12" stroke="#fff" stroke-width="1.4"/><line x1="11.2" y1="8" x2="11.2" y2="17.5" stroke="#fff" stroke-width="1.4"/></svg>';
+  if (kind === 'gs') return '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#0F9D58"/><path d="M14 2v5h5z" fill="#87CEAC"/><rect x="7" y="10.5" width="10" height="7.5" rx=".8" fill="none" stroke="#fff" stroke-width="1.4"/><line x1="7" y1="14.2" x2="17" y2="14.2" stroke="#fff" stroke-width="1.3"/><line x1="11.2" y1="10.5" x2="11.2" y2="18" stroke="#fff" stroke-width="1.3"/></svg>';
   if (kind === 'xl') return '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="2.5" fill="#1D6F42"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/></svg>';
   return '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="2.5" fill="#2563EB"/><path d="M7.5 9h9M7.5 13h9M7.5 17h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>';
 }
@@ -536,11 +539,11 @@ function pullBarHtml(tab){
     const old = Date.now() - ms > 6 * 3600e3;
     return `<span class="chip ${old ? 'warn' : 'ok'}" title="ดึงสำเร็จล่าสุด ${E(new Date(ms).toLocaleString('th-TH'))}">● ${E(label)} · ${hhmm} (${agoTh(ms)})</span>`;
   }).join('');
-  return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:-4px 0 12px"><span class="dim" style="font-size:12px">ดึงข้อมูลจริงล่าสุด:</span>${chips}</div>`;
+  return `<div class="pm-pull-bar" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:16px 0 4px;padding-top:10px;border-top:1px solid var(--bd);opacity:.9"><span class="dim" style="font-size:12px">ดึงข้อมูลจริงล่าสุด:</span>${chips}</div>`;
 }
 function pageHead(title, sub, rightHtml=''){
   const back = hist.length ? `<button type="button" class="ghost" id="btn-back" style="padding:5px 11px;font-size:12.5px;margin-bottom:8px;display:inline-flex;align-items:center;gap:5px">${svg('arrow-left')} ย้อนกลับ</button>` : '';
-  return `${back}<div class="page-hd"><div><h1>${E(title)}</h1><div class="sub">${E(sub)}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${rightHtml}</div></div>` + pullBarHtml(curTab);
+  return `${back}<div class="page-hd"><div><h1>${E(title)}</h1><div class="sub">${E(sub)}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${rightHtml}</div></div>`;
 }
 
 function rangeBarHtml(extraRight=''){
@@ -743,13 +746,6 @@ function getSubNavModel(tabKey = curTab){
         {id:'stats:report', ic:'sparkles', label:'แผนจาก Claude', on:prefs.stTab==='report', bd:(APP.statsReport && APP.statsReport.actions && APP.statsReport.actions.length) || 6},
         {id:'stats:clips', ic:'file', label:'รายชื่อคลิปทั้งหมด', on:prefs.stTab==='clips', bd:APP.posts.length||''},
       ]},
-      {label:'กรองแพลตฟอร์ม', items:[
-        {id:'stpf:', ic:'globe', label:'ทุกแพลตฟอร์ม', on:!(prefs.stPf||'')},
-        {id:'stpf:youtube', ic:'trend', label:'YouTube', on:prefs.stPf==='youtube'},
-        {id:'stpf:tiktok', ic:'trend', label:'TikTok', on:prefs.stPf==='tiktok'},
-        {id:'stpf:facebook', ic:'trend', label:'Facebook', on:prefs.stPf==='facebook'},
-        {id:'stpf:instagram', ic:'trend', label:'Instagram', on:prefs.stPf==='instagram'},
-      ]},
     ],
   };
   if (tabKey === 'marketing') {
@@ -760,29 +756,23 @@ function getSubNavModel(tabKey = curTab){
       title:'การตลาด & กลยุทธ์', sub:'กดเลือกดูทีละหน้า · ฟรี 0 โทเคน',
       sections:[
         {label:'เครื่องมือการตลาด', items:[
+          {id:'mkp:', ic:'globe', label:'ภาพรวมแพลตฟอร์ม', on:mkView==='platform'},
           {id:'mk:captions', ic:'pen', label:'แคปชันแบบไหนได้ผล', on:mkView==='tool'&&mkSub==='captions'},
           {id:'mk:consistency', ic:'calendar', label:'ความสม่ำเสมอ 30 วัน', on:mkView==='tool'&&mkSub==='consistency'},
           {id:'mk:cta', ic:'send', label:'CTA ปักหมุด 1 คลิก', on:mkView==='tool'&&mkSub==='cta'},
           {id:'mk:swipe', ic:'flame', label:'คลังฮุก & ชื่อปัง', on:mkView==='tool'&&mkSub==='swipe'},
           {id:'mk:radar', ic:'trophy', label:'ส่องคู่แข่ง & คิวรีโพสต์', on:mkView==='tool'&&mkSub==='radar'},
         ]},
-        {label:'แพลตฟอร์ม', items:[
-          {id:'mkp:', ic:'globe', label:'ทุกช่อง', on:mkView==='platform'&&!mkPlat},
-          {id:'mkp:youtube', ic:'trend', label:'YouTube', on:mkView==='platform'&&mkPlat==='youtube'},
-          {id:'mkp:tiktok', ic:'trend', label:'TikTok', on:mkView==='platform'&&mkPlat==='tiktok'},
-          {id:'mkp:facebook', ic:'trend', label:'Facebook', on:mkView==='platform'&&mkPlat==='facebook'},
-          {id:'mkp:instagram', ic:'trend', label:'Instagram', on:mkView==='platform'&&mkPlat==='instagram'},
-        ]},
       ],
     };
   }
   if (tabKey === 'goal') return {
-    title:'เป้าหมาย & YPP', sub:'เส้นทางเปิดสร้างรายได้',
+    title:'เป้าหมาย & สร้างรายได้', sub:'ครบทั้ง 4 แพลตฟอร์ม · ฟรี 0 โทเคน',
     sections:[
       {label:'เป้าหมายช่อง', items:[
-        {id:'goal:ypp', ic:'target', label:'YouTube Partner (YPP)', on:true},
-        {id:'goal:edit', ic:'settings', label:'ปรับตัวเลขช่อง YPP'},
-        {id:'goal:sync', ic:'refresh', label:'อัปเดตตัวเลข YouTube'},
+        {id:'goal:all', ic:'target', label:'ภาพรวม 4 แพลตฟอร์ม', on:true},
+        {id:'goal:edit', ic:'settings', label:'ปรับตัวเลขช่อง'},
+        {id:'goal:sync', ic:'refresh', label:'อัปเดตตัวเลขทุกช่อง'},
       ]},
     ],
   };
@@ -839,8 +829,8 @@ function handleSubAction(act){
   }
   if (ns === 'goal') {
     if (val === 'edit' && $('ypp-edit-btn')) $('ypp-edit-btn').click();
-    else if (val === 'sync' && $('goal-sync-yt')) $('goal-sync-yt').click();
-    else window.scrollTo({top:0, behavior:'smooth'});
+    else if (val === 'sync' && ($('goal-sync-btn') || $('goal-sync-yt'))) ($('goal-sync-btn') || $('goal-sync-yt')).click();
+    else { prefs.goalPf = ''; savePrefs(); renderPage(); window.scrollTo({top:0, behavior:'smooth'}); }
     return;
   }
   if (window.PM_SUB_HANDLER) window.PM_SUB_HANDLER(ns, val);
@@ -1046,6 +1036,7 @@ function renderCmd(q, remote){
 
 let pomoSec = 25*60, pomoOn = false, pomoT = null;
 function renderStatusBar(){
+  if (!$('mailStatusBar')) return;
   const mm = String(Math.floor(pomoSec/60)).padStart(2,'0'), ss = String(pomoSec%60).padStart(2,'0');
   const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || {};
   const licStatus = (APP.license && APP.license.status === 'verified') ? 'ลิขสิทธิ์แท้ ✓' : 'โหมดทดลอง';
@@ -1083,6 +1074,8 @@ function renderPage(){
   const b = $('btn-back'); if (b) b.onclick = () => { if (hist.length) nav(hist.pop(), false); };
   $('page').querySelectorAll('[data-nav]').forEach(el => el.onclick = () => nav(el.dataset.nav));
   if (W[curTab]) W[curTab]();
+  const pb = pullBarHtml(curTab);
+  if (pb) $('page').insertAdjacentHTML('beforeend', pb);
   renderSubNav();
   wireChartTips();
 }
