@@ -3,7 +3,8 @@
  * so visitors on GitHub Pages experience the EXACT Desktop App 100% interactively!
  */
 (function () {
-  const STORE_KEY = 'pm_live_demo_v31';
+  const IS_PRIV = !!window.PM_PRIVATE_MODE;
+  const STORE_KEY = IS_PRIV ? 'pm_private_v32' : 'pm_live_demo_v31';
   const today = new Date();
   const fmtD = d => d.toISOString().slice(0, 10);
   const addD = (n) => { const x = new Date(today.getTime() + n * 86400000); return fmtD(x); };
@@ -165,7 +166,25 @@
     DB = saved ? JSON.parse(saved) : seedState();
     if (!DB || !DB.workspaces || !DB.posts) DB = seedState();
   } catch (e) { DB = seedState(); }
-  if (window.PM_REAL && window.PM_REAL.posts && DB.real_applied !== window.PM_REAL.generated) { DB.posts = window.PM_REAL.posts; DB.real_applied = window.PM_REAL.generated; try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) {} }
+  if (window.PM_REAL && window.PM_REAL.posts && DB.real_applied !== window.PM_REAL.generated) {
+    DB.posts = window.PM_REAL.posts;
+    if (IS_PRIV) {
+      if (Array.isArray(window.PM_REAL.leads)) DB.leads = window.PM_REAL.leads;
+      if (Array.isArray(window.PM_REAL.comments)) DB.comments = window.PM_REAL.comments;
+      if (Array.isArray(window.PM_REAL.goals)) DB.goals = window.PM_REAL.goals;
+      if (Array.isArray(window.PM_REAL.calendar)) DB.calendar = window.PM_REAL.calendar;
+      if (Array.isArray(window.PM_REAL.ideas)) DB.ideas = window.PM_REAL.ideas;
+      if (Array.isArray(window.PM_REAL.quickReplies)) DB.quickReplies = window.PM_REAL.quickReplies;
+      if (Array.isArray(window.PM_REAL.campaigns)) DB.campaigns = window.PM_REAL.campaigns;
+      if (Array.isArray(window.PM_REAL.competitors)) DB.competitors = window.PM_REAL.competitors;
+      if (DB.workspaces && DB.workspaces[0]) {
+        DB.workspaces[0].name = 'PulseMetrics Official';
+        DB.workspaces[0].demo_mode = 0;
+      }
+    }
+    DB.real_applied = window.PM_REAL.generated;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) {}
+  }
   const saveDB = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) {} };
   window.resetPulseDemo = () => { DB = seedState(); saveDB(); location.reload(); };
 
