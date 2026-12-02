@@ -786,39 +786,8 @@ function getSubNavModel(tabKey = curTab){
       ]},
     ],
   };
-  if (tabKey === 'dm') return {
-    title:'แชท & ติดต่องาน', sub:'DM สปอนเซอร์ & เรทการ์ด',
-    sections:[
-      {label:'กล่องข้อความ', items:[
-        {id:'dmf:all', ic:'inbox', label:'แชททั้งหมด', on:(st.dmF||'all')==='all', bd:allDm||''},
-        {id:'dmf:unread', ic:'bell', label:'ยังไม่อ่าน / ทักใหม่', on:st.dmF==='unread', bd:newDm||''},
-        {id:'dmf:work', ic:'coins', label:'ติดต่องาน / สปอน', on:st.dmF==='work', bd:st.dmWorkCnt||''},
-        {id:'dmf:deals', ic:'trophy', label:'ดีลสปอนเซอร์ & ภาษี 3%', on:st.dmF==='deals', bd:st.dmDealsCnt||''},
-      ]},
-      {label:'เครื่องมือปิดงาน', items:[
-        {id:'dm:new', ic:'plus', label:'เพิ่มแชท / ดีลใหม่'},
-        {id:'dm:quick', ic:'pen', label:'จัดการคำตอบด่วน'},
-        {id:'dm:pitch', ic:'copy', label:'คัดลอกสถิติส่งสปอน'},
-        {id:'dm:kit', ic:'download', label:'สร้างภาพ Media Kit'},
-      ]},
-    ],
-  };
-  if (tabKey === 'inbox') return {
-    title:'คอมเมนต์ & แฟนคลับ', sub:'ตอบไว · ขุดไอเดีย · VIP',
-    sections:[
-      {label:'มุมมองคอมเมนต์', items:[
-        {id:'ib:open', ic:'chats', label:'ยังไม่ตอบ', on:(st.ibView||'list')==='list'&&(st.ibF||'open')==='open', bd:openCm||''},
-        {id:'ib:all', ic:'inbox', label:'ทั้งหมด', on:(st.ibView||'list')==='list'&&st.ibF==='all', bd:APP.comments.length||''},
-        {id:'ib:miner', ic:'bulb', label:'ขุดไอเดียจากคนดู', on:st.ibView==='miner', bd:st.ibMinedCnt||''},
-        {id:'ib:viplb', ic:'trophy', label:'อันดับแฟนคลับ VIP', on:st.ibView==='viplb', bd:st.ibFansCnt||''},
-      ]},
-      {label:'ตัวกรองด่วน', items:[
-        {id:'ib:q', ic:'search', label:'เฉพาะคำถาม (?)', on:!!st.ibQ},
-        {id:'ib:req', ic:'sparkles', label:'คำขอจากคนดู', on:!!st.ibReq},
-        {id:'ib:vip', ic:'users', label:'★ VIP แฟนประจำ', on:!!st.ibVip},
-      ]},
-    ],
-  };
+  if (tabKey === 'dm') return null; // เมนูย่อยอยู่ในปุ่ม Dropdown บนหน้าแชทแล้ว
+  if (tabKey === 'inbox') return null; // เมนูย่อยอยู่ในปุ่ม Dropdown บนหน้าคอมเมนต์แล้ว
   if (tabKey === 'settings') return null; // เมนูย่อยของตั้งค่าอยู่ในหน้าการ์ดแทน
   if (false) return {
     title:'ตั้งค่า & ระบบ', sub:'API · แบรนด์ · ทีม · NAS',

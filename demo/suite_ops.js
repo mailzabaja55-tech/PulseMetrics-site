@@ -315,6 +315,14 @@ let DM_SEL = 0;
 const DM_DRAFT = {};
 const DM_FILE = {};
 let DM_POP = '';
+let DM_DD = '';
+let IB_DD = '';
+document.addEventListener('click', e => {
+  if ((DM_DD || IB_DD) && (!e.target || !e.target.closest || !e.target.closest('.pm-dd'))) {
+    DM_DD = ''; IB_DD = '';
+    if (getCurTab() === 'dm' || getCurTab() === 'inbox') renderPage();
+  }
+});
 const DM_EMOJIS = ['😀','😂','🥰','😍','🤩','🥳','😎','🤔','😅','🙏','👍','👌','👏','🤝','❤️','🩷','🔥','✨','💯','🎉','📸','🎬','💰','✅','📌','⏰','🚀','🙌'];
 const DM_IC_IMG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>';
 const DM_IC_ZAP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
@@ -485,13 +493,42 @@ R.dm = function(){
   const wonTotal = leads.filter(l=>l.stage==='won').reduce((a,b)=>a+Number(b.deal_value||0), 0);
   const wht3 = Math.round(wonTotal * 0.03);
   const netAfterTax = wonTotal - wht3;
-  const dmViewLbl = {all:'แชททั้งหมด', unread:'ยังไม่อ่าน / ทักใหม่', work:'ติดต่องาน / สปอน', deals:'ดีลสปอนเซอร์ & ภาษี 3%'}[DM_F] || 'แชททั้งหมด';
+  const dmViewLbl = {all:'แชททั้งหมด', unread:'ยังไม่อ่าน / ทักใหม่', work:'ติดต่องาน / สปอน', deals:'ดีลสปอนเซอร์'}[DM_F] || 'แชททั้งหมด';
+  const dmViewCnt = {all:leads.length, unread:unreadCnt, work:workCnt, deals:dealLeads.length}[DM_F] || 0;
+  const dmPlatMap = {tiktok:'TikTok', instagram:'Instagram', facebook:'Facebook Page', line:'LINE OA'};
+  const dmPlatLbl = DM_P ? (dmPlatMap[DM_P] || DM_P) : 'ทุกช่อง';
+  const dmPlatCnt = DM_P ? (byPlat[DM_P] || 0) : leads.length;
 
   return pageHead('แชท & ติดต่องาน', 'รวมข้อความติดต่องาน สปอนเซอร์ เรทการ์ด และดีลลูกค้าทุกช่องทาง (ฟรี 0 โทเคน)') + `
   <div class="m-bar">
-    ${DM_F !== 'all' ? `<span class="m-pill on" data-dmf="all" title="กลับไปดูแชททั้งหมด">${E(dmViewLbl)} ×</span>` : ''}
-    <span class="m-pill ${!DM_P && DM_F!=='deals'?'on':''}" data-dmp="">ทุกช่อง <span class="n">${leads.length||''}</span></span>
-    ${[['tiktok','TikTok'],['instagram','Instagram'],['facebook','Facebook Page'],['line','LINE OA']].map(([k,lb])=>`<span class="m-pill ${DM_P===k?'on':''}" data-dmp="${k}">${plogo(k,14)} ${lb} <span class="n">${byPlat[k]||''}</span></span>`).join('')}
+    <div class="pm-dd">
+      <button type="button" class="pm-dd-btn ${DM_DD==='view'?'open':''} ${DM_F!=='all'?'has-f':''}" data-dmdd="view">${svg('inbox')} มุมมอง: <b>${E(dmViewLbl)}</b> <span class="n">${dmViewCnt}</span> <span class="chev">▾</span></button>
+      ${DM_DD==='view' ? `<div class="pm-dd-menu">
+        <button type="button" class="pm-dd-it ${DM_F==='all'?'on':''}" data-dmf="all">${svg('inbox')} แชททั้งหมด <span class="bd">${leads.length}</span></button>
+        <button type="button" class="pm-dd-it ${DM_F==='unread'?'on':''}" data-dmf="unread">${svg('bell')} ยังไม่อ่าน / ทักใหม่ <span class="bd">${unreadCnt}</span></button>
+        <button type="button" class="pm-dd-it ${DM_F==='work'?'on':''}" data-dmf="work">${svg('coins')} ติดต่องาน / สปอน <span class="bd">${workCnt}</span></button>
+        <div class="pm-dd-sep"></div>
+        <button type="button" class="pm-dd-it ${DM_F==='deals'?'on':''}" data-dmf="deals">${svg('trophy')} ดีลสปอนเซอร์ &amp; ภาษี 3% <span class="bd">${dealLeads.length}</span></button>
+      </div>` : ''}
+    </div>
+    <div class="pm-dd">
+      <button type="button" class="pm-dd-btn ${DM_DD==='plat'?'open':''} ${DM_P?'has-f':''}" data-dmdd="plat">${DM_P ? plogo(DM_P,14) : svg('globe')} ช่องทาง: <b>${E(dmPlatLbl)}</b> <span class="n">${dmPlatCnt}</span> <span class="chev">▾</span></button>
+      ${DM_DD==='plat' ? `<div class="pm-dd-menu">
+        <button type="button" class="pm-dd-it ${!DM_P?'on':''}" data-dmp="">${svg('globe')} ทุกช่อง <span class="bd">${leads.length}</span></button>
+        <div class="pm-dd-sep"></div>
+        ${[['tiktok','TikTok'],['instagram','Instagram'],['facebook','Facebook Page'],['line','LINE OA']].map(([k,lb])=>`<button type="button" class="pm-dd-it ${DM_P===k?'on':''}" data-dmp="${k}">${plogo(k,15)} ${lb} <span class="bd">${byPlat[k]||0}</span></button>`).join('')}
+      </div>` : ''}
+    </div>
+    <div class="pm-dd">
+      <button type="button" class="pm-dd-btn ${DM_DD==='tools'?'open':''}" data-dmdd="tools">${svg('wrench')} เครื่องมือ <span class="chev">▾</span></button>
+      ${DM_DD==='tools' ? `<div class="pm-dd-menu">
+        <button type="button" class="pm-dd-it" data-dmtool="new">${svg('plus')} เพิ่มแชท / ดีลใหม่</button>
+        <button type="button" class="pm-dd-it ${DM_QBOX?'on':''}" data-dmtool="quick">${svg('pen')} จัดการคำตอบด่วน</button>
+        <div class="pm-dd-sep"></div>
+        <button type="button" class="pm-dd-it" data-dmtool="pitch">${svg('copy')} คัดลอกสถิติส่งสปอน</button>
+        <button type="button" class="pm-dd-it" data-dmtool="kit">${svg('download')} สร้างภาพ Media Kit (PNG)</button>
+      </div>` : ''}
+    </div>
     <span style="flex:1"></span>
     <button type="button" class="ghost" id="dm-pull" style="padding:5px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap">${svg('download')} ${DM_P ? 'ดึงแชท ' + DM_P.toUpperCase() : 'ดึงแชทจริง'}</button>
   </div>
@@ -543,12 +580,34 @@ W.dm = function(){
   if (!APP.loaded.leads) loadLeads(false);
   if (DM_SEL && !APP.dmNotes[DM_SEL]) loadDmNotes(DM_SEL, false);
   const lm = $('ln-msgs'); if (lm) lm.scrollTop = lm.scrollHeight;
-  $('page').querySelectorAll('[data-dmf]').forEach(el => el.onclick = () => { DM_F = el.dataset.dmf; renderPage(); });
-  $('page').querySelectorAll('[data-dmp]').forEach(el => el.onclick = () => {
-    if (DM_F === 'deals') DM_F = 'all';
-    const k = el.dataset.dmp;
-    DM_P = !k ? '' : (DM_P === k ? '' : k);
+  $('page').querySelectorAll('[data-dmdd]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    DM_DD = (DM_DD === b.dataset.dmdd) ? '' : b.dataset.dmdd;
     renderPage();
+  });
+  $('page').querySelectorAll('[data-dmf]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    DM_F = el.dataset.dmf; DM_DD = ''; renderPage();
+  });
+  $('page').querySelectorAll('[data-dmp]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    if (DM_F === 'deals') DM_F = 'all';
+    DM_P = el.dataset.dmp || '';
+    DM_DD = ''; renderPage();
+  });
+  $('page').querySelectorAll('[data-dmtool]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const t = b.dataset.dmtool; DM_DD = '';
+    if (t === 'new') { renderPage(); openNewLeadModal(); }
+    else if (t === 'quick') { DM_QBOX = !DM_QBOX; renderPage(); }
+    else if (t === 'kit') { renderPage(); downloadMediaKitPng(); toast('บันทึกภาพ Media Kit PNG แล้ว ✓', 'ok'); }
+    else if (t === 'pitch') {
+      renderPage();
+      const rc = dmLsGet('ratecard', RC_DEFAULT);
+      const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || {name:'PulseMetrics'};
+      const txt = `สวัสดีครับ จาก ${curWs.name}\n${rc.tagline}\n\nแพ็กเกจและเรทราคาเบื้องต้น:\n` + (rc.items||[]).map(x=>`• ${x.name}: ฿${fmt(x.price)}`).join('\n') + `\n\nติดต่อ: ${rc.contact}`;
+      copyTextSafe(txt); toast('คัดลอกสถิติ & เรทการ์ดส่งสปอนแล้ว ✓', 'ok');
+    }
   });
   $('page').querySelectorAll('[data-dmqopen]').forEach(b => b.onclick = () => { DM_POP = ''; DM_QBOX = true; renderPage(); });
   if ($('dm-new')) $('dm-new').onclick = openNewLeadModal;
@@ -952,17 +1011,44 @@ R.inbox = function(){
   });
   if (IB_SEL >= rows.length) IB_SEL = Math.max(0, rows.length - 1);
   const mined = all.filter(c => ibIsQ(c.content) || ibIsReq(c.content));
+  const openCnt = all.filter(c => !c.replied).length;
   window.PM_SUB_STATE = Object.assign(window.PM_SUB_STATE || {}, {ibF: IB_F, ibView: IB_VIEW, ibQ: IB_Q, ibReq: IB_REQ, ibVip: IB_VIP, ibMinedCnt: mined.length, ibFansCnt: fans.length});
   const ibViewLbl = IB_VIEW === 'miner' ? 'ขุดไอเดียจากคนดู' : IB_VIEW === 'viplb' ? 'อันดับแฟนคลับ VIP' : (IB_F === 'open' ? 'ยังไม่ตอบ' : 'ทั้งหมด');
+  const ibViewCnt = IB_VIEW === 'miner' ? mined.length : IB_VIEW === 'viplb' ? fans.length : (IB_F === 'open' ? openCnt : all.length);
+  const ibPlatMap = {tiktok:'TikTok', instagram:'Instagram', facebook:'Facebook', youtube:'YouTube'};
+  const ibPlatLbl = IB_P ? (ibPlatMap[IB_P] || IB_P) : 'ทุกช่อง';
+  const ibPlatCnt = IB_P ? (byPlat[IB_P] || 0) : all.length;
+  const ibFltCnt = (IB_Q ? 1 : 0) + (IB_REQ ? 1 : 0) + (IB_VIP ? 1 : 0);
 
   return pageHead('คอมเมนต์ & แฟนคลับ', 'รวมคอมเมนต์ทุกช่องทาง ขุดไอเดียจากคำถามคนดู และอันดับแฟนคลับ VIP (ฟรี 0 โทเคน)') + `
   <div class="m-bar">
-    <span class="chip ac" style="padding:5px 11px;font-size:12.5px">${E(ibViewLbl)}</span>
-    ${IB_Q ? `<span class="m-pill on" id="ib-tq">เฉพาะคำถาม (?) ×</span>` : ''}
-    ${IB_REQ ? `<span class="m-pill on" id="ib-treq">คำขอจากคนดู ×</span>` : ''}
-    ${IB_VIP ? `<span class="m-pill on" id="ib-tvip">★ VIP แฟนประจำ ×</span>` : ''}
-    <span class="m-pill ${!IB_P?'on':''}" data-ibp="">ทุกช่อง <span class="n">${all.length||''}</span></span>
-    ${[['tiktok','TikTok'],['instagram','Instagram'],['facebook','Facebook'],['youtube','YouTube']].map(([k,l])=>`<span class="m-pill ${IB_P===k?'on':''}" data-ibp="${k}">${plogo(k,14)} ${l} <span class="n">${byPlat[k]||''}</span></span>`).join('')}
+    <div class="pm-dd">
+      <button type="button" class="pm-dd-btn ${IB_DD==='view'?'open':''} ${(IB_VIEW!=='list'||IB_F!=='open')?'has-f':''}" data-ibdd="view">${svg('chats')} มุมมอง: <b>${E(ibViewLbl)}</b> <span class="n">${ibViewCnt}</span> <span class="chev">▾</span></button>
+      ${IB_DD==='view' ? `<div class="pm-dd-menu">
+        <button type="button" class="pm-dd-it ${IB_VIEW==='list'&&IB_F==='open'?'on':''}" data-ibf="open">${svg('chats')} ยังไม่ตอบ <span class="bd">${openCnt}</span></button>
+        <button type="button" class="pm-dd-it ${IB_VIEW==='list'&&IB_F==='all'?'on':''}" data-ibf="all">${svg('inbox')} ทั้งหมด <span class="bd">${all.length}</span></button>
+        <div class="pm-dd-sep"></div>
+        <button type="button" class="pm-dd-it ${IB_VIEW==='miner'?'on':''}" data-ibv="miner">${svg('bulb')} ขุดไอเดียจากคนดู <span class="bd">${mined.length}</span></button>
+        <button type="button" class="pm-dd-it ${IB_VIEW==='viplb'?'on':''}" data-ibv="viplb">${svg('trophy')} อันดับแฟนคลับ VIP <span class="bd">${fans.length}</span></button>
+      </div>` : ''}
+    </div>
+    <div class="pm-dd">
+      <button type="button" class="pm-dd-btn ${IB_DD==='plat'?'open':''} ${IB_P?'has-f':''}" data-ibdd="plat">${IB_P ? plogo(IB_P,14) : svg('globe')} ช่องทาง: <b>${E(ibPlatLbl)}</b> <span class="n">${ibPlatCnt}</span> <span class="chev">▾</span></button>
+      ${IB_DD==='plat' ? `<div class="pm-dd-menu">
+        <button type="button" class="pm-dd-it ${!IB_P?'on':''}" data-ibp="">${svg('globe')} ทุกช่อง <span class="bd">${all.length}</span></button>
+        <div class="pm-dd-sep"></div>
+        ${[['tiktok','TikTok'],['instagram','Instagram'],['facebook','Facebook'],['youtube','YouTube']].map(([k,l])=>`<button type="button" class="pm-dd-it ${IB_P===k?'on':''}" data-ibp="${k}">${plogo(k,15)} ${l} <span class="bd">${byPlat[k]||0}</span></button>`).join('')}
+      </div>` : ''}
+    </div>
+    <div class="pm-dd">
+      <button type="button" class="pm-dd-btn ${IB_DD==='flt'?'open':''} ${ibFltCnt?'has-f':''}" data-ibdd="flt">${svg('search')} ตัวกรอง${ibFltCnt ? ` <span class="n">${ibFltCnt}</span>` : ''} <span class="chev">▾</span></button>
+      ${IB_DD==='flt' ? `<div class="pm-dd-menu">
+        <button type="button" class="pm-dd-it ${IB_Q?'on':''}" id="ib-tq">${IB_Q ? '✓' : '○'} เฉพาะคำถาม (?)</button>
+        <button type="button" class="pm-dd-it ${IB_REQ?'on':''}" id="ib-treq">${IB_REQ ? '✓' : '○'} คำขอจากคนดู</button>
+        <button type="button" class="pm-dd-it ${IB_VIP?'on':''}" id="ib-tvip">${IB_VIP ? '✓' : '○'} ★ VIP แฟนประจำ</button>
+        ${ibFltCnt ? '<div class="pm-dd-sep"></div><button type="button" class="pm-dd-it" id="ib-fclr">ล้างตัวกรองทั้งหมด</button>' : ''}
+      </div>` : ''}
+    </div>
     <span style="flex:1"></span>
     <button type="button" class="ghost" id="cm-reload" style="padding:5px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap">${svg('download')} ${IB_P ? 'ดึงคอมเมนต์ ' + IB_P.toUpperCase() : 'ดึงคอมเมนต์จริง'}</button>
   </div>
@@ -1013,16 +1099,22 @@ W.inbox = function(){
       if (btn) btn.disabled = false;
     }
   };
-  $('page').querySelectorAll('[data-ibf]').forEach(el => el.onclick = () => { IB_VIEW = 'list'; IB_F = el.dataset.ibf; IB_SEL = 0; renderPage(); });
-  $('page').querySelectorAll('[data-ibv]').forEach(el => el.onclick = () => { IB_VIEW = el.dataset.ibv; renderPage(); });
-  $('page').querySelectorAll('[data-ibp]').forEach(el => el.onclick = () => {
-    const k = el.dataset.ibp;
-    IB_P = !k ? '' : (IB_P === k ? '' : k);
+  $('page').querySelectorAll('[data-ibdd]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    IB_DD = (IB_DD === b.dataset.ibdd) ? '' : b.dataset.ibdd;
     renderPage();
   });
-  if ($('ib-tq')) $('ib-tq').onclick = () => { IB_Q = !IB_Q; renderPage(); };
-  if ($('ib-treq')) $('ib-treq').onclick = () => { IB_REQ = !IB_REQ; renderPage(); };
-  if ($('ib-tvip')) $('ib-tvip').onclick = () => { IB_VIP = !IB_VIP; renderPage(); };
+  $('page').querySelectorAll('[data-ibf]').forEach(el => el.onclick = e => { e.stopPropagation(); IB_VIEW = 'list'; IB_F = el.dataset.ibf; IB_SEL = 0; IB_DD = ''; renderPage(); });
+  $('page').querySelectorAll('[data-ibv]').forEach(el => el.onclick = e => { e.stopPropagation(); IB_VIEW = el.dataset.ibv; IB_DD = ''; renderPage(); });
+  $('page').querySelectorAll('[data-ibp]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    IB_P = el.dataset.ibp || '';
+    IB_DD = ''; renderPage();
+  });
+  if ($('ib-tq')) $('ib-tq').onclick = e => { e.stopPropagation(); IB_VIEW = 'list'; IB_Q = !IB_Q; renderPage(); };
+  if ($('ib-treq')) $('ib-treq').onclick = e => { e.stopPropagation(); IB_VIEW = 'list'; IB_REQ = !IB_REQ; renderPage(); };
+  if ($('ib-tvip')) $('ib-tvip').onclick = e => { e.stopPropagation(); IB_VIEW = 'list'; IB_VIP = !IB_VIP; renderPage(); };
+  if ($('ib-fclr')) $('ib-fclr').onclick = e => { e.stopPropagation(); IB_Q = false; IB_REQ = false; IB_VIP = false; IB_DD = ''; renderPage(); };
   if ($('ib-srch')) $('ib-srch').oninput = e => {
     IB_SEARCH = e.target.value; renderPage();
     const el = $('ib-srch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
