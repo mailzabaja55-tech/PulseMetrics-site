@@ -723,7 +723,7 @@ function openUploadClipModal() {
       <div style="display:flex;align-items:center;gap:8px">
         <span style="width:34px;height:34px;border-radius:10px;background:rgba(16,185,129,.16);color:#10b981;display:grid;place-items:center">${svg('upload')}</span>
         <div>
-          <b style="font-size:16px">ลงคลิปวิดีโอ (ลากวางหรือเลือกไฟล์จากโฟลเดอร์)</b>
+          <b style="font-size:16px">เลือกไฟล์คลิปวิดีโอ (ลากวางหรือเลือกจากโฟลเดอร์)</b>
           <div class="dim" style="font-size:12px">รองรับ .MP4, .MOV, .MKV, .WEBM</div>
         </div>
       </div>
@@ -925,11 +925,13 @@ R.post = function(){
         <h3>${svg('check-circle')} ตรวจก่อนลง &amp; บันทึกเข้าฐานข้อมูล</h3>
         ${checks.map(([ok,t])=>`<div style="font-size:13px;margin-top:5px;color:${ok?'var(--ok)':'var(--warn)'}">${ok?'✓':'•'} ${E(t)}</div>`).join('')}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-          <button type="button" id="p-open-up" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:0">${svg('upload')} ลงคลิป${PF_FILE ? ' ✓' : ''}</button>
+          <button type="button" class="ghost" id="p-open-up" style="${PF_FILE ? 'border-color:var(--ok);color:var(--ok)' : ''}">${svg('file')} เลือกไฟล์คลิป${PF_FILE ? ' ✓' : ''}</button>
+          <button type="button" id="p-publish-now" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:0">${svg('upload')} ลงคลิป (${PF.plats.length} ช่อง)</button>
           <button type="button" id="p-save-cal">${svg('calendar')} บันทึกใส่ปฏิทิน (${PF.plats.length} ช่อง)</button>
           <button type="button" class="ghost" id="p-save-pub">${svg('check-circle')} บันทึกเป็นคลิปที่ลงแล้ว</button>
         </div>
         ${PF_FILE ? `<div class="dim" style="font-size:12px;margin-top:8px">ไฟล์ที่เลือกไว้: <b style="color:var(--ok)">${E(PF_FILE.name)}</b> (${(PF_FILE.size/1048576).toFixed(1)} MB)</div>` : ''}
+        <div id="p-up-st" style="font-size:12.5px;margin-top:8px;display:none"></div>
       </div>
 
       <div class="card">
@@ -1050,6 +1052,65 @@ W.post = function(){
     PF.batchOpen = false; toast(`จัดคิวลงปฏิทินเรียบร้อย ${okN}/${lines.length} คลิป ✓`, 'ok'); loadPostsAndCalendar(true);
   };
   if ($('p-open-up')) $('p-open-up').onclick = openUploadClipModal;
+  if ($('p-publish-now')) $('p-publish-now').onclick = async () => {
+    if (!PF_FILE) {
+      toast('กรุณาเลือกไฟล์คลิปก่อนลงคลิปครับ', 'warn');
+      openUploadClipModal();
+      return;
+    }
+    if (!PF.plats.length) return toast('เลือกอย่างน้อย 1 แพลตฟอร์มก่อนครับ', 'warn');
+    const title = (PF.title || '').trim() || PF_FILE.name.replace(/\.[^.]+$/, '');
+    const btn = $('p-publish-now'), st = $('p-up-st');
+    const msgs = [];
+    btn.disabled = true;
+    if (st) { st.style.display = 'block'; st.innerHTML = '<span style="color:var(--ac-ink)">กำลังดำเนินการลงคลิป…</span>'; }
+    try {
+      const wantsYt = PF.plats.includes('youtube');
+      const otherPlats = PF.plats.filter(p => p !== 'youtube');
+
+      // 1) Direct YouTube upload on Desktop app (or open YouTube Studio on web demo)
+      if (wantsYt) {
+        if (!window.PM_DEMO) {
+          if (st) st.innerHTML = '<span style="color:var(--ac-ink)">กำลังอัปโหลดไฟล์วิดีโอขึ้น YouTube… กรุณารอสักครู่</span>';
+          const fd = new FormData();
+          fd.append('file', PF_FILE, PF_FILE.name);
+          fd.append('title', title);
+          fd.append('description', [PF.desc, PF.tags].filter(Boolean).join('\n\n'));
+          fd.append('tags', PF.tags || '');
+          fd.append('privacy', 'public');
+          const resp = await fetch('/api/upload/youtube', { method: 'POST', body: fd });
+          const r = await resp.json();
+          if (r && r.ok) {
+            msgs.push(`<span style="color:var(--ok)">✓ อัปโหลดขึ้น YouTube สำเร็จ ${r.video_url ? `<a href="${E(r.video_url)}" target="_blank" rel="noopener" style="color:var(--ok);text-decoration:underline">${E(r.video_url)}</a>` : ''}</span>`);
+          } else {
+            msgs.push(`<span style="color:var(--bad)">✗ YouTube: ${E((r && r.error) || 'อัปโหลดไม่สำเร็จ')}</span>`);
+          }
+        } else {
+          otherPlats.unshift('youtube');
+        }
+      }
+
+      // 2) Copy caption & open real upload studio for TikTok / Facebook / Instagram (and YouTube on web)
+      if (otherPlats.length) {
+        const cap = buildClipCaption(otherPlats[0]);
+        if (cap) await copyTextSafe(cap);
+        for (const pl of otherPlats) {
+          window.open(UP_STUDIO_URLS[pl] || 'https://studio.youtube.com/', '_blank', 'noopener');
+        }
+        const names = otherPlats.map(p => PLAT_NAME[p] || p).join(', ');
+        msgs.push(`<span style="color:var(--ok)">✓ คัดลอกแคปชันและเปิดหน้าลงคลิป ${E(names)} แล้ว</span>`);
+      }
+
+      if (st) st.innerHTML = msgs.join('<br>');
+      toast('ดำเนินการลงคลิปเรียบร้อย ✓', 'ok');
+      if (wantsYt && !window.PM_DEMO) loadPostsAndCalendar(true);
+    } catch (e) {
+      if (st) st.innerHTML = `<span style="color:var(--bad)">✗ เกิดข้อผิดพลาด: ${E(String(e))}</span>`;
+      toast('ลงคลิปไม่สำเร็จ', 'bad');
+    } finally {
+      btn.disabled = false;
+    }
+  };
   if ($('p-save-cal')) $('p-save-cal').onclick = async () => {
     if (!PF.title.trim()) return toast('กรุณาใส่ชื่อคลิปก่อนครับ', 'warn');
     if (!PF.plats.length) return toast('เลือกอย่างน้อย 1 แพลตฟอร์มก่อนครับ', 'warn');
