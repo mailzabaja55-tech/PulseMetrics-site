@@ -682,7 +682,7 @@ const POST_PRESETS_DEF = [
   {name:'โปรโมชัน / แคมเปญ', tags:'#โปรโมชัน #สินค้าดี #รีวิวของดี', fb:'สนใจรายละเอียดทักแชทได้เลยครับ'},
 ];
 let PF = {title:'', desc:'', tags:'', fb:'', plats:['tiktok','facebook','youtube'], date:todayIso(), time:'19:00', url:'/site', fp:'tiktok', batchOpen:false, adaptOpen:false, prEdit:false};
-let PF_FILE = null, PF_FILE_URL = '';
+let PF_FILE = null, PF_FILE_URL = '', PF_UP_MSG = '';
 
 const UP_STUDIO_URLS = {
   youtube: 'https://studio.youtube.com/channel/UC/videos/upload?d=ud',
@@ -933,7 +933,7 @@ R.post = function(){
           <button type="button" class="ghost" id="p-save-pub">${svg('check-circle')} บันทึกเป็นคลิปที่ลงแล้ว</button>
         </div>
         ${PF_FILE ? `<div class="dim" style="font-size:12px;margin-top:8px">ไฟล์ที่เลือกไว้: <b style="color:var(--ok)">${E(PF_FILE.name)}</b> (${(PF_FILE.size/1048576).toFixed(1)} MB)</div>` : ''}
-        <div id="p-up-st" style="font-size:12.5px;margin-top:8px;display:none"></div>
+        <div id="p-up-st" style="font-size:12.5px;margin-top:8px;${PF_UP_MSG ? 'padding:9px 11px;border-radius:10px;background:var(--surf3);border:1px solid var(--bd)' : 'display:none'}">${PF_UP_MSG}</div>
       </div>
 
       <div class="card">
@@ -1054,7 +1054,7 @@ W.post = function(){
     PF.batchOpen = false; toast(`จัดคิวลงปฏิทินเรียบร้อย ${okN}/${lines.length} คลิป ✓`, 'ok'); loadPostsAndCalendar(true);
   };
   if ($('p-open-up')) $('p-open-up').onclick = openUploadClipModal;
-  if ($('p-publish-now')) $('p-publish-now').onclick = async () => {
+  if ($('p-publish-now')) $('p-publish-now').onclick = () => {
     if (!PF_FILE) {
       toast('กรุณาเลือกไฟล์คลิปก่อนยืนยันลงคลิปครับ', 'warn');
       openUploadClipModal();
@@ -1068,19 +1068,64 @@ W.post = function(){
     }
     if (!PF.plats.length) return toast('กรุณาติ๊กเลือกอย่างน้อย 1 แพลตฟอร์มก่อนครับ', 'warn');
     const platNames = PF.plats.map(p => PLAT_NAME[p] || p).join(', ');
-    if (!confirm(`ยืนยันการลงคลิปจริงใช่ไหม?\n\n• ไฟล์คลิป: ${PF_FILE.name} (${(PF_FILE.size/1048576).toFixed(1)} MB)\n• ชื่อคลิป: ${title}\n• แพลตฟอร์ม: ${platNames}\n• กำหนดเวลา: ${thDate(PF.date)} เวลา ${PF.time}`)) return;
-    const btn = $('p-publish-now'), st = $('p-up-st');
-    const msgs = [];
-    btn.disabled = true;
-    if (st) { st.style.display = 'block'; st.innerHTML = '<span style="color:var(--ac-ink)">กำลังดำเนินการลงคลิป…</span>'; }
-    try {
-      const wantsYt = PF.plats.includes('youtube');
-      const otherPlats = PF.plats.filter(p => p !== 'youtube');
+    const sizeMb = (PF_FILE.size / 1048576).toFixed(1);
+    openModal(`
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px">
+        <b style="font-size:16px">${svg('check-circle')} ยืนยันการลงคลิปจริง</b>
+        <button type="button" class="ghost" id="cf-no" style="padding:4px 10px">ยกเลิก</button>
+      </div>
+      <div style="padding:12px 14px;border-radius:12px;background:var(--surf3);border:1px solid var(--bd);font-size:13px;display:grid;gap:6px;margin-bottom:14px">
+        <div><span class="dim">ไฟล์คลิป:</span> <b>${E(PF_FILE.name)}</b> (${sizeMb} MB)</div>
+        <div><span class="dim">ชื่อคลิป:</span> <b>${E(title)}</b></div>
+        <div><span class="dim">แพลตฟอร์ม (${PF.plats.length} ช่อง):</span> <b>${E(platNames)}</b></div>
+        <div><span class="dim">กำหนดลง:</span> <b>${thDate(PF.date)} เวลา ${E(PF.time)}</b></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button type="button" class="ghost" id="cf-cancel">ยกเลิก</button>
+        <button type="button" id="cf-yes" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:0">${svg('upload')} ยืนยันลงคลิปเลย</button>
+      </div>
+    `);
+    const doClose = () => closeModal();
+    if ($('cf-no')) $('cf-no').onclick = doClose;
+    if ($('cf-cancel')) $('cf-cancel').onclick = doClose;
+    if ($('cf-yes')) $('cf-yes').onclick = async () => {
+      closeModal();
+      const btn = $('p-publish-now'), st = $('p-up-st');
+      const setSt = (html) => {
+        PF_UP_MSG = html;
+        if (st) {
+          st.style.display = 'block';
+          st.style.padding = '9px 11px';
+          st.style.borderRadius = '10px';
+          st.style.background = 'var(--surf3)';
+          st.style.border = '1px solid var(--bd)';
+          st.innerHTML = html;
+        }
+      };
+      const msgs = [];
+      if (btn) btn.disabled = true;
+      setSt('<span style="color:var(--ac-ink)">กำลังดำเนินการลงคลิป…</span>');
+      try {
+        const wantsYt = PF.plats.includes('youtube');
+        const otherPlats = PF.plats.filter(p => p !== 'youtube');
 
-      // 1) Direct YouTube upload on Desktop app (or open YouTube Studio on web demo)
-      if (wantsYt) {
-        if (!window.PM_DEMO) {
-          if (st) st.innerHTML = '<span style="color:var(--ac-ink)">กำลังอัปโหลดไฟล์วิดีโอขึ้น YouTube… กรุณารอสักครู่</span>';
+        // Open non-YouTube upload pages immediately inside user gesture so popup blockers allow them
+        const openedLinks = [];
+        const studioList = window.PM_DEMO ? PF.plats.slice() : otherPlats;
+        if (studioList.length) {
+          const cap = buildClipCaption(studioList[0]);
+          if (cap) copyTextSafe(cap);
+          for (const pl of studioList) {
+            const u = UP_STUDIO_URLS[pl] || 'https://studio.youtube.com/';
+            try { window.open(u, '_blank', 'noopener'); } catch(e) {}
+            openedLinks.push(`<a href="${E(u)}" target="_blank" rel="noopener" style="color:var(--ac-ink);text-decoration:underline;margin-right:8px">${E(PLAT_NAME[pl] || pl)}</a>`);
+          }
+          msgs.push(`<span style="color:var(--ok)">✓ คัดลอกแคปชันแล้ว · เปิดหน้าลงคลิป: ${openedLinks.join(' ')}</span>`);
+        }
+
+        // Direct YouTube upload on Desktop app
+        if (wantsYt && !window.PM_DEMO) {
+          setSt('<span style="color:var(--ac-ink)">กำลังอัปโหลดไฟล์วิดีโอขึ้น YouTube… กรุณารอสักครู่</span>');
           const fd = new FormData();
           fd.append('file', PF_FILE, PF_FILE.name);
           fd.append('title', title);
@@ -1088,37 +1133,33 @@ W.post = function(){
           fd.append('tags', PF.tags || '');
           fd.append('privacy', 'public');
           const resp = await fetch('/api/upload/youtube', { method: 'POST', body: fd });
-          const r = await resp.json();
-          if (r && r.ok) {
-            msgs.push(`<span style="color:var(--ok)">✓ อัปโหลดขึ้น YouTube สำเร็จ ${r.video_url ? `<a href="${E(r.video_url)}" target="_blank" rel="noopener" style="color:var(--ok);text-decoration:underline">${E(r.video_url)}</a>` : ''}</span>`);
+          const rawTxt = await resp.text();
+          let r = null;
+          try { r = JSON.parse(rawTxt); } catch(e) {}
+          if (resp.status === 404) {
+            msgs.unshift('<span style="color:var(--warn)">⚠ กรุณาปิดแล้วเปิดแอป PulseMetrics ใหม่ 1 ครั้ง เพื่อเปิดใช้ระบบอัปโหลด YouTube ตรงจากแอป</span>');
+          } else if (r && r.ok) {
+            msgs.unshift(`<span style="color:var(--ok)">✓ อัปโหลดขึ้น YouTube สำเร็จแล้ว ${r.video_url ? `<a href="${E(r.video_url)}" target="_blank" rel="noopener" style="color:var(--ok);text-decoration:underline">${E(r.video_url)}</a>` : ''}</span>`);
           } else {
-            msgs.push(`<span style="color:var(--bad)">✗ YouTube: ${E((r && r.error) || 'อัปโหลดไม่สำเร็จ')}</span>`);
+            msgs.unshift(`<span style="color:var(--bad)">✗ YouTube: ${E((r && r.error) || rawTxt.slice(0, 140) || 'อัปโหลดไม่สำเร็จ')}</span>`);
           }
-        } else {
-          otherPlats.unshift('youtube');
         }
-      }
 
-      // 2) Copy caption & open real upload studio for TikTok / Facebook / Instagram (and YouTube on web)
-      if (otherPlats.length) {
-        const cap = buildClipCaption(otherPlats[0]);
-        if (cap) await copyTextSafe(cap);
-        for (const pl of otherPlats) {
-          window.open(UP_STUDIO_URLS[pl] || 'https://studio.youtube.com/', '_blank', 'noopener');
+        // Also record into calendar as published so user sees it tracked
+        for (const pl of PF.plats) {
+          await api('/api/calendar', {method:'POST', body:{title, platform:pl, plan_date:PF.date, plan_time:PF.time, status:'published', target_url:PF.url||'/site'}});
         }
-        const names = otherPlats.map(p => PLAT_NAME[p] || p).join(', ');
-        msgs.push(`<span style="color:var(--ok)">✓ คัดลอกแคปชันและเปิดหน้าลงคลิป ${E(names)} แล้ว</span>`);
-      }
 
-      if (st) st.innerHTML = msgs.join('<br>');
-      toast('ดำเนินการลงคลิปเรียบร้อย ✓', 'ok');
-      if (wantsYt && !window.PM_DEMO) loadPostsAndCalendar(true);
-    } catch (e) {
-      if (st) st.innerHTML = `<span style="color:var(--bad)">✗ เกิดข้อผิดพลาด: ${E(String(e))}</span>`;
-      toast('ลงคลิปไม่สำเร็จ', 'bad');
-    } finally {
-      btn.disabled = false;
-    }
+        setSt(msgs.join('<br>'));
+        toast('ยืนยันลงคลิปเรียบร้อย ✓', 'ok');
+        loadPostsAndCalendar(true);
+      } catch (e) {
+        setSt(`<span style="color:var(--bad)">✗ เกิดข้อผิดพลาด: ${E(String(e))}</span>`);
+        toast('ลงคลิปไม่สำเร็จ', 'bad');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
   };
   if ($('p-save-cal')) $('p-save-cal').onclick = async () => {
     if (!PF.title.trim()) return toast('กรุณาใส่ชื่อคลิปก่อนครับ', 'warn');
@@ -1148,11 +1189,26 @@ W.post = function(){
     const r = await api('/api/calendar', {method:'POST', body:{action:'delete', id:+b.dataset.cdel}});
     if (r && r.ok) { toast('ลบรายการปฏิทินแล้ว', 'ok'); loadPostsAndCalendar(true); }
   });
-  $('page').querySelectorAll('[data-cdelday]').forEach(b => b.onclick = async () => {
+  $('page').querySelectorAll('[data-cdelday]').forEach(b => b.onclick = () => {
     const ds = b.dataset.cdelday, cnt = +b.dataset.cdelcnt || 0;
-    if (!confirm(`ลบคิวลงคลิปทั้งหมดในวันที่ ${thDate(ds)} (${cnt} รายการ) ใช่ไหม?`)) return;
-    const r = await api('/api/calendar', {method:'POST', body:{action:'delete_day', plan_date:ds}});
-    if (r && r.ok) { toast(`ลบคิววันที่ ${thDate(ds)} แล้ว ${cnt} รายการ ✓`, 'ok'); loadPostsAndCalendar(true); }
+    openModal(`
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+        <b style="font-size:15.5px">ยืนยันลบคิวลงคลิป</b>
+        <button type="button" class="ghost" id="cd-no" style="padding:4px 10px">ยกเลิก</button>
+      </div>
+      <div style="font-size:13.5px;margin-bottom:14px">ต้องการลบคิวลงคลิปทั้งหมดในวันที่ <b>${thDate(ds)}</b> (${cnt} รายการ) ใช่ไหม?</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="ghost" id="cd-cancel">ยกเลิก</button>
+        <button type="button" id="cd-yes" style="background:#dc2626;color:#fff;border:0">ลบทั้งหมด (${cnt} คิว)</button>
+      </div>
+    `);
+    if ($('cd-no')) $('cd-no').onclick = closeModal;
+    if ($('cd-cancel')) $('cd-cancel').onclick = closeModal;
+    if ($('cd-yes')) $('cd-yes').onclick = async () => {
+      closeModal();
+      const r = await api('/api/calendar', {method:'POST', body:{action:'delete_day', plan_date:ds}});
+      if (r && r.ok) { toast(`ลบคิววันที่ ${thDate(ds)} แล้ว ${cnt} รายการ ✓`, 'ok'); loadPostsAndCalendar(true); }
+    };
   });
 };
 

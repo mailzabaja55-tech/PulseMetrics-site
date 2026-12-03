@@ -3,6 +3,7 @@
  * so visitors on GitHub Pages experience the EXACT Desktop App 100% interactively!
  */
 (function () {
+  window.PM_DEMO = true;
   const IS_PRIV = !!window.PM_PRIVATE_MODE;
   const STORE_KEY = IS_PRIV ? 'pm_private_v32' : 'pm_live_demo_v31';
   const today = new Date();
