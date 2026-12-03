@@ -681,7 +681,7 @@ const POST_PRESETS_DEF = [
   {name:'โปรโมชัน / แคมเปญ', tags:'#โปรโมชัน #สินค้าดี #รีวิวของดี', fb:'สนใจรายละเอียดทักแชทได้เลยครับ'},
 ];
 let PF = {title:'', desc:'', tags:'', fb:'', plats:[], date:todayIso(), time:'19:00', url:'/site', fp:'tiktok', batchOpen:false, adaptOpen:false, prEdit:false};
-let PF_FILE = null, PF_FILE_URL = '', PF_UP_MSG = '', _pfLoadedWs = 0;
+let PF_FILE = null, PF_FILE_URL = '', PF_COVER = null, PF_COVER_URL = '', PF_UP_MSG = '', _pfLoadedWs = 0;
 
 function hydratePostPrefs() {
   const curWsId = (APP.me && APP.me.workspace_id) || 1;
@@ -714,6 +714,95 @@ function clearClipFile() {
   if (PF_FILE_URL) { try { URL.revokeObjectURL(PF_FILE_URL); } catch(e){} }
   PF_FILE = null;
   PF_FILE_URL = '';
+}
+
+function setCoverFile(file) {
+  if (!file) return;
+  if (PF_COVER_URL) { try { URL.revokeObjectURL(PF_COVER_URL); } catch(e){} }
+  PF_COVER = file;
+  PF_COVER_URL = URL.createObjectURL(file);
+}
+
+function clearCoverFile() {
+  if (PF_COVER_URL) { try { URL.revokeObjectURL(PF_COVER_URL); } catch(e){} }
+  PF_COVER = null;
+  PF_COVER_URL = '';
+}
+
+function openCoverModal() {
+  const sizeKb = PF_COVER ? (PF_COVER.size >= 1048576 ? (PF_COVER.size / 1048576).toFixed(1) + ' MB' : Math.round(PF_COVER.size / 1024) + ' KB') : '';
+  openModal(`
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="width:34px;height:34px;border-radius:10px;background:var(--ac-soft);color:var(--ac-ink);display:grid;place-items:center">${svg('file')}</span>
+        <div>
+          <b style="font-size:16px">ใส่ปกคลิป (ลากวางหรือเลือกภาพปกจากโฟลเดอร์)</b>
+          <div class="dim" style="font-size:12px">รองรับ .JPG, .PNG, .WEBP · ใช้ได้ทั้ง TikTok, Facebook, Instagram และ YouTube</div>
+        </div>
+      </div>
+      <button type="button" class="ghost" id="cov-close" style="padding:5px 10px">ปิด</button>
+    </div>
+
+    <input type="file" id="cov-file-in" accept="image/*,.jpg,.jpeg,.png,.webp" style="display:none">
+
+    <div id="cov-drop" style="border:2px dashed ${PF_COVER ? 'var(--ok)' : 'var(--ac-bd)'};border-radius:14px;padding:${PF_COVER ? '12px' : '26px 18px'};text-align:center;cursor:pointer;background:${PF_COVER ? 'var(--surf3)' : 'var(--surf2)'};transition:border-color .15s,background .15s">
+      ${PF_COVER ? `
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;text-align:left">
+          <img id="cov-img" src="${PF_COVER_URL}" alt="" style="width:120px;max-height:190px;object-fit:cover;border-radius:10px;border:1px solid var(--bd);flex:none">
+          <div style="flex:1;min-width:200px">
+            <div style="font-weight:800;font-size:14px;word-break:break-word">${E(PF_COVER.name)}</div>
+            <div id="cov-meta" class="dim" style="font-size:12px;margin:4px 0 10px">ขนาด ${sizeKb}</div>
+            <div style="display:flex;gap:7px;flex-wrap:wrap">
+              <button type="button" class="ghost" id="cov-pick-btn" style="padding:5px 11px;font-size:12px">เปลี่ยนภาพปก</button>
+              <button type="button" class="ghost" id="cov-clear-btn" style="padding:5px 11px;font-size:12px;color:var(--bad)">เอาภาพปกออก</button>
+            </div>
+            <div class="dim" style="font-size:11.5px;margin-top:8px">หรือลากไฟล์ภาพใหม่มาวางทับกรอบนี้ได้เลย</div>
+          </div>
+        </div>
+      ` : `
+        <div style="width:48px;height:48px;margin:0 auto 10px;border-radius:14px;background:var(--ac-soft);color:var(--ac-ink);display:grid;place-items:center">${svg('upload')}</div>
+        <div style="font-weight:800;font-size:15px;margin-bottom:4px">ลากภาพปกคลิปมาวางที่นี่</div>
+        <div class="dim" style="font-size:12.5px;margin-bottom:12px">หรือคลิกปุ่มด้านล่างเพื่อเลือกภาพจากโฟลเดอร์ (.JPG, .PNG, .WEBP)</div>
+        <button type="button" id="cov-pick-btn" style="padding:8px 16px">${svg('upload')} เลือกภาพปกจากโฟลเดอร์</button>
+      `}
+    </div>
+  `);
+
+  const fileIn = $('cov-file-in');
+  const drop = $('cov-drop');
+  if ($('cov-close')) $('cov-close').onclick = () => { closeModal(); renderPage(); };
+  const triggerPick = (e) => { if (e) e.stopPropagation(); if (fileIn) fileIn.click(); };
+  if ($('cov-pick-btn')) $('cov-pick-btn').onclick = triggerPick;
+  if ($('cov-clear-btn')) $('cov-clear-btn').onclick = (e) => { e.stopPropagation(); clearCoverFile(); openCoverModal(); };
+  if (drop) {
+    drop.onclick = (e) => { if (e.target.closest('button')) return; triggerPick(e); };
+    drop.ondragover = (e) => { e.preventDefault(); drop.style.borderColor = 'var(--ok)'; drop.style.background = 'var(--ok-soft)'; };
+    drop.ondragleave = () => { drop.style.borderColor = PF_COVER ? 'var(--ok)' : 'var(--ac-bd)'; drop.style.background = PF_COVER ? 'var(--surf3)' : 'var(--surf2)'; };
+    drop.ondrop = (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!f) return;
+      setCoverFile(f);
+      openCoverModal();
+      toast('เลือกภาพปก "' + f.name + '" แล้ว ✓', 'ok');
+    };
+  }
+  if (fileIn) {
+    fileIn.onchange = () => {
+      const f = fileIn.files && fileIn.files[0];
+      if (!f) return;
+      setCoverFile(f);
+      openCoverModal();
+      toast('เลือกภาพปก "' + f.name + '" แล้ว ✓', 'ok');
+    };
+  }
+  const img = $('cov-img');
+  if (img && PF_COVER) {
+    img.onload = () => {
+      const m = $('cov-meta');
+      if (m && img.naturalWidth && img.naturalHeight) m.textContent = `ขนาด ${sizeKb} · ${img.naturalWidth}×${img.naturalHeight}`;
+    };
+  }
 }
 
 function buildClipCaption(plat) {
@@ -938,11 +1027,15 @@ R.post = function(){
         ${checks.map(([ok,t])=>`<div style="font-size:13px;margin-top:5px;color:${ok?'var(--ok)':'var(--warn)'}">${ok?'✓':'•'} ${E(t)}</div>`).join('')}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           <button type="button" class="ghost" id="p-open-up" style="${PF_FILE ? 'border-color:var(--ok);color:var(--ok)' : ''}">${svg('file')} เลือกไฟล์คลิป${PF_FILE ? ' ✓' : ''}</button>
+          <button type="button" class="ghost" id="p-open-cov" style="${PF_COVER ? 'border-color:var(--ok);color:var(--ok)' : ''}">${svg('upload')} ใส่ปกคลิป${PF_COVER ? ' ✓' : ''}</button>
           <button type="button" id="p-publish-now" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:0;opacity:${readyToPost ? '1' : '.68'}">${svg('check-circle')} ยืนยันลงคลิป (${PF.plats.length} ช่อง)</button>
           <button type="button" id="p-save-cal">${svg('calendar')} บันทึกใส่ปฏิทิน (${PF.plats.length} ช่อง)</button>
           <button type="button" class="ghost" id="p-save-pub">${svg('check-circle')} บันทึกเป็นคลิปที่ลงแล้ว</button>
         </div>
-        ${PF_FILE ? `<div class="dim" style="font-size:12px;margin-top:8px">ไฟล์ที่เลือกไว้: <b style="color:var(--ok)">${E(PF_FILE.name)}</b> (${(PF_FILE.size/1048576).toFixed(1)} MB)</div>` : ''}
+        ${(PF_FILE || PF_COVER) ? `<div class="dim" style="font-size:12px;margin-top:8px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+          ${PF_FILE ? `<span>ไฟล์คลิป: <b style="color:var(--ok)">${E(PF_FILE.name)}</b> (${(PF_FILE.size/1048576).toFixed(1)} MB)</span>` : ''}
+          ${PF_COVER ? `<span style="display:inline-flex;align-items:center;gap:5px"><img src="${PF_COVER_URL}" alt="" style="width:20px;height:26px;object-fit:cover;border-radius:4px;border:1px solid var(--bd)"> ปกคลิป: <b style="color:var(--ok)">${E(PF_COVER.name)}</b></span>` : ''}
+        </div>` : ''}
         <div id="p-up-st" style="font-size:12.5px;margin-top:8px;${PF_UP_MSG ? 'padding:9px 11px;border-radius:10px;background:var(--surf3);border:1px solid var(--bd)' : 'display:none'}">${PF_UP_MSG}</div>
       </div>
 
@@ -1066,6 +1159,7 @@ W.post = function(){
     PF.batchOpen = false; toast(`จัดคิวลงปฏิทินเรียบร้อย ${okN}/${lines.length} คลิป ✓`, 'ok'); loadPostsAndCalendar(true);
   };
   if ($('p-open-up')) $('p-open-up').onclick = openUploadClipModal;
+  if ($('p-open-cov')) $('p-open-cov').onclick = openCoverModal;
   if ($('p-publish-now')) $('p-publish-now').onclick = () => {
     if (!PF_FILE) {
       toast('กรุณาเลือกไฟล์คลิปก่อนยืนยันลงคลิปครับ', 'warn');
@@ -1088,6 +1182,7 @@ W.post = function(){
       </div>
       <div style="padding:12px 14px;border-radius:12px;background:var(--surf3);border:1px solid var(--bd);font-size:13px;display:grid;gap:6px;margin-bottom:12px">
         <div><span class="dim">ไฟล์คลิป:</span> <b>${E(PF_FILE.name)}</b> (${sizeMb} MB)</div>
+        <div><span class="dim">ปกคลิป:</span> <b>${PF_COVER ? E(PF_COVER.name) : 'ใช้เฟรมจากวิดีโอ (ไม่ได้ใส่ปกแยก)'}</b></div>
         <div><span class="dim">ชื่อคลิป:</span> <b>${E(title)}</b></div>
         <div><span class="dim">แพลตฟอร์ม (${PF.plats.length} ช่อง):</span> <b>${E(platNames)}</b></div>
         <div style="margin-top:4px;padding-top:8px;border-top:1px dashed var(--bd);display:flex;gap:14px;flex-wrap:wrap;align-items:center">
@@ -1161,6 +1256,7 @@ W.post = function(){
         setSt('<b style="color:var(--ac-ink)">⏳ กำลังส่งไฟล์เข้าคิวอัปโหลดอัตโนมัติ…</b>');
         const fd = new FormData();
         fd.append('file', PF_FILE, PF_FILE.name);
+        if (PF_COVER) fd.append('cover', PF_COVER, PF_COVER.name);
         fd.append('title', title);
         fd.append('description', PF.desc || '');
         fd.append('tags', PF.tags || '');
