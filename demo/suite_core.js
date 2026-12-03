@@ -940,7 +940,7 @@ function renderThemePanel(){
     ${radio('dark','มืด (Dark)')}${radio('pink','สว่าง (Light)')}
     ${mode==='custom'?`<div class="dim" style="font-size:11.5px;margin:4px 0">ตอนนี้ใช้ธีม: ${E(curObj.name)} (เลือกที่ตั้งค่า)</div>`:''}
     <div class="th-f" style="margin-top:6px">
-      <button type="button" class="th-q" id="th-mini">${prefs.mini?'ขยายแถบซ้าย':'ย่อแถบซ้าย'}</button>
+      <button type="button" class="th-q" id="th-mini">${prefs.rail_pin?'ย่อแถบซ้าย':'ขยายแถบซ้าย'}</button>
     </div>
     <div class="dim" style="font-size:11px;margin-top:8px">ธีมอื่น สีกำหนดเอง ฟอนต์ ขนาด → <a href="#" id="th-more">ตั้งค่า › หน้าตาแอป</a></div>`;
   $('thpanel').querySelectorAll('[data-mode]').forEach(b => b.onclick = e => {
@@ -1103,9 +1103,16 @@ window.PM = {
 };
 
 // ---------- Shell Event Listeners ----------
-$('navtog').onclick = () => { prefs.rail_pin = !prefs.rail_pin; applyPrefs(); toast(prefs.rail_pin ? 'ปักหมุดแถบเมนูหลักแล้ว' : 'โหมดหดเป็นไอคอน (Hover เพื่อขยาย)', 'ok'); };
+const toggleLeftNav = () => {
+  if (window.innerWidth <= 920) { $('nav').classList.toggle('open'); return; }
+  prefs.rail_pin = !prefs.rail_pin;
+  applyPrefs();
+  toast(prefs.rail_pin ? 'ขยายแถบเมนูซ้ายแล้ว' : 'ย่อแถบเมนูซ้ายเป็นไอคอนแล้ว', 'ok');
+};
+$('navtog').onclick = toggleLeftNav;
+if ($('sb-logo-btn')) $('sb-logo-btn').onclick = toggleLeftNav;
 if ($('subtog')) $('subtog').onclick = () => { prefs.sub_open = !(prefs.sub_open !== false); applyPrefs(); };
-$('mtog').onclick = () => $('nav').classList.toggle('open');
+$('mtog').onclick = toggleLeftNav;
 $('btn-refresh').onclick = () => {
   toast('กำลังรีเฟรชหน้าแอปและข้อมูลล่าสุด…', 'ok');
   try {

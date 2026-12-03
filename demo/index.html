@@ -54,7 +54,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ac-bd);border-co
 ::-webkit-scrollbar-track{background:transparent}
 svg.ic{display:inline-block!important;width:17px;height:17px;flex:none;vertical-align:-.18em}
 
-/* Unified Collapsible Icon Rail (56px -> 256px on hover/pin) with Nested Sub-Menus */
+/* Unified Collapsible Icon Rail (56px <-> 256px on click only — no hover pop-open) */
 :root{--rail-w:56px;--rail-exp:256px}
 .app{
   display:flex;min-height:100vh;padding-left:var(--rail-w);
@@ -62,7 +62,7 @@ svg.ic{display:inline-block!important;width:17px;height:17px;flex:none;vertical-
 }
 html.nav-pinned .app{padding-left:var(--rail-exp)}
 
-/* 1) Collapsible Icon-only Sidebar (Supabase Studio Rail) */
+/* 1) Collapsible Icon-only Sidebar (Click-only Toggle) */
 nav#nav.sb-rail{
   position:fixed;top:0;left:0;bottom:0;width:var(--rail-w);z-index:62;
   background:var(--surf3);border-right:1px solid var(--bd);
@@ -70,22 +70,21 @@ nav#nav.sb-rail{
   transition:width .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease;
 }
 html[data-theme="supabase"] nav#nav.sb-rail{background:#141414;border-right-color:#262626}
-nav#nav.sb-rail:hover,html.nav-pinned nav#nav.sb-rail{
-  width:var(--rail-exp);box-shadow:10px 0 34px rgba(0,0,0,.42);
+html.nav-pinned nav#nav.sb-rail{
+  width:var(--rail-exp);box-shadow:none;
 }
-html.nav-pinned nav#nav.sb-rail{box-shadow:none}
 
 .sb-brand{
   height:52px;padding:0 11px;display:flex;align-items:center;gap:10px;
   border-bottom:1px solid var(--bd);flex:none;white-space:nowrap;
 }
 .sb-logo{
-  width:34px;height:34px;border-radius:9px;flex:none;display:grid;place-items:center;
+  width:34px;height:34px;border-radius:9px;flex:none;display:grid;place-items:center;cursor:pointer;
   background:var(--ac-soft);color:var(--ac-ink);border:1px solid var(--ac-bd);
   box-shadow:0 0 14px rgba(16,185,129,.22);
 }
 .sb-btx{min-width:0;flex:1;opacity:0;transform:translateX(-6px);transition:opacity .16s ease,transform .16s ease}
-nav#nav.sb-rail:hover .sb-btx,html.nav-pinned nav#nav.sb-rail .sb-btx{opacity:1;transform:none}
+html.nav-pinned nav#nav.sb-rail .sb-btx{opacity:1;transform:none}
 .sb-btx b{display:block;font-size:14.5px;line-height:1.15;font-weight:800;color:var(--tx)}
 .sb-btx small{display:block;font-size:10.5px;color:var(--ac-ink);font-weight:600}
 #navtog{
@@ -93,7 +92,7 @@ nav#nav.sb-rail:hover .sb-btx,html.nav-pinned nav#nav.sb-rail .sb-btx{opacity:1;
   border:1px solid var(--bd);background:transparent;color:var(--dim);
   display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .16s ease,color .14s,border-color .14s;
 }
-nav#nav.sb-rail:hover #navtog,html.nav-pinned nav#nav.sb-rail #navtog{opacity:1;pointer-events:auto}
+html.nav-pinned nav#nav.sb-rail #navtog{opacity:1;pointer-events:auto}
 #navtog:hover,html.nav-pinned #navtog{color:var(--ac-ink);border-color:var(--ac-bd);background:var(--ac-soft)}
 
 .sb-list{
@@ -106,7 +105,7 @@ nav#nav.sb-rail:hover #navtog,html.nav-pinned nav#nav.sb-rail #navtog{opacity:1;
   padding:6px 10px 2px;font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;
   color:var(--dim);white-space:nowrap;opacity:0;height:0;overflow:hidden;transition:opacity .16s ease,height .16s ease;
 }
-nav#nav.sb-rail:hover .sb-glabel,html.nav-pinned nav#nav.sb-rail .sb-glabel{opacity:1;height:22px}
+html.nav-pinned nav#nav.sb-rail .sb-glabel{opacity:1;height:22px}
 
 nav#nav.sb-rail a{
   position:relative;display:flex;align-items:center;gap:11px;
@@ -119,7 +118,7 @@ nav#nav.sb-rail a .sb-lbl{
   flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
   opacity:0;transform:translateX(-4px);transition:opacity .16s ease,transform .16s ease;
 }
-nav#nav.sb-rail:hover a .sb-lbl,html.nav-pinned nav#nav.sb-rail a .sb-lbl{opacity:1;transform:none}
+html.nav-pinned nav#nav.sb-rail a .sb-lbl{opacity:1;transform:none}
 nav#nav.sb-rail a:hover{background:var(--surf2);color:var(--tx)}
 nav#nav.sb-rail a:hover svg.ic{color:var(--tx);transform:scale(1.06)}
 nav#nav.sb-rail a.on{background:var(--ac-soft);color:var(--ac-ink);font-weight:700}
@@ -132,7 +131,7 @@ nav#nav.sb-rail a.on::before{
   font-size:10.5px;line-height:17px;min-width:18px;text-align:center;padding:0 5px;font-weight:800;flex:none;
 }
 /* Compact dot indicator when rail is collapsed */
-nav#nav.sb-rail:not(:hover):not(.is-pinned) a .nbadge{
+nav#nav.sb-rail:not(.is-pinned) a .nbadge{
   position:absolute;top:5px;right:6px;min-width:8px;width:8px;height:8px;padding:0;font-size:0;line-height:0;
   box-shadow:0 0 0 2px var(--surf3);
 }
@@ -147,9 +146,9 @@ html.focus-on .nbadge,html.focus-on #bell-n{display:none!important}
 }
 .sb-act:hover{border-color:var(--ac-bd);color:var(--ac-ink);background:var(--ac-soft)}
 .sb-act .sb-lbl{opacity:0;transition:opacity .16s ease}
-nav#nav.sb-rail:hover .sb-act .sb-lbl,html.nav-pinned nav#nav.sb-rail .sb-act .sb-lbl{opacity:1}
+html.nav-pinned nav#nav.sb-rail .sb-act .sb-lbl{opacity:1}
 .foot-meta{text-align:center;font-size:10.5px;color:var(--dim);white-space:nowrap;opacity:0;height:0;overflow:hidden;transition:opacity .16s}
-nav#nav.sb-rail:hover .foot-meta,html.nav-pinned nav#nav.sb-rail .foot-meta{opacity:1;height:16px}
+html.nav-pinned nav#nav.sb-rail .foot-meta{opacity:1;height:16px}
 
 /* 2) Nested Sub-Menus inside Main Sidebar (replaces separate second sidebar) */
 aside#subnav.sb-sub{display:none!important}
@@ -159,7 +158,7 @@ aside#subnav.sb-sub{display:none!important}
   opacity:0;transition:opacity .16s ease,transform .2s cubic-bezier(.22,1,.36,1),background .14s,color .14s;
 }
 .sb-chev svg{width:13px;height:13px}
-nav#nav.sb-rail:hover .sb-chev,html.nav-pinned nav#nav.sb-rail .sb-chev,nav#nav.sb-rail.open .sb-chev{opacity:1}
+html.nav-pinned nav#nav.sb-rail .sb-chev,nav#nav.sb-rail.open .sb-chev{opacity:1}
 .sb-chev:hover{background:var(--surf);color:var(--ac-ink)}
 .sb-chev.open{transform:rotate(180deg);color:var(--ac-ink)}
 nav#nav.sb-rail a .nbadge + .sb-chev{margin-left:2px}
@@ -168,7 +167,7 @@ nav#nav.sb-rail a .nbadge + .sb-chev{margin-left:2px}
   margin:2px 0 6px 19px;padding:2px 0 2px 9px;border-left:1.5px solid var(--bd);
   display:flex;flex-direction:column;gap:2px;
 }
-nav#nav.sb-rail:not(:hover):not(.is-pinned):not(.open) .sb-subwrap{display:none!important}
+nav#nav.sb-rail:not(.is-pinned):not(.open) .sb-subwrap{display:none!important}
 .sb-subgrp{
   padding:5px 8px 2px;font-size:10px;font-weight:700;letter-spacing:.45px;
   color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -197,7 +196,7 @@ nav#nav.sb-rail:not(:hover):not(.is-pinned):not(.open) .sb-subwrap{display:none!
 /* Main area */
 main{flex:1;min-width:0;padding:16px 24px 24px;position:relative}
 .top-row{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding-bottom:0;border-bottom:0;flex-wrap:wrap;padding-right:100px}
-#mtog{display:none;width:38px;height:38px;padding:0;place-items:center}
+#mtog{display:inline-grid;width:30px;height:30px;padding:0;place-items:center;border-radius:8px}
 #mailWstabs{display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none}
 #mailWstabs::-webkit-scrollbar{display:none}
 .wstab{
@@ -851,9 +850,9 @@ html:root[data-theme="pink"]{--ac:#2563eb;--on-ac:#ffffff;--ac-ink:#1d4ed8;--ac-
 <div class="app">
   <nav id="nav" class="sb-rail" aria-label="เมนูหลัก">
     <div class="sb-brand">
-      <div class="sb-logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+      <div class="sb-logo" id="sb-logo-btn" role="button" tabindex="0" title="ขยาย / ย่อแถบเมนู"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
       <div class="sb-btx"><b id="brand-name">PulseMetrics</b><small id="brand-sub">Studio Emerald</small></div>
-      <button type="button" id="navtog" title="ปักหมุด / ย่อแถบไอคอน"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+      <button type="button" id="navtog" title="ย่อ / ขยายแถบเมนู"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg></button>
     </div>
     <div id="nav-items" class="sb-list"></div>
     <div class="sb-foot">
@@ -910,11 +909,11 @@ html:root[data-theme="pink"]{--ac:#2563eb;--on-ac:#ffffff;--ac-ink:#1d4ed8;--ac-
 <div id="mailToasts"></div>
 <div id="chartTip"></div>
 <script src="../site-config.js"></script>
-<script src="./real-snapshot.js?v=435"></script>
-<script src="./demo-engine.js?v=435"></script>
-<script src="./theme_fx.js?v=435"></script>
-<script src="./suite_core.js?v=435"></script>
-<script src="./suite_pages.js?v=435"></script>
-<script src="./suite_ops.js?v=435"></script>
+<script src="./real-snapshot.js?v=436"></script>
+<script src="./demo-engine.js?v=436"></script>
+<script src="./theme_fx.js?v=436"></script>
+<script src="./suite_core.js?v=436"></script>
+<script src="./suite_pages.js?v=436"></script>
+<script src="./suite_ops.js?v=436"></script>
 </body>
 </html>
