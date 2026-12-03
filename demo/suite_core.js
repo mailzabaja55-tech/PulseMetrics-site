@@ -727,7 +727,6 @@ function getSubNavModel(tabKey = curTab){
           {id:'home:spikes', ic:'flame', label:'คลิปกำลังพุ่ง', on:hs==='spikes'},
         ]},
         {label:'คำสั่งด่วน', items:[
-          {id:'home:mail_sync', ic:'download', label:'ซิงก์จาก Mail (1 คลิก)'},
           {id:'home:layout', ic:'settings', label:'จัดหน้านี้'},
         ]},
       ],
@@ -826,10 +825,7 @@ function handleSubAction(act){
     return;
   }
   if (ns === 'home') {
-    if (val === 'mail_sync') {
-      if (prefs.homeSub !== 'kpis') { prefs.homeSub = 'kpis'; savePrefs(); renderPage(); }
-      setTimeout(() => { if ($('home-mail-sync')) $('home-mail-sync').click(); }, 30);
-    } else if (val === 'layout') {
+    if (val === 'layout') {
       if (prefs.homeSub !== 'overview') { prefs.homeSub = 'overview'; savePrefs(); renderPage(); }
       setTimeout(() => { if ($('h-layout-btn')) $('h-layout-btn').click(); }, 30);
     } else {
@@ -1231,6 +1227,7 @@ window.PM_BOOT = async function(){
       APP.me = me.user;
       APP.workspaces = me.workspaces || [];
       APP.requireLogin = !!me.require_login;
+      if (me.public_base) APP.publicBase = me.public_base;
       if (me.brand) APP.brand = Object.assign(APP.brand, me.brand);
       applyPrefs();
     }

@@ -412,7 +412,6 @@ R.home = function(){
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <div><b style="font-size:17px">สถิติ &amp; ดึงข้อมูลแต่ละแพลตฟอร์ม</b> <div class="dim" style="font-size:12.5px">YouTube · TikTok · Facebook · Instagram · เว็บไซต์ · Google GA4</div></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button type="button" class="ghost" id="home-mail-sync" ${busy?'disabled':''} style="padding:5px 10px;font-size:12px">${svg('download')} ซิงก์ข้อมูลจริงจาก Mail</button>
         <button type="button" class="ghost" id="home-cfg-ga4" style="padding:5px 10px;font-size:12px">${plogo('ga4',15)} ตั้งค่า GA4</button>
         <button type="button" id="sync-all-live" ${busy?'disabled':''} style="padding:5px 11px;font-size:12px">${svg('refresh')} ${busy?'กำลังดึงข้อมูล…':'ดึงข้อมูลทั้งหมด'}</button>
       </div>
