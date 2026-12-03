@@ -681,8 +681,18 @@ const POST_PRESETS_DEF = [
   {name:'รีวิว / สอนใช้งาน', tags:'#รีวิว #สอนใช้ #เทคนิคดีๆ', fb:'เซฟเก็บไว้ดูตอนใช้งานจริงได้เลยครับ'},
   {name:'โปรโมชัน / แคมเปญ', tags:'#โปรโมชัน #สินค้าดี #รีวิวของดี', fb:'สนใจรายละเอียดทักแชทได้เลยครับ'},
 ];
-let PF = {title:'', desc:'', tags:'', fb:'', plats:['tiktok','facebook','youtube'], date:todayIso(), time:'19:00', url:'/site', fp:'tiktok', batchOpen:false, adaptOpen:false, prEdit:false};
-let PF_FILE = null, PF_FILE_URL = '', PF_UP_MSG = '';
+let PF = {title:'', desc:'', tags:'', fb:'', plats:[], date:todayIso(), time:'19:00', url:'/site', fp:'tiktok', batchOpen:false, adaptOpen:false, prEdit:false};
+let PF_FILE = null, PF_FILE_URL = '', PF_UP_MSG = '', _pfLoadedWs = 0;
+
+function hydratePostPrefs() {
+  const curWsId = (APP.me && APP.me.workspace_id) || 1;
+  if (_pfLoadedWs === curWsId) return;
+  _pfLoadedWs = curWsId;
+  const savedPlats = lsGet('post_plats', null);
+  PF.plats = Array.isArray(savedPlats) ? savedPlats : [];
+  PF.time = lsGet('post_time', '19:00');
+  PF.fp = lsGet('post_fp', 'tiktok');
+}
 
 const UP_STUDIO_URLS = {
   youtube: 'https://studio.youtube.com/channel/UC/videos/upload?d=ud',
@@ -808,6 +818,7 @@ function openUploadClipModal() {
 }
 
 R.post = function(){
+  hydratePostPrefs();
   const presets = lsGet('post_presets', POST_PRESETS_DEF);
   const fold = !!prefs.postFold;
   const calView = prefs.calView || 'week';
@@ -1010,12 +1021,14 @@ W.post = function(){
   if ($('p-tags')) $('p-tags').oninput = e => { PF.tags = e.target.value; };
   if ($('p-fb')) $('p-fb').oninput = e => { PF.fb = e.target.value; };
   if ($('p-date')) $('p-date').onchange = e => { PF.date = e.target.value; renderPage(); };
-  if ($('p-time')) $('p-time').onchange = e => { PF.time = e.target.value; renderPage(); };
+  if ($('p-time')) $('p-time').onchange = e => { PF.time = e.target.value; lsSet('post_time', PF.time); renderPage(); };
   $('page').querySelectorAll('.p-pl').forEach(c => c.onchange = () => {
-    PF.plats = [...$('page').querySelectorAll('.p-pl:checked')].map(x => x.value); renderPage();
+    PF.plats = [...$('page').querySelectorAll('.p-pl:checked')].map(x => x.value);
+    lsSet('post_plats', PF.plats);
+    renderPage();
   });
-  $('page').querySelectorAll('[data-fp]').forEach(b => b.onclick = () => { PF.fp = b.dataset.fp; renderPage(); });
-  $('page').querySelectorAll('[data-ptm]').forEach(b => b.onclick = () => { PF.time = b.dataset.ptm; renderPage(); });
+  $('page').querySelectorAll('[data-fp]').forEach(b => b.onclick = () => { PF.fp = b.dataset.fp; lsSet('post_fp', PF.fp); renderPage(); });
+  $('page').querySelectorAll('[data-ptm]').forEach(b => b.onclick = () => { PF.time = b.dataset.ptm; lsSet('post_time', PF.time); renderPage(); });
   $('page').querySelectorAll('[data-cv]').forEach(b => b.onclick = () => { prefs.calView = b.dataset.cv; savePrefs(); renderPage(); });
   $('page').querySelectorAll('[data-filld]').forEach(b => b.onclick = () => {
     prefs.postFold = false; savePrefs(); PF.date = b.dataset.filld; renderPage();
