@@ -798,17 +798,17 @@ table tbody tr:hover td{background:var(--ac-soft)!important}
 .ln-in button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:42px;padding:0 16px;border-radius:12px;white-space:nowrap;flex:none;font-size:13px;font-weight:600}
 .ln-in button svg{width:15px;height:15px;flex:none}
 .ln-comp{position:relative;flex:none;background:var(--surf);border-top:1px solid var(--bd)}
-.ln-in.msgr{border-top:0;padding:8px 12px;gap:8px;width:100%;box-sizing:border-box}
+.ln-in.msgr{border-top:0;padding:8px 12px;gap:8px;width:100%;min-width:0;box-sizing:border-box}
 .ln-ico{width:36px!important;height:36px!important;padding:0!important;border-radius:50%!important;background:transparent!important;border:0!important;color:var(--ac)!important;box-shadow:none!important}
 .ln-ico:hover,.ln-ico.on{background:var(--ac-soft)!important}
-.ln-ico svg{width:20px!important;height:20px!important}
+.ln-ico svg{width:20px!important;height:20px!important;pointer-events:none}
 .ln-pill{flex:1;min-width:0;display:flex;align-items:center;gap:4px;background:var(--surf2);border:1px solid var(--bd);border-radius:22px;padding:3px 6px 3px 14px;transition:border-color .15s}
 .ln-pill:focus-within{border-color:var(--ac)}
-.ln-pill textarea{flex:1;min-height:34px!important;max-height:110px!important;padding:6px 0!important;border:0!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;outline:none!important;font-size:14px;line-height:1.45;resize:none}
+.ln-pill textarea{flex:1;min-width:0;width:100%;min-height:34px!important;max-height:110px!important;padding:6px 0!important;border:0!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;outline:none!important;font-size:14px;line-height:1.45;resize:none}
 .ln-emo{width:32px!important;height:32px!important;padding:0!important;border-radius:50%!important;background:transparent!important;border:0!important;color:var(--ac)!important;box-shadow:none!important;font-size:19px!important}
 .ln-emo:hover,.ln-emo.on{background:var(--ac-soft)!important}
-.ln-send{width:38px!important;height:38px!important;padding:0!important;border-radius:50%!important;background:var(--ac)!important;color:var(--on-ac)!important;border:0!important}
-.ln-send svg{width:17px!important;height:17px!important}
+.ln-send{width:38px!important;height:38px!important;flex:none!important;padding:0!important;border-radius:50%!important;background:var(--ac)!important;color:var(--on-ac)!important;border:0!important;cursor:pointer}
+.ln-send svg{width:17px!important;height:17px!important;pointer-events:none}
 .ln-att{display:flex;align-items:center;gap:10px;padding:8px 14px 4px;background:var(--surf)}
 .ln-att img{width:54px;height:54px;border-radius:10px;object-fit:cover;border:1px solid var(--bd)}
 .ln-pop{position:absolute;bottom:calc(100% + 6px);z-index:30;background:var(--surf);border:1px solid var(--bd);border-radius:14px;padding:10px;box-shadow:0 10px 28px rgba(0,0,0,.22)}
@@ -910,11 +910,11 @@ html:root[data-theme="pink"]{--ac:#2563eb;--on-ac:#ffffff;--ac-ink:#1d4ed8;--ac-
 <div id="mailToasts"></div>
 <div id="chartTip"></div>
 <script src="../site-config.js"></script>
-<script src="./real-snapshot.js?v=447"></script>
-<script src="./demo-engine.js?v=447"></script>
-<script src="./theme_fx.js?v=447"></script>
-<script src="./suite_core.js?v=447"></script>
-<script src="./suite_pages.js?v=447"></script>
-<script src="./suite_ops.js?v=447"></script>
+<script src="./real-snapshot.js?v=448"></script>
+<script src="./demo-engine.js?v=448"></script>
+<script src="./theme_fx.js?v=448"></script>
+<script src="./suite_core.js?v=448"></script>
+<script src="./suite_pages.js?v=448"></script>
+<script src="./suite_ops.js?v=448"></script>
 </body>
 </html>

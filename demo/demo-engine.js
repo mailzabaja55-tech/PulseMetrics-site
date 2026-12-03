@@ -541,12 +541,17 @@
     }
     if (path === '/api/connectors/browser/dm-send') {
       const lid = Number(body.lead_id || 0), txt = String(body.text || '').trim();
-      const l = DB.leads.find(x => x.id === lid);
+      const l = DB.leads.find(x => Number(x.id) === lid);
       if (l) {
-        DB.leadNotes[lid] = DB.leadNotes[lid] || [];
         const hasImg = body.image && typeof body.image === 'object';
-        DB.leadNotes[lid].unshift({ id: ++DB.nextId, author_name: curUser().name, note: (hasImg ? '[แนบรูปตัวอย่าง] ' : '') + (txt || '[รูปภาพ]'), created_at: nowStr() });
+        const showTxt = (hasImg ? '[แนบรูป] ' : '') + (txt || '[รูปภาพ]');
+        let msgs = [];
+        try { msgs = JSON.parse(l.thread_msgs_json || '[]'); if (!Array.isArray(msgs)) msgs = []; } catch (e) { msgs = []; }
+        msgs.push({ me: true, who: 'คุณ', text: showTxt, ts: Date.now() });
+        l.thread_msgs_json = JSON.stringify(msgs);
+        l.message = 'คุณ: ' + showTxt;
         if (l.stage === 'new') l.stage = 'talking';
+        l.unread_count = 0;
         l.updated_at = nowStr(); saveDB();
       }
       return jsonResp({ ok: true, message: 'โหมด Demo ออนไลน์ — จำลองการส่งข้อความเรียบร้อย ✓ (เวอร์ชันติดตั้งจริงจะส่งออกแพลตฟอร์มจริง)' });

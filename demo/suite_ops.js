@@ -470,7 +470,7 @@ function dmLine(rows, pins, quicks){
             <textarea rows="1" id="dmta-${sel.id}" data-dmta="${sel.id}" placeholder="Aa">${E(DM_DRAFT[sel.id] || '')}</textarea>
             <button type="button" class="ln-emo ${DM_POP === 'emoji' ? 'on' : ''}" data-dmemo="${sel.id}" title="แทรกอีโมจิ">${DM_IC_EMO}</button>
           </div>
-          <button type="button" class="ln-send" data-dmsend="${sel.id}" title="ส่ง (Ctrl+Enter)">${svg('send')}</button>
+          <button type="button" class="ln-send" data-dmsend="${sel.id}" title="ส่งข้อความ (กด Enter)">${svg('send')}</button>
         </div>
       </div>`;
   }
@@ -771,12 +771,13 @@ W.dm = function(){
     } else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
   };
   const doSendDm = async id => {
-    const ta = $('dmta-' + id);
+    const ta = $('dmta-' + id) || $('page').querySelector(`[data-dmta="${id}"]`) || $('page').querySelector('.ln-comp textarea');
     const text = (ta && ta.value || '').trim();
     const att = DM_FILE[id] || null;
     if (!text && !att) return toast('พิมพ์ข้อความหรือแนบรูปก่อนส่งครับ', 'warn');
-    const l = (APP.leads || []).find(x => x.id === id);
-    const ch = String((l && l.channel) || '').toLowerCase();
+    const l = (APP.leads || []).find(x => Number(x.id) === Number(id));
+    if (!l) return toast('ไม่พบห้องแชทนี้ ลองรีเฟรชหน้าอีกครั้งครับ', 'warn');
+    const ch = String(l.channel || '').toLowerCase();
     const canReal = ['tiktok', 'instagram', 'facebook', 'line'].includes(ch) && (l.external_id || /^https?:\/\//i.test(l.landing_page || ''));
     if (!canReal) return saveDmNote(id, text || `[แนบรูป: ${att.name}]`);
     const plName = {facebook:'Facebook', instagram:'Instagram', tiktok:'TikTok', line:'LINE OA'}[ch] || ch.toUpperCase();
@@ -800,30 +801,37 @@ W.dm = function(){
     if ($('dms-note')) $('dms-note').onclick = async () => { closeModal(); await saveDmNote(id, text); };
     if ($('dms-real')) $('dms-real').onclick = async () => {
       const btn = $('dms-real'); if (btn) { btn.disabled = true; btn.textContent = 'กำลังส่ง…'; }
-      let r;
-      if (att && att.file) {
-        const fd = new FormData();
-        fd.append('lead_id', String(id));
-        fd.append('text', text);
-        fd.append('image', att.file, att.name);
-        r = await api('/api/connectors/browser/dm-send', {method:'POST', body:fd});
-      } else {
-        r = await api('/api/connectors/browser/dm-send', {method:'POST', body:{lead_id:id, text}});
-      }
-      closeModal();
-      if (r && r.ok) {
-        toast(r.message || 'ส่งข้อความเรียบร้อย ✓', 'ok');
-        delete DM_DRAFT[id];
-        if (DM_FILE[id] && DM_FILE[id].url) try { URL.revokeObjectURL(DM_FILE[id].url); } catch(e){}
-        delete DM_FILE[id];
-        DM_SEL = id;
-        await loadLeads(true);
-      } else {
-        toast((r && r.error) || 'ส่งข้อความไม่สำเร็จ', 'warn');
+      toast(`กำลังส่งข้อความไปที่ ${plName}…`, 'ok');
+      try {
+        let r;
+        if (att && att.file) {
+          const fd = new FormData();
+          fd.append('lead_id', String(id));
+          fd.append('text', text);
+          fd.append('image', att.file, att.name);
+          r = await api('/api/connectors/browser/dm-send', {method:'POST', body:fd});
+        } else {
+          r = await api('/api/connectors/browser/dm-send', {method:'POST', body:{lead_id:id, text}});
+        }
+        closeModal();
+        if (r && r.ok) {
+          toast(r.message || 'ส่งข้อความเรียบร้อย ✓', 'ok');
+          delete DM_DRAFT[id];
+          if (DM_FILE[id] && DM_FILE[id].url) try { URL.revokeObjectURL(DM_FILE[id].url); } catch(e){}
+          delete DM_FILE[id];
+          delete APP.dmNotes[id];
+          DM_SEL = id;
+          await Promise.all([loadLeads(true), loadDmNotes(id, true)]);
+        } else {
+          toast((r && r.error) || 'ส่งข้อความไม่สำเร็จ', 'warn');
+        }
+      } catch (err) {
+        closeModal();
+        toast('ส่งข้อความไม่สำเร็จ: ' + String(err), 'warn');
       }
     };
   };
-  $('page').querySelectorAll('[data-dmsend]').forEach(b => b.onclick = () => doSendDm(+b.dataset.dmsend));
+  $('page').querySelectorAll('[data-dmsend]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); doSendDm(+b.dataset.dmsend); });
   $('page').querySelectorAll('[data-dmta]').forEach(ta => {
     ta.oninput = () => {
       DM_DRAFT[+ta.dataset.dmta] = ta.value;
@@ -848,7 +856,7 @@ W.dm = function(){
       }
     };
     ta.onkeydown = e => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doSendDm(+ta.dataset.dmta); }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSendDm(+ta.dataset.dmta); }
     };
   });
   $('page').querySelectorAll('[data-dmzoom]').forEach(im => im.onclick = () => {
@@ -983,7 +991,7 @@ function ibLine(rows, authorCnt, quicks){
             <textarea rows="1" id="ibta-${sel.id}" data-ibta="${sel.id}" placeholder="${sel.replied ? 'ตอบเพิ่ม หรือแก้ไขคำตอบ…' : 'Aa'}">${E(draftVal)}</textarea>
             <button type="button" class="ln-emo ${IB_POP === 'emoji' ? 'on' : ''}" data-ibemo="${sel.id}" title="แทรกอีโมจิ">${DM_IC_EMO}</button>
           </div>
-          <button type="button" class="ln-send" data-ibsend="${sel.id}" title="ส่งคำตอบ (Ctrl+Enter)">${svg('send')}</button>
+          <button type="button" class="ln-send" data-ibsend="${sel.id}" title="ส่งคำตอบ (กด Enter)">${svg('send')}</button>
         </div>
       </div>`;
   }
@@ -1175,9 +1183,10 @@ W.inbox = function(){
     } else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
   };
   const doSendIb = async id => {
-    const ta = $('ibta-' + id), reply_text = (ta && ta.value || '').trim();
+    const ta = $('ibta-' + id) || $('page').querySelector(`[data-ibta="${id}"]`) || $('page').querySelector('.ln-comp textarea');
+    const reply_text = (ta && ta.value || '').trim();
     if (!reply_text) return toast('กรุณาพิมพ์คำตอบก่อนส่งครับ', 'warn');
-    const c = (APP.comments || []).find(x => x.id === id);
+    const c = (APP.comments || []).find(x => Number(x.id) === Number(id));
     const pl = String((c && c.platform) || '').toLowerCase();
     const plName = {instagram:'Instagram', facebook:'Facebook', tiktok:'TikTok', youtube:'YouTube'}[pl] || pl.toUpperCase();
     const canReal = pl === 'instagram' && /^https?:\/\//i.test((c && c.source_url) || '');
@@ -1222,11 +1231,11 @@ W.inbox = function(){
       }
     };
   };
-  $('page').querySelectorAll('[data-ibsend]').forEach(b => b.onclick = () => doSendIb(+b.dataset.ibsend));
+  $('page').querySelectorAll('[data-ibsend]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); doSendIb(+b.dataset.ibsend); });
   $('page').querySelectorAll('[data-ibta]').forEach(ta => {
     ta.oninput = () => { IB_DRAFT[+ta.dataset.ibta] = ta.value; };
     ta.onkeydown = e => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doSendIb(+ta.dataset.ibta); }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSendIb(+ta.dataset.ibta); }
     };
   });
   $('page').querySelectorAll('[data-ibidea]').forEach(b => b.onclick = async e => {
