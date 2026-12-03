@@ -717,16 +717,14 @@ function buildClipCaption(plat) {
 }
 
 function openUploadClipModal() {
-  const isDemo = !!window.PM_DEMO;
   const sizeMb = PF_FILE ? (PF_FILE.size / 1048576).toFixed(1) : '';
-  const schedLabel = `${thDate(PF.date)} เวลา ${PF.time}`;
   openModal(`
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px">
       <div style="display:flex;align-items:center;gap:8px">
         <span style="width:34px;height:34px;border-radius:10px;background:rgba(16,185,129,.16);color:#10b981;display:grid;place-items:center">${svg('upload')}</span>
         <div>
           <b style="font-size:16px">ลงคลิปวิดีโอ (ลากวางหรือเลือกไฟล์จากโฟลเดอร์)</b>
-          <div class="dim" style="font-size:12px">รองรับ .MP4, .MOV, .MKV, .WEBM · อัปโหลดขึ้น YouTube ตรงจากแอป หรือเปิดหน้าลงคลิป 4 แพลตฟอร์ม</div>
+          <div class="dim" style="font-size:12px">รองรับ .MP4, .MOV, .MKV, .WEBM</div>
         </div>
       </div>
       <button type="button" class="ghost" id="up-close" style="padding:5px 10px">ปิด</button>
@@ -734,7 +732,7 @@ function openUploadClipModal() {
 
     <input type="file" id="up-file-in" accept="video/*,.mp4,.mov,.mkv,.webm,.m4v" style="display:none">
 
-    <div id="up-drop" style="border:2px dashed ${PF_FILE ? 'var(--ok)' : 'var(--ac-bd)'};border-radius:14px;padding:${PF_FILE ? '12px' : '26px 18px'};text-align:center;cursor:pointer;background:${PF_FILE ? 'var(--surf3)' : 'var(--surf2)'};transition:border-color .15s,background .15s;margin-bottom:12px">
+    <div id="up-drop" style="border:2px dashed ${PF_FILE ? 'var(--ok)' : 'var(--ac-bd)'};border-radius:14px;padding:${PF_FILE ? '12px' : '26px 18px'};text-align:center;cursor:pointer;background:${PF_FILE ? 'var(--surf3)' : 'var(--surf2)'};transition:border-color .15s,background .15s">
       ${PF_FILE ? `
         <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;text-align:left">
           <video id="up-vid" src="${PF_FILE_URL}" controls muted playsinline style="width:160px;max-height:190px;border-radius:10px;background:#000;flex:none"></video>
@@ -755,70 +753,15 @@ function openUploadClipModal() {
         <button type="button" id="up-pick-btn" style="padding:8px 16px">${svg('upload')} เลือกไฟล์จากโฟลเดอร์</button>
       `}
     </div>
-
-    <div style="display:grid;gap:10px;margin-bottom:12px">
-      <div>
-        <label style="font-size:12.5px">ชื่อคลิป / พาดหัวโพสต์</label>
-        <input id="up-title" value="${E(PF.title)}" placeholder="พิมพ์ชื่อคลิป (หรือระบบจะตั้งจากชื่อไฟล์ให้อัตโนมัติ)">
-      </div>
-      <div class="g2" style="gap:10px">
-        <div>
-          <label style="font-size:12.5px">คำอธิบาย</label>
-          <textarea id="up-desc" rows="2" placeholder="รายละเอียดคลิป...">${E(PF.desc)}</textarea>
-        </div>
-        <div>
-          <label style="font-size:12.5px">แฮชแท็ก</label>
-          <textarea id="up-tags" rows="2" placeholder="#คลิปสั้น #shorts #fyp">${E(PF.tags)}</textarea>
-        </div>
-      </div>
-      <div class="g2" style="gap:10px">
-        <div>
-          <label style="font-size:12.5px">การเผยแพร่ (YouTube)</label>
-          <select id="up-priv">
-            <option value="public">สาธารณะทันที (Public)</option>
-            <option value="unlisted">ไม่แสดงเป็นสาธารณะ (Unlisted)</option>
-            <option value="private">ส่วนตัว / ตรวจก่อน (Private)</option>
-            <option value="schedule">ตั้งเวลาเผยแพร่ (${E(schedLabel)})</option>
-          </select>
-        </div>
-        <div>
-          <label style="font-size:12.5px">สถานะ</label>
-          <div id="up-status" class="dim" style="font-size:12.5px;padding:8px 10px;border-radius:9px;background:var(--surf3);border:1px solid var(--bd)">${PF_FILE ? 'พร้อมลงคลิปแล้ว ✓' : 'รอเลือกไฟล์วิดีโอ...'}</div>
-        </div>
-      </div>
-    </div>
-
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:10px;border-top:1px solid var(--bd)">
-      ${!isDemo ? `<button type="button" id="up-yt-go" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff;border:0">${plogo('youtube',14)} อัปโหลดขึ้น YouTube ตรงจากแอป</button>` : `<span class="chip" style="font-size:11.5px">อัปโหลด API ตรงใช้งานบนแอป Desktop · บนเว็บใช้ปุ่มเปิดสตูดิโอด้านล่างได้ทันที</span>`}
-      <button type="button" class="ghost" id="up-mark-pub">${svg('check-circle')} บันทึกเป็นคลิปที่ลงแล้ว</button>
-    </div>
-
-    <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--bd)">
-      <div class="dim" style="font-size:12px;margin-bottom:6px">เปิดหน้าลงคลิปจริงพร้อมคัดลอกชื่อ + คำอธิบาย + แฮชแท็กอัตโนมัติ:</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button type="button" class="ghost" data-upopen="tiktok" style="padding:5px 10px;font-size:12px">${plogo('tiktok',14)} ลง TikTok Studio</button>
-        <button type="button" class="ghost" data-upopen="facebook" style="padding:5px 10px;font-size:12px">${plogo('facebook',14)} ลง Facebook Reels</button>
-        <button type="button" class="ghost" data-upopen="instagram" style="padding:5px 10px;font-size:12px">${plogo('instagram',14)} ลง Instagram</button>
-        <button type="button" class="ghost" data-upopen="youtube" style="padding:5px 10px;font-size:12px">${plogo('youtube',14)} เปิด YouTube Studio</button>
-      </div>
-    </div>
   `);
 
   const fileIn = $('up-file-in');
   const drop = $('up-drop');
-  const syncFields = () => {
-    if ($('up-title')) PF.title = $('up-title').value;
-    if ($('up-desc')) PF.desc = $('up-desc').value;
-    if ($('up-tags')) PF.tags = $('up-tags').value;
-  };
-  if ($('up-close')) $('up-close').onclick = () => { syncFields(); closeModal(); renderPage(); };
-  if ($('up-title')) $('up-title').oninput = syncFields;
-  if ($('up-desc')) $('up-desc').oninput = syncFields;
-  if ($('up-tags')) $('up-tags').oninput = syncFields;
+  if ($('up-close')) $('up-close').onclick = () => { closeModal(); renderPage(); };
 
   const triggerPick = (e) => { if (e) e.stopPropagation(); if (fileIn) fileIn.click(); };
   if ($('up-pick-btn')) $('up-pick-btn').onclick = triggerPick;
-  if ($('up-clear-btn')) $('up-clear-btn').onclick = (e) => { e.stopPropagation(); syncFields(); clearClipFile(); openUploadClipModal(); };
+  if ($('up-clear-btn')) $('up-clear-btn').onclick = (e) => { e.stopPropagation(); clearClipFile(); openUploadClipModal(); };
   if (drop) {
     drop.onclick = (e) => {
       if (e.target.closest('button') || e.target.closest('video')) return;
@@ -835,7 +778,6 @@ function openUploadClipModal() {
     };
     drop.ondrop = (e) => {
       e.preventDefault();
-      syncFields();
       const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (!f) return;
       setClipFile(f);
@@ -845,7 +787,6 @@ function openUploadClipModal() {
   }
   if (fileIn) {
     fileIn.onchange = () => {
-      syncFields();
       const f = fileIn.files && fileIn.files[0];
       if (!f) return;
       setClipFile(f);
@@ -864,69 +805,6 @@ function openUploadClipModal() {
       m.textContent = `ขนาด ${sizeMb} MB · ความยาว ${mm}:${ss}${res}`;
     };
   }
-  if ($('up-yt-go')) {
-    $('up-yt-go').onclick = async () => {
-      syncFields();
-      if (!PF_FILE) return toast('กรุณาลากไฟล์หรือเลือกไฟล์วิดีโอก่อนครับ', 'warn');
-      const title = (PF.title || '').trim() || PF_FILE.name.replace(/\.[^.]+$/, '');
-      const priv = $('up-priv') ? $('up-priv').value : 'public';
-      const st = $('up-status'), btn = $('up-yt-go');
-      btn.disabled = true;
-      if (st) st.innerHTML = '<span style="color:var(--ac-ink)">กำลังอัปโหลดวิดีโอขึ้น YouTube… กรุณารอสักครู่</span>';
-      try {
-        const fd = new FormData();
-        fd.append('file', PF_FILE, PF_FILE.name);
-        fd.append('title', title);
-        fd.append('description', [PF.desc, PF.tags].filter(Boolean).join('\n\n'));
-        fd.append('tags', PF.tags || '');
-        if (priv === 'schedule') {
-          fd.append('privacy', 'private');
-          fd.append('publish_at', `${PF.date}T${PF.time || '19:00'}:00+07:00`);
-        } else {
-          fd.append('privacy', priv);
-        }
-        const resp = await fetch('/api/upload/youtube', { method: 'POST', body: fd });
-        const r = await resp.json();
-        if (r && r.ok) {
-          if (st) st.innerHTML = `<span style="color:var(--ok)">✓ อัปโหลดสำเร็จ! ${r.video_url ? `<a href="${E(r.video_url)}" target="_blank" rel="noopener" style="color:var(--ok);text-decoration:underline">${E(r.video_url)}</a>` : ''}</span>`;
-          toast('อัปโหลดขึ้น YouTube สำเร็จแล้ว ✓', 'ok');
-          loadPostsAndCalendar(true);
-        } else {
-          if (st) st.innerHTML = `<span style="color:var(--bad)">✗ ${E((r && r.error) || 'อัปโหลดไม่สำเร็จ')}</span>`;
-          toast((r && r.error) || 'อัปโหลด YouTube ไม่สำเร็จ', 'bad');
-        }
-      } catch (e) {
-        if (st) st.innerHTML = `<span style="color:var(--bad)">✗ เชื่อมต่อไม่สำเร็จ: ${E(String(e))}</span>`;
-        toast('อัปโหลดไม่สำเร็จ', 'bad');
-      } finally {
-        btn.disabled = false;
-      }
-    };
-  }
-  if ($('up-mark-pub')) {
-    $('up-mark-pub').onclick = async () => {
-      syncFields();
-      const title = (PF.title || '').trim() || (PF_FILE ? PF_FILE.name.replace(/\.[^.]+$/, '') : '');
-      if (!title) return toast('กรุณาใส่ชื่อคลิปหรือเลือกไฟล์ก่อนครับ', 'warn');
-      const pl = PF.plats[0] || 'facebook';
-      const r = await api('/api/posts', {method:'POST', body:{title, platform:pl, category:'คลิปสั้น', views:0, leads_count:0}});
-      if (r && r.ok) {
-        toast('บันทึกคลิปลงฐานข้อมูลแล้ว ✓', 'ok');
-        closeModal();
-        PF.title = '';
-        clearClipFile();
-        loadPostsAndCalendar(true);
-      }
-    };
-  }
-  $('quoteBody').querySelectorAll('[data-upopen]').forEach(b => b.onclick = async () => {
-    syncFields();
-    const pl = b.dataset.upopen;
-    const cap = buildClipCaption(pl);
-    if (cap) await copyTextSafe(cap);
-    window.open(UP_STUDIO_URLS[pl] || 'https://studio.youtube.com/', '_blank', 'noopener');
-    toast(`คัดลอกแคปชันและเปิดหน้าลงคลิป ${PLAT_NAME[pl] || pl} แล้ว ✓`, 'ok');
-  });
 }
 
 R.post = function(){
@@ -1064,6 +942,7 @@ R.post = function(){
         </div>
         <div class="fp-wrap">
           <div class="fp-phone">
+            ${PF_FILE_URL ? `<video src="${PF_FILE_URL}" muted loop playsinline autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.88"></video>` : ''}
             <div class="fp-safe"></div>
             <div class="fp-top">${PLAT_NAME[PF.fp]}</div>
             <div class="fp-right"><span></span><span></span><span></span></div>
