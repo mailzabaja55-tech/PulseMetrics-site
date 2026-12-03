@@ -46,6 +46,52 @@ function sparkSvg(vals, col){
   return `<svg viewBox="0 0 ${Wd} ${Ht}" style="width:100%;height:28px;display:block;margin-top:6px"><path d="${ln}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="2.8" fill="${col}"/></svg>`;
 }
 
+function platUrl(plat){
+  const k = String(plat || '').toLowerCase();
+  const pu = (APP.dash && APP.dash.platform_urls) || {};
+  if (pu[k]) return pu[k];
+  const ws = (APP.dash && APP.dash.workspace) || APP.ws || {};
+  const posts = APP.posts.length ? APP.posts : ((APP.dash && APP.dash.top_posts) || []);
+  if (k === 'youtube') {
+    if (ws.yt_channel_id) return `https://www.youtube.com/channel/${ws.yt_channel_id}`;
+    const p = posts.find(x => (x.platform||'').toLowerCase() === 'youtube' && /^https?:\/\//i.test(x.source_url||''));
+    return p ? p.source_url : 'https://studio.youtube.com/';
+  }
+  if (k === 'tiktok') {
+    const p = posts.find(x => (x.platform||'').toLowerCase() === 'tiktok' && /tiktok\.com\/@[^/]+/i.test(x.source_url||''));
+    if (p) { const m = p.source_url.match(/(https?:\/\/[^/]*tiktok\.com\/@[^/?#]+)/i); if (m) return m[1]; }
+    return 'https://www.tiktok.com/tiktokstudio';
+  }
+  if (k === 'instagram') {
+    const p = posts.find(x => (x.platform||'').toLowerCase() === 'instagram' && /instagram\.com\/(?!reel\/|p\/)[^/?#]+/i.test(x.source_url||''));
+    if (p) { const m = p.source_url.match(/(https?:\/\/[^/]*instagram\.com\/[^/?#]+)/i); if (m) return m[1] + '/'; }
+    return 'https://www.instagram.com/';
+  }
+  if (k === 'facebook') {
+    if (ws.fb_page_id) return `https://www.facebook.com/${ws.fb_page_id}`;
+    return 'https://www.facebook.com/professional_dashboard/content/content_library/';
+  }
+  if (k === 'gsc') return ws.gsc_site_url ? `https://search.google.com/search-console?resource_id=${encodeURIComponent(ws.gsc_site_url)}` : 'https://search.google.com/search-console';
+  if (k === 'web' || k === 'website') return (ws.website_url && /^https?:\/\//i.test(ws.website_url)) ? ws.website_url : 'https://search.google.com/search-console';
+  if (k === 'ga4') return 'https://analytics.google.com/';
+  return '';
+}
+
+function platOpenLink(plat, label, extraStyle=''){
+  const u = platUrl(plat);
+  if (!u) return '';
+  return `<a href="${E(u)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:8px;border:1px solid var(--bd);background:var(--surf2);color:var(--tx);text-decoration:none;font-size:11.5px;font-weight:600;white-space:nowrap;${extraStyle}" title="เปิด ${E(PLAT_NAME[plat]||plat)} ในแท็บใหม่">${E(label || 'เปิดช่อง')} ↗</a>`;
+}
+
+function clipTitleHtml(p){
+  const t = E(p && p.title || '');
+  const u = (p && p.source_url || '').trim();
+  if (/^https?:\/\//i.test(u)) {
+    return `<a href="${E(u)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;font-weight:700" title="คลิกเปิดคลิปจริง ↗" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${t} <span style="opacity:.65;font-size:11px;font-weight:600">↗</span></a>`;
+  }
+  return `<b>${t}</b>`;
+}
+
 // ---------- Shared Live Data Loaders ----------
 async function loadDash(force=false){
   const key = rangeQuery();
@@ -374,8 +420,10 @@ R.home = function(){
     <div class="grid g3">
       ${perPlat.map(p => `<div class="card" style="padding:13px 15px;background:var(--surf3)">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
-          <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px">${plogo(p.k,19)} ${p.name}</span>
-          <button type="button" class="ghost" data-lsync="${p.k}" ${busy?'disabled':''} style="padding:2px 8px;font-size:11.5px">${busy===p.k?'กำลังซิงก์…':'ซิงก์'}</button>
+          <a href="${E(platUrl(p.k))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px;color:var(--tx);text-decoration:none" title="เปิดช่อง ${E(p.name)} ↗">${plogo(p.k,19)} ${p.name} <span class="dim" style="font-size:11px">↗</span></a>
+          <div style="display:inline-flex;align-items:center;gap:5px">
+            <button type="button" class="ghost" data-lsync="${p.k}" ${busy?'disabled':''} style="padding:2px 8px;font-size:11.5px">${busy===p.k?'กำลังซิงก์…':'ซิงก์'}</button>
+          </div>
         </div>
         <div style="font-size:23px;font-weight:800;margin-top:8px;font-variant-numeric:tabular-nums">${p.fol ? `${fmt(p.fol)} <span class="dim" style="font-size:12.5px;font-weight:500">ผู้ติดตาม</span>` : `${fmt(p.views)} <span class="dim" style="font-size:12.5px;font-weight:500">วิว</span>`}</div>
         <div class="dim" style="font-size:12px">${p.fol ? `${fmt(p.views)} วิว · ` : ''}${p.n} คลิป · วิวปกติ ${fmt(p.med)}</div>
@@ -383,7 +431,7 @@ R.home = function(){
       </div>`).join('')}
       <div class="card" style="padding:13px 15px;background:var(--surf3)">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
-          <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px">${plogo('web',19)} เว็บไซต์ (Search Console)</span>
+          <a href="${E(platUrl('gsc'))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px;color:var(--tx);text-decoration:none" title="เปิด Google Search Console ↗">${plogo('web',19)} เว็บไซต์ (Search Console) <span class="dim" style="font-size:11px">↗</span></a>
           <button type="button" class="ghost" data-lsync="gsc" ${busy?'disabled':''} style="padding:2px 8px;font-size:11.5px">ซิงก์</button>
         </div>
         <div style="font-size:23px;font-weight:800;margin-top:8px;font-variant-numeric:tabular-nums">${fmt(cur.gsc_impressions)} <span class="dim" style="font-size:12.5px;font-weight:500">เสิร์ชเจอ</span></div>
@@ -392,7 +440,7 @@ R.home = function(){
       </div>
       <div class="card" style="padding:13px 15px;background:var(--surf3)">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
-          <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px">${plogo('ga4',19)} Google GA4</span>
+          <a href="${E(platUrl('ga4'))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px;color:var(--tx);text-decoration:none" title="เปิด Google Analytics 4 ↗">${plogo('ga4',19)} Google GA4 <span class="dim" style="font-size:11px">↗</span></a>
           <button type="button" class="ghost" data-lsync="ga4" ${busy?'disabled':''} style="padding:2px 8px;font-size:11.5px">ซิงก์</button>
         </div>
         <div style="font-size:23px;font-weight:800;margin-top:8px;font-variant-numeric:tabular-nums">${fmt(cur.visitors)} <span class="dim" style="font-size:12.5px;font-weight:500">ผู้เข้าชม</span></div>
@@ -1056,9 +1104,12 @@ function renderStatsReportPane(){
         ${perPlatSim.map(p => {
           const pMax = Math.max(1, p.afterV);
           return `<div class="rp-pcard ${RP_PF===p.k?'on':''}" data-rppf="${p.k}">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:6px">
               <b style="display:inline-flex;align-items:center;gap:5px">${plogo(p.k,15)} ${p.name}</b>
-              <span class="chip ${p.nActs?'ac':''}" style="font-size:11px">มีผล ${p.nActs} ข้อ</span>
+              <div style="display:inline-flex;align-items:center;gap:5px">
+                <a href="${E(platUrl(p.k))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="dim" style="font-size:11px;text-decoration:none;padding:1px 5px;border-radius:6px;border:1px solid var(--bd)" title="เปิดช่อง ${E(p.name)} ↗">↗</a>
+                <span class="chip ${p.nActs?'ac':''}" style="font-size:11px">มีผล ${p.nActs} ข้อ</span>
+              </div>
             </div>
             <div style="font-size:14px;font-weight:800;margin-bottom:6px">${fmtK(p.baseV)} → <span style="color:#34d399">${fmtK(p.afterV)}</span> <span class="dim" style="font-size:11.5px;font-weight:500">/สัปดาห์</span></div>
             <div class="rp-track" style="height:7px"><div class="rp-base" style="width:${Math.round(100*p.baseV/pMax)}%"></div><div class="rp-gain" style="width:${Math.round(100*p.gainV/pMax)}%"></div></div>
@@ -1190,6 +1241,7 @@ R.stats = function(){
       </div>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      ${pf ? platOpenLink(pf, `เปิดช่อง ${stPlatLbl}`, 'padding:6px 11px;font-size:12px') : ''}
       <button type="button" class="ghost" id="st-sync" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:6px 12px;font-size:12px">${svg('refresh')} ซิงก์ทุกช่อง</button>
     </div>
   </div>
@@ -1203,21 +1255,26 @@ R.stats = function(){
   </div>
   <div class="card" style="margin-bottom:14px">
     <h3>🚀 คลิปที่วิวกำลังพุ่ง (5 อันดับแรก)</h3>
-    <div class="dim" style="margin-bottom:8px">เทียบกับยอดวิวปกติของช่อง (${fmt(medViews)} วิว/คลิป)</div>
+    <div class="dim" style="margin-bottom:8px">เทียบกับยอดวิวปกติของช่อง (${fmt(medViews)} วิว/คลิป) · คลิกชื่อคลิปเพื่อเปิดดูได้ทันที</div>
     ${top5.map((p,i)=>`<div class="row">
       <b style="min-width:24px;color:var(--ac)">#${i+1}</b>
       ${plogo(p.platform,17)}
-      <span class="t ell"><b>${E(p.title)}</b><div class="dim">${thDate(p.published_at)} · ${E(p.category||'ทั่วไป')}</div></span>
+      <span class="t ell">${clipTitleHtml(p)}<div class="dim">${thDate(p.published_at)} · ${E(p.category||'ทั่วไป')}</div></span>
       <span class="chip ok">${(Number(p.views||0)/medViews).toFixed(1)}× ปกติ</span>
       <b>${fmt(p.views)} วิว</b>
     </div>`).join('') || '<div class="dim">ยังไม่มีข้อมูลคลิป</div>'}
   </div>
   <div class="card">
-    <h3>${svg('trend')} แนวโน้มยอดวิว &amp; ผู้เข้าชม (${E(rng.compare_label||'')})</h3>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <h3 style="margin:0">${svg('trend')} แนวโน้มยอดวิว &amp; ผู้เข้าชม (${E(rng.compare_label||'')})</h3>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+        ${(pf ? PLAT_LIST.filter(x => x.k === pf) : PLAT_LIST).map(pl => `<a href="${E(platUrl(pl.k))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;border:1px solid var(--bd);background:var(--surf3);color:var(--tx2);text-decoration:none;font-size:11.5px;font-weight:600" title="เปิดช่อง ${E(pl.name)} ↗">${plogo(pl.k,13)} ${pl.name} ↗</a>`).join('')}
+      </div>
+    </div>
     ${multiLineChart(serCur.map(x=>x.label), [
-      {name:'Facebook Views', color:'#1877F2', vals:serCur.map(x=>Number(x.fb_views||0))},
-      {name:'YouTube Views', color:'#FF0000', vals:serCur.map(x=>Number(x.yt_views||0))},
-      {name:'ผู้เข้าชมเว็บ GA4', color:'#F59E0B', vals:serCur.map(x=>Number(x.visitors||0))},
+      {name:'Facebook Views', color:'#1877F2', url:platUrl('facebook'), vals:serCur.map(x=>Number(x.fb_views||0))},
+      {name:'YouTube Views', color:'#FF0000', url:platUrl('youtube'), vals:serCur.map(x=>Number(x.yt_views||0))},
+      {name:'ผู้เข้าชมเว็บ GA4', color:'#F59E0B', url:platUrl('ga4'), vals:serCur.map(x=>Number(x.visitors||0))},
       ...(serPrv.length ? [{name:'ช่วงก่อนหน้า', color:'#94a3b8', dash:true, vals:serCur.map((_,i)=>Number((serPrv[i]&&serPrv[i].visitors)||0))}] : []),
     ])}
   </div>` :
@@ -1260,7 +1317,7 @@ R.stats = function(){
       <h3>🎯 คลิปที่ต่ำกว่ายอดวิวปกติ (แนะนำปรับปก / ชื่อคลิป)</h3>
       ${weakRows.map(p => `<div class="row">
         ${plogo(p.platform,16)}
-        <div class="t ell"><b>${E(p.title)}</b><div class="dim">${fmt(p.views)} วิว (${(Number(p.views||0)/medViews).toFixed(1)}× ปกติ)</div></div>
+        <div class="t ell">${clipTitleHtml(p)}<div class="dim">${fmt(p.views)} วิว (${(Number(p.views||0)/medViews).toFixed(1)}× ปกติ)</div></div>
         <button type="button" class="ghost" data-abadd="${p.id}" style="padding:3px 9px;font-size:11.5px">+ เริ่มติดตาม A/B</button>
       </div>`).join('') || '<div class="dim">ยอดเยี่ยม! ไม่มีคลิปที่ต่ำกว่าเกณฑ์</div>'}
     </div>
@@ -1285,7 +1342,7 @@ R.stats = function(){
       </select>
     </div>
     <div style="overflow-x:auto"><table><thead><tr><th>แพลตฟอร์ม</th><th>ชื่อคลิป / โพสต์</th><th>วันที่ลง</th><th>ยอดวิว</th><th>เทียบปกติ</th><th>ลูกค้าทัก</th><th>ยอดขาย</th></tr></thead>
-    <tbody>${filtered.map(p=>`<tr><td>${plogo(p.platform,16)} ${E(PLAT_NAME[p.platform]||p.platform)}</td><td><b>${E(p.title)}</b><div class="dim">${E(p.category||'')}</div></td><td class="dim">${thDate(p.published_at)}</td><td><b>${fmt(p.views)}</b></td><td><span class="chip ${(Number(p.views||0)/medViews)>=1.5?'ok':''}">${(Number(p.views||0)/medViews).toFixed(1)}×</span></td><td>${fmt(p.effective_leads||p.leads_count)}</td><td><b>฿${fmt(p.revenue_thb)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="dim" style="text-align:center;padding:16px">ไม่พบข้อมูลคลิป</td></tr>'}</tbody></table></div>
+    <tbody>${filtered.map(p=>`<tr><td><a href="${E(platUrl(p.platform))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;color:inherit;text-decoration:none" title="เปิดช่อง ${E(PLAT_NAME[p.platform]||p.platform)} ↗">${plogo(p.platform,16)} ${E(PLAT_NAME[p.platform]||p.platform)}</a></td><td>${clipTitleHtml(p)}<div class="dim">${E(p.category||'')}</div></td><td class="dim">${thDate(p.published_at)}</td><td><b>${fmt(p.views)}</b></td><td><span class="chip ${(Number(p.views||0)/medViews)>=1.5?'ok':''}">${(Number(p.views||0)/medViews).toFixed(1)}×</span></td><td>${fmt(p.effective_leads||p.leads_count)}</td><td><b>฿${fmt(p.revenue_thb)}</b></td></tr>`).join('') || '<tr><td colspan="7" class="dim" style="text-align:center;padding:16px">ไม่พบข้อมูลคลิป</td></tr>'}</tbody></table></div>
   </div>`}`;
 };
 
@@ -1479,9 +1536,14 @@ R.marketing = function(){
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           ${mkPlatDd('plat')}
+          ${!isAll ? platOpenLink(pf, `เปิดช่อง ${plObj.name}`, 'height:38px;padding:0 12px;font-size:12.5px') : ''}
           <button type="button" class="ghost" id="mk-sync-pf" data-pf="${isAll?'all':pf}" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;height:38px;padding:0 13px;font-size:12.5px">${svg('refresh')} ${isAll ? 'ซิงก์ทุกช่อง' : `ซิงก์ ${E(plObj.name)}`}</button>
         </div>
       </div>
+      ${isAll ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:9px;border-top:1px solid var(--bd)">
+        <span class="dim" style="font-size:11.5px;margin-right:2px">เปิดช่องจริง:</span>
+        ${PLAT_LIST.map(pl => `<a href="${E(platUrl(pl.k))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;border:1px solid var(--bd);background:var(--surf3);color:var(--tx2);text-decoration:none;font-size:11.5px;font-weight:600">${plogo(pl.k,13)} ${pl.name} ↗</a>`).join('')}
+      </div>` : ''}
     </div>
     <div class="grid g4" style="margin-bottom:14px">
       <div class="card kpi"><div class="dim">ยอดวิวรวม (${isAll?'ทุกช่อง':E(plObj.name)})</div><div class="v">${fmt(totalV)}</div><span class="chip ac">${rows.length} คลิป</span></div>
@@ -1495,7 +1557,7 @@ R.marketing = function(){
         ${swipes.slice(0, 6).map(s => `<div class="row" style="flex-wrap:nowrap">
           ${isAll ? plogo(s.platform,16) : ''}
           <span class="chip ${s.x>=1.5?'ok':''}" style="flex:none">${s.x}× ปกติ</span>
-          <span class="t ell"><b>${E(s.title)}</b><div class="dim">${fmt(s.views)} วิว · ${thDate(s.published_at)}</div></span>
+          <span class="t ell">${clipTitleHtml(s)}<div class="dim">${fmt(s.views)} วิว · ${thDate(s.published_at)}</div></span>
           <button type="button" class="ghost" data-cpcta="${E(s.title)}" style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex:none;padding:4px 9px;font-size:11.5px">${svg('copy')} ใช้เป็นแบบ</button>
         </div>`).join('') || `<div class="dim">ยังไม่มีข้อมูลคลิปของ ${E(plObj.name)}</div>`}
       </div>
@@ -1560,7 +1622,7 @@ R.marketing = function(){
       const cta = CTA_LINES[i % CTA_LINES.length];
       return `<div class="row" style="flex-wrap:wrap">
         ${plogo(r.platform,17)}
-        <div class="t" style="min-width:200px"><b>${E(r.title)}</b><div style="font-size:13px;color:var(--ac-ink);margin-top:2px">📌 ${E(cta)}</div></div>
+        <div class="t" style="min-width:200px">${clipTitleHtml(r)}<div style="font-size:13px;color:var(--ac-ink);margin-top:2px">📌 ${E(cta)}</div></div>
         <button type="button" class="ghost" data-cpcta="${E(cta)}" style="padding:4px 10px;font-size:12px">${svg('copy')} คัดลอก CTA</button>
       </div>`;
     }).join('') || '<div class="dim">ยังไม่มีรายการคลิป</div>'}
@@ -1574,7 +1636,7 @@ R.marketing = function(){
     </div>
     ${swipes.map(s=>`<div class="row" style="flex-wrap:wrap">
       ${plogo(s.platform,17)}<span class="chip ok">${s.x}× ปกติ</span>
-      <span class="t"><b>${E(s.title)}</b><div class="dim">${fmt(s.views)} วิว · ${thDate(s.published_at)}</div></span>
+      <span class="t">${clipTitleHtml(s)}<div class="dim">${fmt(s.views)} วิว · ${thDate(s.published_at)}</div></span>
       <button type="button" class="ghost" data-cpcta="${E(s.title)}" style="padding:4px 9px;font-size:12px">${svg('copy')} ใช้เป็นแบบ</button>
     </div>`).join('') || '<div class="dim">ยังไม่มีคลิปที่ทำยอดเกิน 1.5× ยอดวิวปกติ</div>'}
   </div>`;
@@ -1606,7 +1668,7 @@ R.marketing = function(){
   </div>
   <div class="card">
     <h3>${svg('refresh')} คิวรีโพสต์คลิปปัง Evergreen (${ever.length})</h3>
-    ${ever.map(p=>`<div class="row">${plogo(p.platform,16)}<span class="t ell"><b>${E(p.title)}</b></span><span class="dim">${fmt(p.views)} วิว</span></div>`).join('') || '<div class="dim">ยังไม่มีคิว Evergreen</div>'}
+    ${ever.map(p=>`<div class="row">${plogo(p.platform,16)}<span class="t ell">${clipTitleHtml(p)}</span><span class="dim">${fmt(p.views)} วิว</span></div>`).join('') || '<div class="dim">ยังไม่มีคิว Evergreen</div>'}
   </div>`;
 };
 
@@ -1705,7 +1767,7 @@ R.goal = function(){
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
       <h3 style="margin:0;display:inline-flex;align-items:center;gap:7px">${plogo('yt',20)} YouTube Partner Program (YPP)</h3>
-      <span class="chip ${ypp.subs>=1000?'ok':'ac'}">${fmt(ypp.subs)} / 1,000 ซับ</span>
+      <div style="display:inline-flex;align-items:center;gap:6px"><span class="chip ${ypp.subs>=1000?'ok':'ac'}">${fmt(ypp.subs)} / 1,000 ซับ</span>${platOpenLink('youtube','เปิดช่อง')}</div>
     </div>
     <div class="gpath">
       <div style="display:flex;justify-content:space-between;gap:8px"><b>1) ผู้ติดตาม (ต้องมี)</b><b>${fmt(ypp.subs)} / 1,000 คน</b></div>
@@ -1730,7 +1792,7 @@ R.goal = function(){
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
       <h3 style="margin:0;display:inline-flex;align-items:center;gap:7px">${plogo('tt',20)} TikTok (LIVE / Shop &amp; Creator Rewards)</h3>
-      <span class="chip ${tt.fol>=1000?'ok':'ac'}">${tt.fol>=1000?'ผ่านขั้น 1 แล้ว ✓':`${Math.round(tt.fol/10)}% ของขั้น 1`}</span>
+      <div style="display:inline-flex;align-items:center;gap:6px"><span class="chip ${tt.fol>=1000?'ok':'ac'}">${tt.fol>=1000?'ผ่านขั้น 1 แล้ว ✓':`${Math.round(tt.fol/10)}% ของขั้น 1`}</span>${platOpenLink('tiktok','เปิดช่อง')}</div>
     </div>
     <div class="gpath ${tt.fol>=800&&tt.fol<1000?'best':''}">
       <div style="display:flex;justify-content:space-between;gap:8px"><b>1) เปิด LIVE / TikTok Shop / Inspiration</b><b>${fmt(tt.fol)} / 1,000 คน</b></div>
@@ -1755,7 +1817,7 @@ R.goal = function(){
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
       <h3 style="margin:0;display:inline-flex;align-items:center;gap:7px">${plogo('fb',20)} Facebook (Stars &amp; Reels Monetization)</h3>
-      <span class="chip ${fb.fol>=500?'ok':'ac'}">${fb.fol>=500?'ผ่าน Stars แล้ว ✓':`${fmt(fb.fol)} / 500 คน`}</span>
+      <div style="display:inline-flex;align-items:center;gap:6px"><span class="chip ${fb.fol>=500?'ok':'ac'}">${fb.fol>=500?'ผ่าน Stars แล้ว ✓':`${fmt(fb.fol)} / 500 คน`}</span>${platOpenLink('facebook','เปิดช่อง')}</div>
     </div>
     <div class="gpath">
       <div style="display:flex;justify-content:space-between;gap:8px"><b>1) Facebook Stars (ดาวสนับสนุน)</b><b>${fmt(fb.fol)} / 500 คน</b></div>
@@ -1780,7 +1842,7 @@ R.goal = function(){
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
       <h3 style="margin:0;display:inline-flex;align-items:center;gap:7px">${plogo('ig',20)} Instagram (Gifts &amp; Creator Milestones)</h3>
-      <span class="chip ${ig.fol>=1000?'ok':'ac'}">${ig.fol>=1000?'ผ่าน 1,000 แล้ว ✓':`${fmt(ig.fol)} / 1,000 คน`}</span>
+      <div style="display:inline-flex;align-items:center;gap:6px"><span class="chip ${ig.fol>=1000?'ok':'ac'}">${ig.fol>=1000?'ผ่าน 1,000 แล้ว ✓':`${fmt(ig.fol)} / 1,000 คน`}</span>${platOpenLink('instagram','เปิดช่อง')}</div>
     </div>
     <div class="gpath">
       <div style="display:flex;justify-content:space-between;gap:8px"><b>1) ฐานครีเอเตอร์ 1,000+ ผู้ติดตาม</b><b>${fmt(ig.fol)} / 1,000 คน</b></div>

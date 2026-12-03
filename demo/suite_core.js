@@ -464,15 +464,23 @@ function multiLineChart(labels, series, unit=''){
     const d = vals.map((v,i) => `${i?'L':'M'}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ');
     const dash = s.dash ? ' stroke-dasharray="5 4" opacity=".72"' : '';
     const step = vals.length > 24 ? Math.ceil(vals.length / 18) : 1;
+    const uAttr = s.url ? ` data-open-url="${E(s.url)}" style="cursor:pointer"` : '';
+    const tipSuffix = s.url ? ' · คลิกเปิด ↗' : '';
     const dots = vals.map((v,i) => (i % step === 0 || i === vals.length - 1)
-      ? `<circle class="ch-bar" cx="${xAt(i).toFixed(1)}" cy="${yAt(v).toFixed(1)}" r="${s.dash?3:3.8}" fill="${s.color}" stroke="var(--surf)" stroke-width="1.5" data-tip="${E(s.name)} · ${E(labels[i]||'')}: ${fmt(v)}${E(unit)}"/>`
+      ? `<circle class="ch-bar" cx="${xAt(i).toFixed(1)}" cy="${yAt(v).toFixed(1)}" r="${s.dash?3:3.8}" fill="${s.color}" stroke="var(--surf)" stroke-width="1.5" data-tip="${E(s.name)} · ${E(labels[i]||'')}: ${fmt(v)}${E(unit)}${tipSuffix}"${uAttr}/>`
       : '').join('');
     return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.dash?2:2.5}" stroke-linecap="round" stroke-linejoin="round"${dash}/>${dots}`;
   }).join('');
   const xStep = Math.max(1, Math.floor(labels.length / 7));
   const xLbls = labels.map((l,i) => (i % xStep === 0 || i === labels.length - 1)
     ? `<text x="${xAt(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="var(--dim)">${E(l)}</text>` : '').join('');
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-height:215px;height:auto;display:block;margin:0 auto">${grid}${paths}${xLbls}</svg>`;
+  const leg = `<div style="display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:12px">${series.map(s => {
+    const dot = `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${s.color};flex:none${s.dash?';opacity:.7':''}"></span>`;
+    return s.url
+      ? `<a href="${E(s.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;color:var(--tx2);text-decoration:none;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--surf3);border:1px solid var(--bd)" title="เปิด ${E(s.name)}">${dot}${E(s.name)} <span style="opacity:.7;font-size:11px">↗</span></a>`
+      : `<span style="display:inline-flex;align-items:center;gap:5px;color:var(--dim)">${dot}${E(s.name)}</span>`;
+  }).join('')}</div>`;
+  return `${leg}<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-height:215px;height:auto;display:block;margin:0 auto">${grid}${paths}${xLbls}</svg>`;
 }
 
 function donutSvg(slices, unitLabel='รวม'){
@@ -497,6 +505,9 @@ function wireChartTips(){
     el.onmouseenter = e => { tip.textContent = el.dataset.tip; tip.style.display = 'block'; tip.style.left = (e.clientX + 12) + 'px'; tip.style.top = (e.clientY - 34) + 'px'; };
     el.onmousemove = e => { tip.style.left = Math.min(window.innerWidth - 240, e.clientX + 12) + 'px'; tip.style.top = Math.max(12, e.clientY - 34) + 'px'; };
     el.onmouseleave = () => { tip.style.display = 'none'; };
+  });
+  $('page').querySelectorAll('[data-open-url]').forEach(el => {
+    el.onclick = () => { const u = el.dataset.openUrl; if (u) window.open(u, '_blank', 'noopener'); };
   });
 }
 
