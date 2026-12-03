@@ -119,8 +119,13 @@ async function loadSettingsData(force=false){
       hasPerm('users') ? api('/api/users') : Promise.resolve(null),
       hasPerm('nas_admin') ? api('/api/system/backups') : Promise.resolve(null),
       api('/api/connectors/browser/status'),
+      api('/api/connectors/status'),
+      api('/api/connectors/sheets-settings'),
+      hasPerm('nas_admin') ? api('/api/tunnel') : Promise.resolve(null),
+      api('/api/connectors/google-oauth'),
+      api('/api/connectors/relay'),
     ];
-    const [rws, radm, rhl, rdoc, ru, rbk, rbr] = await Promise.all(calls);
+    const [rws, radm, rhl, rdoc, ru, rbk, rbr, rcs, rsh, rtn, rgo, rrl] = await Promise.all(calls);
     if (rws && rws.ok) { APP.ws = rws.workspace; APP.syncLogs = rws.sync_logs || []; APP.dataDir = rws.data_dir || ''; }
     if (radm && radm.ok) { APP.adminSettings = radm.settings; APP.license = radm.license; APP.requireLogin = radm.settings.require_login === '1'; }
     if (rhl && rhl.ok) APP.health = rhl;
@@ -128,6 +133,11 @@ async function loadSettingsData(force=false){
     if (ru && ru.ok) APP.users = ru.users || [];
     if (rbk && rbk.ok) APP.backups = rbk.backups || [];
     if (rbr && rbr.ok) APP.browserStatus = rbr;
+    if (rcs && rcs.ok) APP.connStatus = rcs.status;
+    if (rsh && rsh.ok) APP.sheetCfg = rsh;
+    if (rtn && rtn.ok) { APP.tunnel = rtn; APP.publicBase = rtn.base || APP.publicBase; }
+    if (rrl && rrl.ok) APP.relay = rrl;
+    if (rgo && rgo.ok && (!APP.googleOauth || APP.googleOauth.state !== 'waiting')) APP.googleOauth = rgo;
     APP.loaded.settings = true;
   } finally {
     APP.loading.settings = false;
@@ -332,7 +342,7 @@ const lnIni = n => (String(n || '?').trim().charAt(0) || '?').toUpperCase();
 const lnCol = n => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 55% 48%)`; };
 const lnAv = (n, sz, av) => {
   const st = sz ? `width:${sz}px;height:${sz}px;font-size:${Math.round(sz*0.4)}px` : '';
-  if (av) return `<div class="ln-av" style="background:${lnCol(n)};${st};overflow:hidden;position:relative"><span style="position:absolute;inset:0;display:grid;place-items:center">${E(lnIni(n))}</span><img src="${E(av)}" alt="" loading="lazy" style="position:relative;z-index:1;width:100%;height:100%;object-fit:cover;display:block" onerror="this.remove()"></div>`;
+  if (av) return `<div class="ln-av" style="background:${lnCol(n)};${st};overflow:hidden;position:relative;isolation:isolate"><span style="position:absolute;inset:0;display:grid;place-items:center">${E(lnIni(n))}</span><img src="${E(av)}" alt="" loading="lazy" style="position:relative;z-index:1;width:100%;height:100%;object-fit:cover;display:block" onerror="this.remove()"></div>`;
   return `<div class="ln-av" style="background:${lnCol(n)};${st}">${E(lnIni(n))}</div>`;
 };
 let DM_F = 'all', DM_P = '', DM_OPEN = {}, DM_QBOX = false, DM_RCBOX = false, DM_TAXBOX = false;
@@ -464,7 +474,7 @@ function dmLine(rows, pins, quicks){
         </div>
       </div>`;
   }
-  return `<div class="ln"><div class="ln-list"><div style="padding:8px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--surf);z-index:1"><input id="dm-q" value="${E(APP.dmQ)}" placeholder="ค้นหาชื่อหรือข้อความ…"></div>${list}</div><div class="ln-chat">${chat}</div></div>`;
+  return `<div class="ln"><div class="ln-list"><div style="padding:8px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--surf);z-index:10"><input id="dm-q" value="${E(APP.dmQ)}" placeholder="ค้นหาชื่อหรือข้อความ…"></div>${list}</div><div class="ln-chat">${chat}</div></div>`;
 }
 
 R.dm = function(){
@@ -977,7 +987,7 @@ function ibLine(rows, authorCnt, quicks){
         </div>
       </div>`;
   }
-  return `<div class="ln"><div class="ln-list"><div style="padding:8px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--surf);z-index:1"><input id="ib-srch" value="${E(IB_SEARCH)}" placeholder="ค้นหาคอมเมนต์, ชื่อคนเม้น หรือชื่อคลิป…"></div>${list}</div><div class="ln-chat">${chat}</div></div>`;
+  return `<div class="ln"><div class="ln-list"><div style="padding:8px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--surf);z-index:10"><input id="ib-srch" value="${E(IB_SEARCH)}" placeholder="ค้นหาคอมเมนต์, ชื่อคนเม้น หรือชื่อคลิป…"></div>${list}</div><div class="ln-chat">${chat}</div></div>`;
 }
 
 R.inbox = function(){
@@ -1370,6 +1380,7 @@ R.settings = function(){
       <button type="button" class="ghost" id="c-sync-all">${svg('refresh')} ซิงก์ทุกช่องทางทันที</button>
     </div>
   </div>
+  ${syncResultsHtml()}
   <div class="card" style="margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
       <div><b>แนวทางที่ 1: ดึงข้อมูลอัตโนมัติทุกแพลตฟอร์ม (ตั้งความถี่แยกแต่ละช่องได้)</b>
@@ -1428,6 +1439,7 @@ R.settings = function(){
       ${hasPerm('nas_admin') ? `<button type="button" id="set-clear-demo" style="background:var(--bad);color:#fff">${svg('trash')} ล้างข้อมูลตัวอย่าง → เริ่มใช้งานจริง</button>` : ''}
     </div>
   </div>` : ''}
+  ${wizardCard()}
   <div class="grid g2" style="margin-bottom:14px">
     <div class="card">
       <h3>${plogo('ga4',18)}${plogo('sheets',18)} Google Analytics 4, Search Console &amp; Google Sheets</h3>
@@ -1468,6 +1480,10 @@ R.settings = function(){
       </div>
     </div>
   </div>
+  ${sheetsCard()}
+  ${tunnelCard()}
+  ${relayCard()}
+  <div class="card" style="margin-bottom:14px">${importCardInner()}</div>
 
   <div class="card" style="margin-bottom:14px">
     <h3>${plogo('yt',18)}${plogo('ig',18)}${plogo('tt',18)} แนวทางที่ 2: YouTube OAuth (YPP) · Instagram API</h3>
@@ -1645,6 +1661,7 @@ W.settings = function(){
   if ($('look-card')) { const redo = () => { $('look-card').innerHTML = '<h3>' + svg('palette') + ' หน้าตาแอป (ธีม · สี · ฟอนต์ · ขนาด)</h3>' + lookHtml(); bindLook($('look-card'), redo); }; bindLook($('look-card'), redo); }
 
   // Tab 1: Connectors & Clear Demo
+  bindWizard(); bindSheets(); bindTunnel(); bindImportDrop(); bindRelay();
   $('page').querySelectorAll('[data-ctest]').forEach(b => b.onclick = async () => {
     const r = await api('/api/connectors/test', {method:'POST', body:{platform:b.dataset.ctest}});
     toast((r && (r.message || r.error)) || 'ทดสอบแล้ว', r && r.ok ? 'ok' : 'warn');
@@ -1945,4 +1962,420 @@ window.PM_SUB_HANDLER = function(ns, val){
 if (typeof window.PM_BOOT === 'function') window.PM_BOOT();
 
 
+// ============================================================================
+// v364 — Universal importer drop-zone · Setup Wizard · Google OAuth 1-click · Sheets custom-tab mode · HTTPS Tunnel
+// ============================================================================
+function baseUrl(){
+  return APP.publicBase || ((location.origin && location.origin !== 'null') ? location.origin : 'http://127.0.0.1:8090');
+}
+function copyText(t, okMsg){
+  const done = () => toast(okMsg || 'คัดลอกแล้ว ✓', 'ok');
+  try {
+    if (navigator.clipboard && window.isSecureContext !== false) { navigator.clipboard.writeText(t).then(done, () => fallbackCopy(t, done)); return; }
+  } catch(e){}
+  fallbackCopy(t, done);
+}
+function fallbackCopy(t, done){
+  const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch(e){ toast('คัดลอกไม่ได้ — ลองเลือกข้อความแล้วกด Ctrl+C', 'warn'); }
+  ta.remove();
+}
+function b64OfFile(f){
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const bytes = new Uint8Array(fr.result); let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      res(btoa(bin));
+    };
+    fr.onerror = () => rej(fr.error);
+    fr.readAsArrayBuffer(f);
+  });
+}
+
+// ---------- Universal CSV / Excel importer (one shared drop-zone for Settings, Stats and Home) ----------
+function importCardInner(){
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div><b>${svg('download')} นำเข้าไฟล์เดียวจบ — ลากวาง CSV / Excel</b>
+        <div class="dim" style="font-size:12px">รองรับ TikTok Studio · YouTube Studio · Meta Business Suite (Facebook/Instagram) · GA4 — ตรวจรูปแบบให้อัตโนมัติ (ฟรี 0 โทเคน)</div></div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <select id="imp-fmt" style="font-size:12px;padding:4px 6px"><option value="">ตรวจอัตโนมัติ</option><option value="tiktok">TikTok Studio</option><option value="youtube">YouTube Studio</option><option value="facebook">Meta Business Suite (Facebook)</option><option value="instagram">Instagram</option><option value="ga4">GA4</option></select>
+        <input type="number" id="imp-fol" placeholder="ผู้ติดตามตอนนี้ (ถ้ามี)" style="width:150px;padding:4px 8px;font-size:12px">
+      </div>
+    </div>
+    <label id="imp-zone" style="display:block;border:2px dashed var(--bd);border-radius:12px;padding:20px;text-align:center;cursor:pointer;background:var(--surf3)">
+      <div style="font-weight:700">ลากไฟล์มาวางที่นี่ หรือคลิกเลือกไฟล์</div>
+      <div class="dim" style="font-size:12px">.csv · .tsv · .xlsx (เลือกได้หลายไฟล์พร้อมกัน)</div>
+      <input type="file" id="imp-file" multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm" style="display:none">
+    </label>
+    <div id="imp-res" style="margin-top:8px;display:grid;gap:5px"></div>`;
+}
+function bindImportDrop(){
+  const z = $('imp-zone'), inp = $('imp-file');
+  if (!z || !inp) return;
+  const run = async files => {
+    const out = $('imp-res'); out.innerHTML = '';
+    let anyOk = false;
+    for (const f of files) {
+      const row = document.createElement('div'); row.className = 'dim'; row.textContent = `กำลังนำเข้า ${f.name}…`; out.appendChild(row);
+      try {
+        const data_b64 = await b64OfFile(f);
+        const r = await api('/api/connectors/import-file', {method:'POST', body:{filename:f.name, data_b64, format:$('imp-fmt').value, followers:Number($('imp-fol').value || 0)}});
+        const ok = !!(r && r.ok); anyOk = anyOk || ok;
+        row.innerHTML = `<span class="chip ${ok?'ok':'warn'}">${ok?'สำเร็จ':'ไม่สำเร็จ'}</span> <b>${E(f.name)}</b> — ${E((r && (r.message || r.error)) || 'ไม่ทราบสาเหตุ')}${ok ? ` <span class="dim">(ตรวจพบ: ${E(r.format_label)} · ${r.rows} แถว)</span>` : ''}`;
+      } catch(e) { row.innerHTML = `<span class="chip warn">ผิดพลาด</span> ${E(f.name)} — อ่านไฟล์ไม่ได้`; }
+    }
+    if (anyOk) { resetWorkspaceCache(); loadDash(true); loadPostsAndCalendar(true); }
+  };
+  inp.onchange = () => { if (inp.files.length) run([...inp.files]); inp.value = ''; };
+  ['dragenter','dragover'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.style.borderColor = 'var(--ac)'; }));
+  ['dragleave','drop'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.style.borderColor = 'var(--bd)'; }));
+  z.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files.length) run([...e.dataTransfer.files]); });
+}
+function mountImportDrop(){
+  const pg = $('page');
+  if (!pg || $('imp-wrap') || !hasPerm('sync')) return;
+  const d = document.createElement('div');
+  d.id = 'imp-wrap'; d.className = 'card'; d.style.marginTop = '14px';
+  d.innerHTML = importCardInner();
+  pg.appendChild(d);
+  bindImportDrop();
+}
+
+// ---------- Setup Wizard ----------
+const WIZ = {
+  google: {label:'Google (GA4 · Search Console · YouTube · Sheets)', logo:'ga4', test:'google_oauth', stKey:'google', steps:[
+    {t:'สร้าง OAuth Client (ชนิด Desktop app) แล้ววางไฟล์ client_secret.json', link:'https://console.cloud.google.com/apis/credentials', ll:'เปิด Google Cloud Credentials', field:'wz-gclient'},
+    {t:'เปิดใช้ API 4 ตัว (กด Enable ทีละตัว)', links:[['GA4 Data','https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com'],['Search Console','https://console.cloud.google.com/apis/library/searchconsole.googleapis.com'],['YouTube Analytics','https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com'],['Sheets','https://console.cloud.google.com/apis/library/sheets.googleapis.com']]},
+    {t:'กดเชื่อมต่อ Google 1 คลิก แล้วติ๊กอนุญาตทุกช่อง (ใช้บัญชีเดียวได้ทั้ง 4 บริการ)', act:'wz-gconnect', al:'เชื่อมต่อ Google 1 คลิก'},
+    {t:'กรอก GA4 Property ID / Search Console URL / Sheet ID ในช่องด้านล่างของหน้านี้ แล้วกดบันทึก'},
+  ]},
+  facebook: {label:'Facebook Page', logo:'fb', test:'facebook', stKey:'facebook', steps:[
+    {t:'เปิด Graph API Explorer แล้วสร้าง Page Access Token', link:'https://developers.facebook.com/tools/explorer/', ll:'เปิด Graph API Explorer'},
+    {t:'ใส่ Facebook Page ID + Page Access Token ในช่องด้านล่าง แล้วกดบันทึก'},
+  ]},
+  instagram: {label:'Instagram', logo:'ig', test:'instagram', stKey:'instagram', steps:[
+    {t:'สร้างแอปและขอ Instagram Access Token (บัญชี Business/Creator)', link:'https://developers.facebook.com/apps/', ll:'เปิด Meta for Developers'},
+    {t:'ใส่ Instagram Account ID + Access Token ในช่องด้านล่าง แล้วกดบันทึก'},
+  ]},
+  youtube: {label:'YouTube (API Key)', logo:'yt', test:'youtube', stKey:'youtube', steps:[
+    {t:'สร้าง API Key และเปิด YouTube Data API v3', link:'https://console.cloud.google.com/apis/credentials', ll:'เปิด Google Cloud Credentials'},
+    {t:'ใส่ Channel ID + API Key ในช่องด้านล่าง แล้วกดบันทึก'},
+  ]},
+  tiktok: {label:'TikTok (ล็อกอิน Chrome หรือนำเข้าไฟล์)', logo:'tt', test:'browser_tiktok', stKey:'browser_tiktok', steps:[
+    {t:'กดล็อกอิน TikTok ใน Chrome (ปิดหน้าต่างเมื่อล็อกอินเสร็จ)', act:'wz-brlogin-tiktok', al:'ล็อกอิน TikTok'},
+    {t:'หรือส่งออกไฟล์จาก TikTok Studio แล้วลากวางในกล่องนำเข้าไฟล์ด้านล่าง', link:'https://www.tiktok.com/tiktokstudio/analytics', ll:'เปิด TikTok Studio'},
+  ]},
+  line: {label:'LINE OA Webhook', logo:'line', test:'line', stKey:'line', steps:[
+    {t:'เปิด LINE Developers Console แล้วคัดลอก Channel Secret', link:'https://developers.line.biz/console/', ll:'เปิด LINE Developers'},
+    {t:'ใส่ Channel Secret ในช่องด้านล่าง แล้วกดบันทึก'},
+    {t:'เปิด HTTPS Tunnel (การ์ดด้านล่าง) แล้ววาง LINE Webhook URL ในหน้า LINE Console'},
+  ]},
+};
+function wizardCard(){
+  const sel = Array.isArray(prefs.wizSel) ? prefs.wizSel : [];
+  const stat = APP.connStatus || {};
+  const g = APP.googleOauth || {};
+  const light = (ok, unknown) => `<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${unknown?'#9aa3b2':ok?'#22c55e':'#ef4444'};vertical-align:middle"></span>`;
+  const chips = Object.entries(WIZ).map(([k, w]) => `<button type="button" class="tab-btn ${sel.includes(k)?'on':''}" data-wzsel="${k}" style="padding:4px 10px;font-size:12px">${plogo(w.logo,14)} ${E(w.label.split(' (')[0])}</button>`).join('');
+  const body = sel.map(k => {
+    const w = WIZ[k]; const ok = k === 'google' ? (stat.google_oauth || stat.google) : stat[w.stKey];
+    const tr = (APP.wizTest || {})[k];
+    return `<div class="card" style="padding:12px;background:var(--surf3);margin-top:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <b>${light(tr ? tr.ok : ok, !tr && stat.google === undefined)} ${plogo(w.logo,16)} ${E(w.label)}</b>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          ${tr ? `<span class="chip ${tr.ok?'ok':'warn'}" style="max-width:380px;white-space:normal">${E(tr.msg)}</span>` : ''}
+          <button type="button" class="ghost" data-wztest="${k}" style="padding:3px 10px;font-size:12px">ทดสอบการเชื่อมต่อ</button>
+        </div>
+      </div>
+      ${w.steps.map((s, i) => `<div class="row" style="align-items:flex-start"><span class="chip ac">ขั้น ${i+1}</span><div class="t" style="flex:1">${E(s.t)}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;align-items:center">
+          ${s.link ? `<a href="${E(s.link)}" target="_blank" rel="noopener" class="chip" style="text-decoration:none">${E(s.ll)} ↗</a>` : ''}
+          ${(s.links||[]).map(([n,u]) => `<a href="${E(u)}" target="_blank" rel="noopener" class="chip" style="text-decoration:none">${E(n)} ↗</a>`).join('')}
+          ${s.act ? `<button type="button" id="${s.act}" style="padding:3px 10px;font-size:12px">${E(s.al)}</button>` : ''}
+        </div>
+        ${s.field ? `<textarea id="${s.field}" rows="2" style="margin-top:6px;width:100%" placeholder='${stat.google_oauth_client ? 'มี OAuth Client แล้ว (วางใหม่เพื่อเปลี่ยน)' : 'วางเนื้อหา client_secret.json ที่นี่'}'></textarea>` : ''}
+        ${s.act === 'wz-gconnect' && g.state ? `<div class="dim" style="margin-top:5px">${E(g.message||'')}${g.auth_url && g.state==='waiting' ? ` · <a href="${E(g.auth_url)}" target="_blank" rel="noopener">เปิดหน้าอนุญาตด้วยตัวเอง</a>` : ''}</div>` : ''}
+      </div></div>`).join('')}
+    </div>`;
+  }).join('');
+  return `<div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div><b>${svg('link')} Setup Wizard — ตั้งค่าทีละขั้น</b><div class="dim" style="font-size:12px">เลือกช่องทางที่คุณมี แล้วทำตามขั้นตอน ไฟ <span style="color:#22c55e">เขียว</span> = พร้อมใช้ · <span style="color:#ef4444">แดง</span> = ยังไม่ผ่าน · เทา = ยังไม่ได้ทดสอบ</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${chips}</div>
+    </div>
+    ${body || '<div class="dim" style="margin-top:8px">กดเลือกช่องทางด้านบนเพื่อเริ่ม (เลือกไว้จะจำให้ในเครื่องนี้)</div>'}
+  </div>`;
+}
+function bindWizard(){
+  $('page').querySelectorAll('[data-wzsel]').forEach(b => b.onclick = () => {
+    const k = b.dataset.wzsel; const a = Array.isArray(prefs.wizSel) ? prefs.wizSel.slice() : [];
+    const i = a.indexOf(k); if (i >= 0) a.splice(i, 1); else a.push(k);
+    prefs.wizSel = a; savePrefs(); renderPage();
+  });
+  $('page').querySelectorAll('[data-wztest]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.wztest; const w = WIZ[k];
+    let plat = w.test;
+    if (k === 'google' && !(APP.connStatus || {}).google_oauth) plat = 'ga4';
+    b.disabled = true; b.textContent = 'กำลังทดสอบ…';
+    const r = await api('/api/connectors/test', {method:'POST', body:{platform: plat}});
+    APP.wizTest = Object.assign(APP.wizTest || {}, {[k]: {ok: !!(r && r.ok), msg: (r && (r.message || r.error)) || 'ทดสอบไม่สำเร็จ'}});
+    const st = await api('/api/connectors/status'); if (st && st.ok) APP.connStatus = st.status;
+    renderPage();
+  });
+  const gc = $('wz-gconnect');
+  if (gc) gc.onclick = async () => {
+    const cj = ($('wz-gclient') && $('wz-gclient').value.trim()) || '';
+    const r = await api('/api/connectors/google-oauth', {method:'POST', body:{action:'start', client_json: cj}});
+    if (!r || !r.ok) return toast((r && r.error) || 'เริ่มเชื่อมต่อ Google ไม่สำเร็จ', 'warn');
+    APP.googleOauth = {state:'waiting', message: r.message, auth_url: r.auth_url}; renderPage();
+    toast(r.message || 'เปิดหน้าต่าง Google แล้ว', 'ok');
+    pollGoogleOauth();
+  };
+  const tl = $('wz-brlogin-tiktok');
+  if (tl) tl.onclick = async () => {
+    const r = await api('/api/connectors/browser/login', {method:'POST', body:{platform:'tiktok'}});
+    toast((r && (r.message || r.error)) || 'เปิด Chrome แล้ว', r && r.ok ? 'ok' : 'warn');
+  };
+}
+async function pollGoogleOauth(){
+  for (let i = 0; i < 160; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    if (getCurTab() !== 'settings') return;
+    const r = await api('/api/connectors/google-oauth');
+    if (!r || !r.ok) continue;
+    if (r.state === 'waiting') continue;
+    APP.googleOauth = r;
+    toast(r.message || 'เสร็จสิ้น', r.state === 'done' ? 'ok' : 'warn');
+    if (r.state === 'done') { await loadSettingsData(true); } else renderPage();
+    return;
+  }
+}
+
+// ---------- Google Sheets: standard 6 tabs OR custom tab in the customer's existing sheet ----------
+function sheetsCard(){
+  const sc = APP.sheetCfg;
+  if (!sc) return '';
+  const ws = APP.ws || {};
+  const sid = (ws.gsheet_id || '').trim();
+  const freq = (ws.gsheet_sync_freq || 'daily').toLowerCase();
+  const st = sc.settings, cat = (sc.catalog[st.dataset] || {cols:[]});
+  const f = sc.formulas || {};
+  const custom = st.mode === 'custom';
+  return `<div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div><b style="display:inline-flex;align-items:center;gap:6px">${plogo('sheets',18)} Google Sheets — ซิงก์ข้อมูลอัตโนมัติ</b><div class="dim" style="font-size:12px">${sid ? `ผูกชีตแล้ว (<code>${E(sid.slice(0,14))}…</code>)` : 'ยังไม่มี Sheet ID — กดสร้างชีตใหม่ 1 คลิกได้เลย หรือวาง ID ชีตเดิมด้านบน'} · ฟรี 0 โทเคน</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <button type="button" id="sh-create" style="padding:4px 10px;font-size:12px">${svg('plus')} สร้างชีตใหม่ 1 คลิก</button>
+        ${sid ? `<a id="sh-open" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(sid)}/edit" target="_blank" rel="noopener" class="chip ok" style="text-decoration:none;padding:4px 10px;font-size:12px">เปิด Google Sheet ↗</a>` : ''}
+        <button type="button" class="ghost" id="sh-test" style="padding:4px 10px;font-size:12px">ทดสอบ Sheets</button>
+        <button type="button" class="ghost" id="sh-push" style="padding:4px 10px;font-size:12px">${svg('refresh')} ส่งเข้าชีตตอนนี้</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+      <label style="display:inline-flex;gap:6px;align-items:center"><input type="radio" name="sh-mode" value="standard" ${!custom?'checked':''}> โหมดมาตรฐาน — 6 แท็บสำเร็จรูป</label>
+      <label style="display:inline-flex;gap:6px;align-items:center"><input type="radio" name="sh-mode" value="custom" ${custom?'checked':''}> โหมดแท็บกำหนดเองใน Sheet เดิมของคุณ</label>
+      <label style="display:inline-flex;gap:6px;align-items:center;margin-left:auto;font-size:12.5px;white-space:nowrap"><span class="dim" style="white-space:nowrap">ซิงก์อัตโนมัติ:</span>
+        <select id="sh-freq" style="width:auto;font-size:12px;padding:4px 8px">
+          <option value="daily" ${freq==='daily'?'selected':''}>ทุกวัน (08:00)</option>
+          <option value="hourly" ${freq==='hourly'?'selected':''}>ทุกชั่วโมง</option>
+          <option value="manual" ${freq==='manual'?'selected':''}>ส่งเองเมื่อกดปุ่ม</option>
+        </select>
+      </label>
+    </div>
+    ${custom ? `<div class="grid g2" style="gap:9px">
+      <div><label class="dim">ชื่อแท็บที่จะส่งเข้า (ไม่แตะแท็บอื่น)</label><input id="sh-tab" value="${E(st.tab)}"></div>
+      <div><label class="dim">ข้อมูลที่ส่ง</label><select id="sh-ds">${Object.entries(sc.catalog).map(([k,v]) => `<option value="${k}" ${st.dataset===k?'selected':''}>${E(v.label)}</option>`).join('')}</select></div>
+      <div><label class="dim">วิธีเขียน</label><select id="sh-write"><option value="overwrite" ${st.write==='overwrite'?'selected':''}>เขียนทับแท็บนี้ทุกครั้ง</option><option value="append" ${st.write==='append'?'selected':''}>ต่อท้ายแถวใหม่ (Append, วันละ 1 ครั้งต่อรายการ)</option></select></div>
+      <div class="dim" style="font-size:12px;align-self:end">${st.write==='append' ? 'โหมดต่อท้ายจะใส่คอลัมน์รหัสเชื่อมข้อมูลและ “ซิงก์เมื่อ” ให้อัตโนมัติ และจะไม่ลงซ้ำในวันเดียวกัน' : 'ข้อมูลทั้งหมดถูกเขียนใหม่ในแท็บนี้เท่านั้น'}</div>
+    </div>
+    <div style="margin-top:8px"><label class="dim">เลือกคอลัมน์ที่ต้องการส่ง</label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">${cat.cols.map(c => `<label style="display:inline-flex;gap:5px;align-items:center;font-size:13px"><input type="checkbox" data-shcol="${c.key}" ${st.columns.includes(c.key)?'checked':''}> ${E(c.label)}</label>`).join('')}</div></div>
+    <div style="margin-top:9px"><button type="button" id="sh-save">${svg('save')} บันทึกโหมด Sheets</button></div>
+    <div style="border-top:1px solid var(--bd);margin-top:10px;padding-top:9px">
+      <b style="font-size:13px">สูตรสำเร็จรูปสำหรับ Sheet เดิมของคุณ</b>
+      <div class="dim" style="font-size:12px;margin:3px 0 6px">${(f.notes||[]).map(E).join('<br>')}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+        <button type="button" class="ghost" data-shcopy="${E(f.importrange||'')}" style="padding:3px 9px;font-size:12px">คัดลอก IMPORTRANGE (,)</button>
+        <button type="button" class="ghost" data-shcopy="${E(f.importrange_semicolon||'')}" style="padding:3px 9px;font-size:12px">IMPORTRANGE (;)</button>
+      </div>
+      <code style="display:block;font-size:11.5px;word-break:break-all;margin-bottom:6px">${E(f.importrange||'')}</code>
+      ${(f.columns||[]).map(c => `<div class="row" style="padding:3px 0"><span class="chip" style="min-width:34px;text-align:center">${E(c.letter)}</span><div class="t" style="flex:1;font-size:12px"><b>${E(c.header)}</b> <code style="word-break:break-all">${E(c.xlookup)}</code></div>
+        <button type="button" class="ghost" data-shcopy="${E(c.xlookup)}" style="padding:2px 8px;font-size:11px">XLOOKUP</button>
+        <button type="button" class="ghost" data-shcopy="${E(c.xlookup_importrange)}" style="padding:2px 8px;font-size:11px">+IMPORTRANGE</button></div>`).join('')}
+    </div>` : '<div class="dim" style="font-size:12px">ส่งออกครบ 6 แท็บมาตรฐาน: ภาพรวม · เว็บไซต์ GA4 · โพสต์และยอดทัก · Facebook · YouTube · เป้าหมายบริษัท</div>'}
+  </div>`;
+}
+function bindSheets(){
+  const sc = APP.sheetCfg; if (!sc) return;
+  const st = sc.settings;
+  $('page').querySelectorAll('input[name="sh-mode"]').forEach(r => r.onchange = () => { st.mode = r.value; renderPage(); });
+  if ($('sh-ds')) $('sh-ds').onchange = () => { st.dataset = $('sh-ds').value; st.columns = ((sc.catalog[st.dataset].cols || []).slice(0, 4)).map(c => c.key); st.tab = $('sh-tab').value; st.write = $('sh-write').value; renderPage(); };
+  if ($('sh-write')) $('sh-write').onchange = () => { st.write = $('sh-write').value; st.tab = $('sh-tab').value; renderPage(); };
+  $('page').querySelectorAll('[data-shcopy]').forEach(b => b.onclick = () => copyText(b.dataset.shcopy));
+  if ($('sh-save')) $('sh-save').onclick = async () => {
+    const body = {mode: st.mode, dataset: $('sh-ds').value, tab: $('sh-tab').value.trim(), write: $('sh-write').value,
+      columns: [...$('page').querySelectorAll('[data-shcol]')].filter(x => x.checked).map(x => x.dataset.shcol)};
+    if (!body.columns.length) return toast('เลือกอย่างน้อย 1 คอลัมน์', 'warn');
+    const r = await api('/api/connectors/sheets-settings', {method:'POST', body});
+    if (r && r.ok) { APP.sheetCfg = r; toast('บันทึกโหมด Sheets แล้ว ✓', 'ok'); renderPage(); } else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
+  };
+  if ($('sh-create')) $('sh-create').onclick = async () => {
+    const btn = $('sh-create');
+    btn.disabled = true; btn.textContent = 'กำลังสร้างชีต…';
+    const r = await api('/api/connectors/gsheets/create', {method:'POST', body:{sync_now:true}});
+    btn.disabled = false; btn.innerHTML = svg('plus') + ' สร้างชีตใหม่ 1 คลิก';
+    if (r && r.ok) {
+      toast(r.message || 'สร้าง Google Sheet เรียบร้อย ✓', 'ok');
+      await loadSettingsData(true);
+    } else {
+      toast((r && (r.error || r.message)) || 'สร้าง Google Sheet ไม่สำเร็จ', 'warn');
+      if (r && r.needs_oauth) {
+        const a = Array.isArray(prefs.wizSel) ? prefs.wizSel.slice() : [];
+        if (!a.includes('google')) { a.push('google'); prefs.wizSel = a; savePrefs(); renderPage(); }
+      }
+    }
+  };
+  if ($('sh-freq')) $('sh-freq').onchange = async () => {
+    const val = $('sh-freq').value;
+    const r = await api('/api/workspace', {method:'POST', body:{gsheet_sync_freq: val}});
+    if (r && r.ok) { if (APP.ws) APP.ws.gsheet_sync_freq = val; toast('บันทึกความถี่ซิงก์ Google Sheets แล้ว ✓', 'ok'); }
+    else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
+  };
+  if ($('sh-test')) $('sh-test').onclick = async () => {
+    const r = await api('/api/connectors/test', {method:'POST', body:{platform:'gsheets'}});
+    toast((r && (r.message || r.error)) || 'ทดสอบแล้ว', r && r.ok ? 'ok' : 'warn');
+  };
+  if ($('sh-push')) $('sh-push').onclick = async () => {
+    if (st.mode === 'custom' && $('sh-save')) $('sh-save').click();
+    toast('กำลังส่งข้อมูลเข้า Google Sheets…', 'ok');
+    const r = await api('/api/export/gsheets', {method:'POST', body:{preset:prefs.rangePreset, start:prefs.rangeStart, end:prefs.rangeEnd, compare:prefs.rangeCompare}});
+    toast((r && (r.message || r.error)) || 'ส่งแล้ว', r && r.ok ? 'ok' : 'warn');
+  };
+}
+
+// ---------- Public Base URL + HTTPS Tunnel ----------
+function tunnelCard(){
+  const t = APP.tunnel;
+  if (!t) return `<div class="card" style="margin-bottom:14px"><div class="dim">Webhook: LINE <code>${E(baseUrl())}/api/webhook/line/${(APP.ws||{}).id||1}</code></div></div>`;
+  const wsId = (APP.ws || {}).id || 1;
+  const base = t.base || baseUrl();
+  const https = /^https:\/\//.test(base);
+  const urls = [['LINE Webhook', `${base}/api/webhook/line/${wsId}`], ['Facebook Webhook', `${base}/api/webhook/facebook/${wsId}`], ['ลิงก์ติดตามตัวอย่าง', `${base}/go/รหัสโพสต์`]];
+  return `<div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div><b>${svg('link')} Public URL &amp; HTTPS Tunnel (LINE / Facebook Webhook · ลิงก์ /go/)</b>
+        <div class="dim" style="font-size:12px">ลำดับที่ใช้: Public Base URL ที่ตั้งเอง → URL ของ Tunnel → ที่อยู่ที่เปิดแอปอยู่</div></div>
+      <span class="chip ${t.running?'ok':''}">${t.running?'● Tunnel เปิดอยู่':'Tunnel ปิดอยู่'}</span>
+    </div>
+    <div class="grid g2" style="gap:10px">
+      <div><label class="dim">Public Base URL (NAS / โดเมนของลูกค้า)</label>
+        <div style="display:flex;gap:6px"><input id="tn-base" value="${E(t.public_base_url||'')}" placeholder="https://pulse.yourdomain.com"><button type="button" class="ghost" id="tn-savebase" style="padding:4px 10px;font-size:12px">บันทึก</button></div></div>
+      <div><label class="dim">Cloudflare Quick Tunnel (ฟรี ไม่ต้องมีโดเมน)</label>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          ${t.running ? `<button type="button" id="tn-stop" style="background:var(--bad);color:#fff;padding:4px 12px;font-size:12px">ปิด Tunnel</button>` : `<button type="button" id="tn-start" style="padding:4px 12px;font-size:12px" ${t.installed?'':'disabled'}>เปิด HTTPS Tunnel</button>`}
+          ${t.running && t.tunnel_url ? `<code style="font-size:12px">${E(t.tunnel_url)}</code>` : ''}
+        </div></div>
+    </div>
+    ${!t.installed ? `<div class="dim" style="margin-top:7px;color:var(--warn)">ยังไม่พบ cloudflared — ติดตั้งด้วย <code>${E(t.install_hint)}</code> แล้วเปิดแอปใหม่ <button type="button" class="ghost" data-shcopy="${E(t.install_hint)}" style="padding:1px 7px;font-size:11px">คัดลอกคำสั่ง</button></div>` : ''}
+    ${!t.require_login ? `<div class="dim" style="margin-top:7px;color:var(--warn)">⚠ ต้องเปิด Login Gate (แท็บ แบรนด์ &amp; ความปลอดภัย) ก่อนเปิด Tunnel — มิฉะนั้นใครก็เปิดแดชบอร์ดผ่าน URL สาธารณะได้</div>` : ''}
+    ${t.running ? `<div class="dim" style="margin-top:7px">URL ของ Quick Tunnel จะเปลี่ยนทุกครั้งที่เปิดใหม่ — ต้องนำ Webhook ใหม่ไปวางใน LINE/Facebook ทุกครั้ง (อยากได้ URL คงที่ให้ตั้ง Public Base URL ของโดเมนตัวเอง)</div>` : ''}
+    <div style="margin-top:8px;display:grid;gap:5px">
+      ${urls.map(([n,u]) => `<div class="row" style="padding:2px 0"><span class="chip" style="min-width:118px;text-align:center">${E(n)}</span><code style="flex:1;font-size:12px;word-break:break-all">${E(u)}</code><button type="button" class="ghost" data-shcopy="${E(u)}" style="padding:2px 9px;font-size:11.5px">คัดลอก</button></div>`).join('')}
+      ${https ? '' : '<div class="dim" style="font-size:12px;color:var(--warn)">LINE/Facebook ต้องใช้ https:// สาธารณะ — เปิด Tunnel หรือตั้ง Public Base URL ก่อน</div>'}
+    </div>
+  </div>`;
+}
+function bindTunnel(){
+  $('page').querySelectorAll('[data-shcopy]').forEach(b => { if (!b.onclick) b.onclick = () => copyText(b.dataset.shcopy); });
+  const refresh = async () => {
+    const t = await api('/api/tunnel'); if (t && t.ok) { APP.tunnel = t; APP.publicBase = t.base; }
+    renderPage();
+  };
+  if ($('tn-savebase')) $('tn-savebase').onclick = async () => {
+    const r = await api('/api/tunnel', {method:'POST', body:{action:'set_base', public_base_url:$('tn-base').value.trim()}});
+    toast(r && r.ok ? 'บันทึก Public Base URL แล้ว ✓' : ((r && r.error) || 'บันทึกไม่สำเร็จ'), r && r.ok ? 'ok' : 'warn');
+    refresh();
+  };
+  if ($('tn-start')) $('tn-start').onclick = async () => {
+    $('tn-start').disabled = true; $('tn-start').textContent = 'กำลังเปิด…';
+    const r = await api('/api/tunnel', {method:'POST', body:{action:'start'}});
+    toast((r && (r.message || r.error)) || 'ดำเนินการแล้ว', r && r.ok ? 'ok' : 'warn');
+    refresh();
+  };
+  if ($('tn-stop')) $('tn-stop').onclick = async () => {
+    const r = await api('/api/tunnel', {method:'POST', body:{action:'stop'}});
+    toast((r && r.message) || 'ปิดแล้ว', 'ok'); refresh();
+  };
+}
+
+// Per-source sync result list (shown after "ซิงก์ทุกช่อง")
+function syncResultsHtml(){
+  const rs = APP.lastSync;
+  if (!rs || !rs.length) return '';
+  return `<div class="card" style="margin-bottom:14px"><b>ผลซิงก์ล่าสุดแยกแต่ละแหล่ง</b>
+    <div style="display:grid;gap:4px;margin-top:6px">${rs.map(r => `<div class="row" style="padding:2px 0"><span class="chip ${r.ok?'ok':r.skipped?'':'warn'}" style="min-width:110px;text-align:center">${E(r.label || r.platform)}</span><span class="t" style="font-size:12.5px">${E(r.message)}</span></div>`).join('')}</div></div>`;
+}
+
+// ---------- Supabase webhook relay (permanent HTTPS URL for LINE / Facebook, works while the app is closed) ----------
+function relayCard(){
+  const cs = (APP.ws || {}).api_config_status || {};
+  const rl = APP.relay || {};
+  const urls = rl.urls || {};
+  const ok = k => (cs[k] && cs[k].configured);
+  return `<div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div><b>${svg('link')} Supabase Relay — URL Webhook ถาวร (ไม่ต้องเปิด Tunnel · รับแชทได้แม้ปิดแอป)</b>
+        <div class="dim" style="font-size:12px">Supabase รับ LINE/Facebook ไว้ให้ แอปจะดึงเข้า CRM ทุก ~5 นาที และตอนกดซิงก์ทุกช่อง · ฟรีตามแพ็กเกจ Free ของ Supabase</div></div>
+      <span class="chip ${rl.configured?'ok':''}">${rl.configured?'ตั้งค่าแล้ว':'ยังไม่ตั้งค่า'}</span>
+    </div>
+    <div class="grid g2" style="gap:9px">
+      <div><label class="dim">Supabase Project URL</label><input id="rl-url" value="${E((cs.supabase_url && cs.supabase_url.preview) || '')}" placeholder="https://xxxx.supabase.co"></div>
+      <div><div style="display:flex;justify-content:space-between"><label class="dim">service_role key (ห้ามแชร์)</label>${ok('supabase_service_key') ? '<span class="chip ok">ตั้งค่าแล้ว</span>' : '<span class="chip warn">ยังไม่ใส่คีย์</span>'}</div><input type="password" id="rl-key" placeholder="เว้นว่าง = ใช้ของเดิม"></div>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" id="rl-save" style="padding:4px 10px;font-size:12px">${svg('save')} บันทึก</button>
+      <button type="button" class="ghost" id="rl-test" style="padding:4px 10px;font-size:12px">ทดสอบ Supabase</button>
+      <button type="button" class="ghost" id="rl-pull" style="padding:4px 10px;font-size:12px">${svg('refresh')} ดึงข้อความตอนนี้</button>
+    </div>
+    ${urls.line ? `<div style="margin-top:8px;display:grid;gap:5px">${[['LINE Webhook', urls.line], ['Facebook Webhook', urls.facebook]].map(([n,u]) => `<div class="row" style="padding:2px 0"><span class="chip" style="min-width:118px;text-align:center">${n}</span><code style="flex:1;font-size:12px;word-break:break-all">${E(u)}</code><button type="button" class="ghost" data-shcopy="${E(u)}" style="padding:2px 9px;font-size:11.5px">คัดลอก</button></div>`).join('')}</div>` : ''}
+    <details style="margin-top:8px"><summary class="dim" style="cursor:pointer;font-size:12.5px">วิธีตั้งค่า (ทำครั้งเดียว · รองรับ npx ไม่ต้องติดตั้ง CLI ถาวร)</summary>
+      <ol class="dim" style="font-size:12.5px;line-height:1.8;padding-left:18px;margin:6px 0">
+        <li>สมัคร <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a> แล้วสร้างโปรเจกต์ใหม่ (แพ็กเกจ Free)</li>
+        <li>เปิด <b>SQL Editor</b> ใน Supabase Dashboard แล้วรันไฟล์ <code>supabase/schema.sql</code> ในโฟลเดอร์แอป</li>
+        <li>เปิด Command Prompt (cmd) ในโฟลเดอร์แอปแล้วล็อกอินครั้งเดียว: <code>npx supabase login</code> <button type="button" class="ghost" data-shcopy="npx supabase login" style="padding:1px 7px;font-size:11px">คัดลอก</button></li>
+        <li>ผูกโปรเจกต์แล้ว Deploy Edge Function: <code>npx supabase link --project-ref &lt;project-ref&gt;</code> และ <code>npx supabase functions deploy webhook-relay --no-verify-jwt</code> <button type="button" class="ghost" data-shcopy="npx supabase functions deploy webhook-relay --no-verify-jwt" style="padding:1px 7px;font-size:11px">คัดลอก</button></li>
+        <li>ตั้งค่า Secrets: <code>npx supabase secrets set LINE_CHANNEL_SECRET=... FB_VERIFY_TOKEN=... FB_APP_SECRET=...</code> <button type="button" class="ghost" data-shcopy="npx supabase secrets set LINE_CHANNEL_SECRET= FB_VERIFY_TOKEN= FB_APP_SECRET=" style="padding:1px 7px;font-size:11px">คัดลอก</button></li>
+        <li>นำ <b>Project URL</b> และ <b>service_role key</b> (Project Settings &gt; API) มาวางในช่องด้านบน แล้วกด <b>บันทึก</b> → <b>ทดสอบ Supabase</b></li>
+        <li>นำ Webhook URL ที่แสดงด้านบนไปวางใน LINE Developers และ Facebook (URL ถาวรไม่เปลี่ยนแม้ปิดแอป)</li>
+      </ol></details>
+  </div>`;
+}
+function bindRelay(){
+  $('page').querySelectorAll('[data-shcopy]').forEach(b => { if (!b.onclick) b.onclick = () => copyText(b.dataset.shcopy); });
+  const reload = async () => { const r = await api('/api/connectors/relay'); if (r && r.ok) APP.relay = r; await loadSettingsData(true); };
+  if ($('rl-save')) $('rl-save').onclick = async () => {
+    const creds = {};
+    if ($('rl-url').value.trim()) creds.supabase_url = $('rl-url').value.trim().replace(/\/+$/, '');
+    if ($('rl-key').value.trim()) creds.supabase_service_key = $('rl-key').value.trim();
+    if (!Object.keys(creds).length) return toast('ยังไม่ได้กรอกอะไร', 'warn');
+    const r = await api('/api/workspace', {method:'POST', body:{api_credentials: creds}});
+    toast(r && r.ok ? 'บันทึก Supabase แล้ว ✓' : ((r && r.error) || 'บันทึกไม่สำเร็จ'), r && r.ok ? 'ok' : 'warn');
+    reload();
+  };
+  if ($('rl-test')) $('rl-test').onclick = async () => {
+    const r = await api('/api/connectors/relay', {method:'POST', body:{action:'test'}});
+    toast((r && (r.message || r.error)) || 'ทดสอบแล้ว', r && r.ok ? 'ok' : 'warn');
+  };
+  if ($('rl-pull')) $('rl-pull').onclick = async () => {
+    const r = await api('/api/connectors/relay', {method:'POST', body:{action:'pull'}});
+    toast((r && (r.message || r.error)) || 'ดึงแล้ว', r && r.ok ? 'ok' : 'warn');
+    if (r && r.ok && r.processed) { resetWorkspaceCache(); }
+  };
+}
+window.baseUrl = baseUrl;
+window.mountImportDrop = mountImportDrop;
 })();
