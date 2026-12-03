@@ -849,10 +849,12 @@ R.post = function(){
     ['Instagram Reels (คลีน + ย่อหน้า)', `${PF.title||'ชื่อคลิปใหม่'}\n.\n${PF.desc||'ดูจบแล้วคิดยังไงคอมเมนต์คุยกันได้เลย!'}\n.\n${cleanTags.slice(0,6).join(' ')}`],
   ];
   const checks = [
+    [!!PF_FILE, PF_FILE ? `เลือกไฟล์คลิปแล้ว: ${PF_FILE.name} (${(PF_FILE.size/1048576).toFixed(1)} MB)` : 'ยังไม่ได้เลือกไฟล์คลิป'],
     [PF.title.trim().length >= 6, PF.title.trim() ? `ชื่อคลิปยาว ${PF.title.trim().length} ตัวอักษร` : 'ยังไม่ได้ใส่ชื่อคลิป'],
     [PF.plats.length > 0, PF.plats.length ? `เลือก ${PF.plats.length} แพลตฟอร์ม (${PF.plats.map(p=>PLAT_NAME[p]||p).join(', ')})` : 'กรุณาเลือกอย่างน้อย 1 แพลตฟอร์ม'],
     [!!PF.date && !!PF.time, `กำหนดลง ${thDate(PF.date)} เวลา ${PF.time}`],
   ];
+  const readyToPost = !!(PF_FILE && PF.title.trim() && PF.plats.length > 0);
 
   return `
   <div class="pf-top">
@@ -926,7 +928,7 @@ R.post = function(){
         ${checks.map(([ok,t])=>`<div style="font-size:13px;margin-top:5px;color:${ok?'var(--ok)':'var(--warn)'}">${ok?'✓':'•'} ${E(t)}</div>`).join('')}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           <button type="button" class="ghost" id="p-open-up" style="${PF_FILE ? 'border-color:var(--ok);color:var(--ok)' : ''}">${svg('file')} เลือกไฟล์คลิป${PF_FILE ? ' ✓' : ''}</button>
-          <button type="button" id="p-publish-now" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:0">${svg('upload')} ลงคลิป (${PF.plats.length} ช่อง)</button>
+          <button type="button" id="p-publish-now" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:0;opacity:${readyToPost ? '1' : '.68'}">${svg('check-circle')} ยืนยันลงคลิป (${PF.plats.length} ช่อง)</button>
           <button type="button" id="p-save-cal">${svg('calendar')} บันทึกใส่ปฏิทิน (${PF.plats.length} ช่อง)</button>
           <button type="button" class="ghost" id="p-save-pub">${svg('check-circle')} บันทึกเป็นคลิปที่ลงแล้ว</button>
         </div>
@@ -1054,12 +1056,19 @@ W.post = function(){
   if ($('p-open-up')) $('p-open-up').onclick = openUploadClipModal;
   if ($('p-publish-now')) $('p-publish-now').onclick = async () => {
     if (!PF_FILE) {
-      toast('กรุณาเลือกไฟล์คลิปก่อนลงคลิปครับ', 'warn');
+      toast('กรุณาเลือกไฟล์คลิปก่อนยืนยันลงคลิปครับ', 'warn');
       openUploadClipModal();
       return;
     }
-    if (!PF.plats.length) return toast('เลือกอย่างน้อย 1 แพลตฟอร์มก่อนครับ', 'warn');
-    const title = (PF.title || '').trim() || PF_FILE.name.replace(/\.[^.]+$/, '');
+    const title = (PF.title || '').trim();
+    if (!title) {
+      toast('กรุณาใส่ชื่อคลิปก่อนยืนยันลงคลิปครับ', 'warn');
+      if ($('p-title')) $('p-title').focus();
+      return;
+    }
+    if (!PF.plats.length) return toast('กรุณาติ๊กเลือกอย่างน้อย 1 แพลตฟอร์มก่อนครับ', 'warn');
+    const platNames = PF.plats.map(p => PLAT_NAME[p] || p).join(', ');
+    if (!confirm(`ยืนยันการลงคลิปจริงใช่ไหม?\n\n• ไฟล์คลิป: ${PF_FILE.name} (${(PF_FILE.size/1048576).toFixed(1)} MB)\n• ชื่อคลิป: ${title}\n• แพลตฟอร์ม: ${platNames}\n• กำหนดเวลา: ${thDate(PF.date)} เวลา ${PF.time}`)) return;
     const btn = $('p-publish-now'), st = $('p-up-st');
     const msgs = [];
     btn.disabled = true;
