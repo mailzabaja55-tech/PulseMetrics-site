@@ -467,6 +467,7 @@
     if (path === '/api/calendar') {
       if (method === 'POST') {
         if (body.action === 'delete') DB.calendar = DB.calendar.filter(x => x.id !== Number(body.id));
+        else if (body.action === 'delete_day') DB.calendar = DB.calendar.filter(x => String(x.plan_date || '').slice(0, 10) !== String(body.plan_date || '').slice(0, 10));
         else if (body.action === 'status') { const it = DB.calendar.find(x => x.id === Number(body.id)); if (it) it.status = body.status; }
         else if (body.action === 'move') { const it = DB.calendar.find(x => x.id === Number(body.id)); if (it) it.plan_date = body.plan_date; }
         else { const code = body.tracking_code || ('pm-' + (++DB.nextId)); DB.calendar.push({ id: ++DB.nextId, plan_date: body.plan_date || addD(1), plan_time: body.plan_time || '10:30', platform: body.platform || 'facebook', title: body.title || 'คอนเทนต์ใหม่', campaign: body.campaign || 'แคมเปญ', tracking_code: code, target_url: body.target_url || '../', status: 'planned', notes: 'Auto UTM Demo' }); saveDB(); return jsonResp({ ok: true, tracking_url: '/go/' + code }); }
