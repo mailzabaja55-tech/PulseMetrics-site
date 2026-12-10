@@ -1111,7 +1111,7 @@ function renderProfile(){
   $('profpanel').innerHTML = `<div class="pf-hd"><b>${E(me.name || '—')}</b><small>${E(me.email || '')}</small>
       <div class="pf-chips"><span class="chip ac">${E(ROLE_TH[me.role] || me.role || '')}</span>${ws ? `<span class="chip">${E(ws.name)}</span>` : ''}</div></div>
     <button type="button" class="pf-it" id="pf-me">${svg('users')} ข้อมูลของฉัน</button>
-    ${APP.requireLogin ? `<button type="button" class="pf-it out" id="pf-out">${svg('logout')} ออกจากระบบ</button>` : ''}`;
+    ${(APP.requireLogin || window.lockPulsePrivate) ? `<button type="button" class="pf-it out" id="pf-out">${svg('logout')} ออกจากระบบ</button>` : ''}`;
   $('pf-me').onclick = () => {
     closePops();
     openModal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">ข้อมูลของฉัน</b><button type="button" class="ghost" id="pf-x" style="padding:3px 10px">ปิด</button></div>
@@ -1124,7 +1124,7 @@ function renderProfile(){
     $('pf-x').onclick = closeModal;
     $('pf-pw').onclick = () => { closeModal(); prefs.setSub = 'brand'; savePrefs(); nav('settings'); };
   };
-  if ($('pf-out')) $('pf-out').onclick = async () => { await api('/api/auth/logout', {method:'POST'}); location.reload(); };
+  if ($('pf-out')) $('pf-out').onclick = async () => { if (window.lockPulsePrivate) return window.lockPulsePrivate(); await api('/api/auth/logout', {method:'POST'}); location.reload(); };
 }
 function closePops(){ ['thpanel','ideapanel','bellpanel','profpanel'].forEach(id => $(id) && $(id).classList.remove('open')); }
 function togglePop(id, fn){
