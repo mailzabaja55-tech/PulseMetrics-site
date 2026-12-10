@@ -218,7 +218,7 @@
     const newCnt = DB.leads.filter(l => l.stage === 'new').length;
     const unCmt = DB.comments.filter(c => !c.replied).length;
     const buyCmt = DB.comments.filter(c => !c.replied && c.intent === 'buying').length;
-    const posts = DB.posts.map(p => ({ ...p, effective_leads: Math.max(p.leads_count, DB.leads.filter(l => l.post_id === p.id).length), lead_rate_pct: Number((100 * p.leads_count / Math.max(1, p.web_clicks || p.views)).toFixed(2)) })).sort((a, b) => b.effective_leads - a.effective_leads);
+    const posts = DB.posts.map(p => ({ ...p, duration_s: p.duration_s ?? [22, 38, 55, 95, 140, 210][p.id % 6], effective_leads: Math.max(p.leads_count, DB.leads.filter(l => l.post_id === p.id).length), lead_rate_pct: Number((100 * p.leads_count / Math.max(1, p.web_clicks || p.views)).toFixed(2)) })).sort((a, b) => b.effective_leads - a.effective_leads);
     return {
       ok: true, workspace: curWs(),
       range: { start: addD(preset === 'year' ? -364 : sliceN === 7 ? -6 : -29), end: fmtD(today), prev_start: addD(-59), prev_end: addD(-30), preset, compare: cmp, compare_label: cmpLbl },
@@ -311,7 +311,7 @@
         saveDB();
         return jsonResp({ ok: true, id, tracking_code: code, tracking_url: '/go/' + code });
       }
-      const posts = DB.posts.map(p => ({ ...p, effective_leads: Math.max(p.leads_count, DB.leads.filter(l => l.post_id === p.id).length), lead_rate_pct: Number((100 * p.leads_count / Math.max(1, p.web_clicks || p.views || 1)).toFixed(2)) }));
+      const posts = DB.posts.map(p => ({ ...p, duration_s: p.duration_s ?? [22, 38, 55, 95, 140, 210][p.id % 6], effective_leads: Math.max(p.leads_count, DB.leads.filter(l => l.post_id === p.id).length), lead_rate_pct: Number((100 * p.leads_count / Math.max(1, p.web_clicks || p.views || 1)).toFixed(2)) }));
       return jsonResp({ ok: true, posts });
     }
     const mPost = path.match(/^\/api\/posts\/(\d+)$/);
