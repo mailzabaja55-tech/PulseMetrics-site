@@ -141,7 +141,6 @@ const GROUPS = [
     ['home', 'home', 'แดชบอร์ดหลัก', 'dashboard'],
     ['stats', 'chart', 'สถิติ & วิเคราะห์', 'dashboard'],
     ['marketing', 'megaphone', 'การตลาด & กลยุทธ์', 'strategy'],
-    ['goal', 'target', 'เป้าหมาย & YPP', 'goals'],
     ['post', 'upload', 'ปฏิทิน & ลงคลิป', 'posts'],
     ['dm', 'send', 'แชท & ติดต่องาน', 'leads'],
     ['inbox', 'chats', 'คอมเมนต์ & แฟนคลับ', 'comments'],
@@ -155,7 +154,7 @@ const GROUPS = [
     ['about', 'info', 'สถานะระบบ & Doctor', 'dashboard'],
   ]],
 ];
-const PINNED = ['home', 'stats', 'marketing', 'goal', 'post', 'dm', 'inbox'];
+const PINNED = ['home', 'stats', 'marketing', 'post', 'dm', 'inbox'];
 
 // ---------- Prefs & Persisted UI State ----------
 const PREFS_KEY = 'pulsemetrics_suite_prefs';
@@ -341,20 +340,36 @@ function pmSlidePill(pillEl, fromR, toR, radius, animate){
   pillEl._pillRaf = requestAnimationFrame(step);
 }
 
-let _lastNavRect = null;
-function measureNavItem(wrap, el){
-  if (!wrap || !el || typeof wrap.getBoundingClientRect !== 'function' || typeof el.getBoundingClientRect !== 'function') return null;
-  const wr = wrap.getBoundingClientRect(), er = el.getBoundingClientRect();
+// Elastic pill (Verdelo dashboard style): one highlight that stretches from the old active row to the new one.
+function pillRect(host, el){
+  const wr = host.getBoundingClientRect(), er = el.getBoundingClientRect();
   if (!wr.width || !er.height) return null;
-  const W = wrap.clientWidth || wr.width;
-  const H = Math.max(wrap.scrollHeight || 0, wr.height || 0, (er.bottom - wr.top) + 12);
-  const top = er.top - wr.top, left = er.left - wr.left;
-  return {top, right: Math.max(0, W - left - er.width), bottom: Math.max(0, H - top - er.height), left, H};
+  const sc = host.scrollTop || 0, H = Math.max(host.scrollHeight || 0, wr.height);
+  const top = er.top - wr.top + sc, left = Math.max(0, er.left - wr.left);
+  // left/right are fixed px (not measured from the width) so the pill stays right while the rail widens or folds
+  return {top, bottom: Math.max(0, H - top - er.height), left, right: left, H};
+}
+const _pillMem = {};
+function pillSync(host, sel, key, animate, cls){
+  if (!host) return;
+  let pill = host.querySelector(':scope > .pm-pill');
+  const act = host.querySelector(sel);
+  const r = (prefs.nav_pill !== false && act) ? pillRect(host, act) : null;
+  if (!r) { if (pill) pill.style.opacity = '0'; return; }
+  if (!pill) { pill = document.createElement('div'); pill.className = 'pm-pill ' + (cls || ''); pill.setAttribute('aria-hidden', 'true'); if (cls === 'nav') pill.id = 'pmNavPill'; host.prepend(pill); }
+  const mem = _pillMem[key] || null;
+  const same = !!mem && mem.r.top === r.top && mem.r.bottom === r.bottom && mem.r.left === r.left;
+  // same target as the last call (a click renders twice): keep a running stretch, and if the pill element was rebuilt
+  // meanwhile, restart the stretch from where it began instead of snapping
+  if (same && pill.style.opacity === '1') return;
+  const from = mem ? (same && Date.now() - mem.t < 700 ? mem.from : mem.r) : null;
+  pill.style.height = r.H + 'px'; pill.style.opacity = '1';
+  pmSlidePill(pill, from, r, 10, !!(animate && from));
+  if (!same) _pillMem[key] = {r, from, t: Date.now()};
 }
 function syncNavPill(animate){
-  // Supabase Studio Rail uses clean emerald active indicator directly on nav links
-  const pill = $('pmNavPill');
-  if (pill) pill.style.opacity = '0';
+  const host = $('nav-items');
+  if (host) pillSync(host, 'a.on', 'nav', !!animate, 'nav');
 }
 
 function pmLandCards(){
@@ -390,7 +405,7 @@ function applyPrefs(){
   h.setAttribute('data-ripple', prefs.theme_ripple !== false ? '1' : '0');
   h.setAttribute('data-land', prefs.card_land !== false ? '1' : '0');
   h.classList.toggle('nav-mini', !!prefs.mini);
-  h.classList.toggle('nav-pinned', !!prefs.rail_pin);
+  h.classList.toggle('nav-pinned', !!prefs.rail_pin && !h.classList.contains('fly-open'));  // the sub-menu panel keeps the rail at icons only
   h.classList.toggle('sub-closed', prefs.sub_open === false);
   const stg = $('subtog');
   if (stg) {
@@ -399,7 +414,7 @@ function applyPrefs(){
     const lbl = stg.querySelector('.subtog-lbl');
     if (lbl) lbl.style.display = closed ? 'inline' : 'none';
   }
-  if ($('nav')) $('nav').classList.toggle('is-pinned', !!prefs.rail_pin);
+  if ($('nav')) $('nav').classList.toggle('is-pinned', !!prefs.rail_pin && !h.classList.contains('fly-open'));
   h.classList.toggle('focus-on', !!prefs.focus);
   applyCustomAc(prefs.accent, !!curObj.dark);
   if (FX && typeof FX.sync === 'function') FX.sync(curObj.id, !!curObj.anim, prefs.fx_mouse !== false);
@@ -538,6 +553,9 @@ function agoTh(ms){
   const h = Math.floor(m / 60); if (h < 24) return h + ' ชม.ที่แล้ว';
   return Math.floor(h / 24) + ' วันที่แล้ว';
 }
+// all-time views across every platform; do not mix in period-bounded daily_metrics
+function sumViews(posts){ return (posts||[]).reduce((a,p) => a + Number(p.views||0), 0); }
+
 function pullBarHtml(tab){
   const defs = PULL_SRC[tab]; if (!defs) return '';
   if (!APP.ws || !APP.ws.last_ok) return '';              // web demo has no sync log: show nothing instead of fake "never pulled"
@@ -553,8 +571,9 @@ function pullBarHtml(tab){
   return `<div class="pm-pull-bar" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:16px 0 4px;padding-top:10px;border-top:1px solid var(--bd);opacity:.9"><span class="dim" style="font-size:12px">ดึงข้อมูลจริงล่าสุด:</span>${chips}</div>`;
 }
 function pageHead(title, sub, rightHtml=''){
-  const back = hist.length ? `<button type="button" class="ghost" id="btn-back" style="padding:5px 11px;font-size:12.5px;margin-bottom:8px;display:inline-flex;align-items:center;gap:5px">${svg('arrow-left')} ย้อนกลับ</button>` : '';
-  return `${back}<div class="page-hd"><div><h1>${E(title)}</h1><div class="sub">${E(sub)}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${rightHtml}</div></div>`;
+  // the top header (#pg-head) already shows this page's title: skip the repeated h1, keep the longer description + actions
+  const m = getItemsMap()[curTab], same = !!(m && m.title === title) || (curTab === 'settings' && title === 'ตั้งค่า & ระบบ');
+  return `<div class="page-hd${same ? ' nt' : ''}"><div>${same ? '' : `<h1>${E(title)}</h1>`}<div class="sub">${E(sub)}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${rightHtml}</div></div>`;
 }
 
 function rangeBarHtml(extraRight=''){
@@ -633,7 +652,85 @@ function renderWsBar(){
 }
 
 let _navOpen = {};
+const NAV_GRP = 'pulsemetrics_nav_groups';
+function navGrpState(){ try { return JSON.parse(localStorage.getItem(NAV_GRP) || '{}') || {}; } catch(e){ return {}; } }
+const PAGE_SUB = {
+  home:'สรุปช่อง สิ่งที่ต้องทำ และโพสต์ถัดไป ในหน้าเดียว',
+  stats:'เทียบยอดวิวปกติ · แนวโน้ม · ทดลอง A/B',
+  marketing:'แคปชันได้ผล · คลังฮุกปัง',
+  goal:'เกณฑ์เปิดสร้างรายได้ · เป้ารายเดือน',
+  post:'TikTok + FB + YT + IG & ตารางคิว',
+  dm:'DM สปอนเซอร์ · เรทการ์ด · ใบเสนอราคา',
+  inbox:'ทุกแพลตฟอร์ม · ขุดไอเดีย · แฟนคลับ VIP',
+};
 const CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+
+// The current page's sub-menu is a docked column beside the rail (narrow screens keep the inline list in the drawer)
+let _flyKey = '';
+function renderFly(){
+  let el = $('subfly');
+  const mod = getSubNavModel(curTab), map = getItemsMap();
+  const show = !!(window.innerWidth > 900 && mod && mod.sections && mod.sections.length && map[curTab]);
+  const hh = document.documentElement, main = document.querySelector('main');
+  const x0 = main ? main.getBoundingClientRect().left : 0;
+  hh.classList.toggle('fly-open', show);
+  const pin = (!!prefs.rail_pin && !show) || hh.classList.contains('nav-hover');
+  hh.classList.toggle('nav-pinned', pin);
+  if ($('nav')) $('nav').classList.toggle('is-pinned', pin);
+  // The page jumps to its new place at once (one reflow) and slides there with a transform on the compositor;
+  // animating padding re-flowed the whole page on every frame, which is what made it stutter.
+  if (main) {
+    const dx = x0 - main.getBoundingClientRect().left;
+    if (Math.abs(dx) > 1) {
+      hh.classList.add('no-pad-tr');
+      main.style.transition = 'none'; main.style.transform = `translateX(${dx}px)`;
+      void main.offsetWidth;
+      main.style.transition = 'transform .2s cubic-bezier(.22,1,.36,1)'; main.style.transform = 'none';
+      clearTimeout(main._flyT);
+      main._flyT = setTimeout(() => { main.style.transition = ''; hh.classList.remove('no-pad-tr'); }, 240);
+    }
+  }
+  if (!el) {
+    if (!show) return;
+    el = document.createElement('div'); el.id = 'subfly'; document.body.appendChild(el);
+    el.onclick = e => { const b = e.target.closest('[data-flyact]'); if (b) { handleSubAction(b.dataset.flyact); renderFly(); } };
+  }
+  // one persistent element: it slides/fades with the layout instead of being rebuilt, and keeps its last content while it fades out
+  if (!show) { el.classList.remove('on'); return; }
+  const items = mod.sections.flatMap(sec => sec.items);
+  const key = curTab + '|' + items.map(x => x.id).join();
+  if (key !== _flyKey) {
+    _flyKey = key;
+    el.innerHTML = `<div class="fly-hd">${E(mod.title)}</div>` + items.map(sub =>
+      `<button type="button" class="fly-it" data-flyact="${E(sub.id)}">${svg(sub.ic)}<span class="ell">${E(sub.label)}</span></button>`).join('');
+  }
+  const onId = new Set(items.filter(x => x.on).map(x => x.id));
+  el.querySelectorAll('[data-flyact]').forEach(b => b.classList.toggle('on', onId.has(b.dataset.flyact)));
+  if (!el.classList.contains('on')) { void el.offsetWidth; el.classList.add('on'); }
+}
+
+// Hovering the icon-only rail opens it (over the page, no layout shift); leaving or clicking an item folds it back
+(function(){
+  const navEl = $('nav'); if (!navEl) return;
+  let t = 0;
+  const hh = document.documentElement;
+  const arm = e => {
+    if (window.innerWidth <= 920 || navEl.offsetWidth > 100 || t) return;
+    const ft = navEl.querySelector('.sb-foot');   // the refresh button area never opens the rail
+    if (ft && e && e.clientY >= ft.getBoundingClientRect().top) return;
+    t = setTimeout(() => { t = 0; hh.classList.add('nav-hover', 'nav-pinned'); navEl.classList.add('is-pinned'); }, 120);
+  };
+  navEl.addEventListener('mouseenter', arm);
+  // after a click folds the rail under the pointer there is no new "enter": moving the mouse on it opens it again (not right after the click)
+  navEl.addEventListener('mousemove', e => { if (Date.now() > (window.__navLock || 0)) arm(e); });
+  navEl.addEventListener('mouseleave', () => {
+    clearTimeout(t); t = 0;
+    if (!hh.classList.contains('nav-hover')) return;
+    hh.classList.remove('nav-hover');
+    const pin = !!prefs.rail_pin && !hh.classList.contains('fly-open');
+    hh.classList.toggle('nav-pinned', pin); navEl.classList.toggle('is-pinned', pin);
+  });
+})();
 
 function renderNavItems(){
   const host = $('nav-items');
@@ -644,7 +741,7 @@ function renderNavItems(){
     const it = map[k]; if (!it) return '';
     const bd = badgeOf(k);
     const mod = getSubNavModel(k);
-    const hasSub = !!(mod && mod.sections && mod.sections.length);
+    const hasSub = !!(mod && mod.sections && mod.sections.length) && window.innerWidth <= 900;
     const isOpen = hasSub && (_navOpen[k] !== undefined ? !!_navOpen[k] : k === curTab);
     let out = `<a class="${k===curTab?'on':''}" data-nav="${k}" title="${E(it.title)}">${svg(it.ic)}<span class="sb-lbl">${E(it.title)}</span>${bd?`<span class="nbadge">${bd}</span>`:''}${hasSub?`<span class="sb-chev ${isOpen?'open':''}" data-chev="${k}" title="${isOpen?'พับเมนูย่อย':'เปิดเมนูย่อย'}">${CHEV_SVG}</span>`:''}</a>`;
     if (isOpen) {
@@ -656,13 +753,22 @@ function renderNavItems(){
     return out;
   };
   let html = '';
+  const gst = navGrpState();
   groups.forEach(([gname, items], gi) => {
+    const gKey = gname || 'ทางลัดหลัก';
+    const open = gi === 0 || (gst[gKey] !== undefined ? !!gst[gKey] : items.some(x => x[0] === curTab));
     if (gi > 0) html += '<div class="sb-sep"></div>';
-    html += `<div class="sb-glabel">${E(gname || 'ทางลัดหลัก')}</div>`;
-    html += items.map(x => itemHtml(x[0])).join('');
+    html += `<div class="sb-grp ${gi>0?'fold':''} ${open?'':'shut'}"><div class="sb-glabel" ${gi>0?`data-grp="${E(gKey)}" data-open="${open?1:0}"`:''}>${E(gKey)}${gi>0?'<span class="sb-gch">›</span>':''}</div><div class="sb-gbody">${items.map(x => itemHtml(x[0])).join('')}</div></div>`;
   });
   host.innerHTML = html;
   host.scrollTop = prevScroll;
+  syncNavPill(true);
+  renderFly();
+  host.querySelectorAll('[data-grp]').forEach(l => l.onclick = () => {
+    const st = navGrpState(); st[l.dataset.grp] = l.dataset.open !== '1';
+    try { localStorage.setItem(NAV_GRP, JSON.stringify(st)); } catch(e){}
+    renderNavItems();
+  });
   host.querySelectorAll('[data-chev]').forEach(ch => ch.onclick = e => {
     e.preventDefault();
     e.stopPropagation();
@@ -673,6 +779,8 @@ function renderNavItems(){
   });
   host.querySelectorAll('[data-nav]').forEach(a => a.onclick = () => {
     const k = a.dataset.nav;
+    document.documentElement.classList.remove('nav-hover');
+    window.__navLock = Date.now() + 450;
     if (k === 'settings') { prefs.setSub = 'hub'; savePrefs(); if (k === curTab) { _navOpen[k] = true; renderNav(); renderPage(); return; } }
     if (k === curTab) {
       const mod = getSubNavModel(k);
@@ -700,6 +808,7 @@ function renderNavItems(){
 }
 
 function renderNav(){
+  renderProfBtn();
   const map = getItemsMap();
   renderNavItems();
   renderWsTabs(map);
@@ -713,82 +822,19 @@ function getSubNavModel(tabKey = curTab){
   const newDm = Number((APP.leadSummary && APP.leadSummary.new) || 0);
   const allDm = (APP.leads || []).length;
   const st = window.PM_SUB_STATE || {};
-  if (tabKey === 'home') {
-    const hs = prefs.homeSub || 'overview';
-    return {
-      title:'แดชบอร์ดหลัก', sub:'เปิดดูทีละหน้าต่าง',
-      sections:[
-        {label:'หน้าต่างแดชบอร์ด', items:[
-          {id:'home:overview', ic:'home', label:'ภาพรวมวันนี้', on:hs==='overview'},
-          {id:'home:kpis', ic:'chart', label:'สถิติ 6 แพลตฟอร์ม', on:hs==='kpis'},
-          {id:'home:kanban', ic:'clipboard', label:'สายพานคอนเทนต์', on:hs==='kanban'},
-          {id:'home:plan', ic:'check-circle', label:'แผนงานวันนี้', on:hs==='plan'},
-          {id:'home:digest', ic:'file', label:'สรุปประจำสัปดาห์', on:hs==='digest'},
-          {id:'home:spikes', ic:'flame', label:'คลิปกำลังพุ่ง', on:hs==='spikes'},
-        ]},
-        {label:'คำสั่งด่วน', items:[
-          {id:'home:layout', ic:'settings', label:'จัดหน้านี้'},
-        ]},
-      ],
-    };
-  }
-  if (tabKey === 'post') return {
-    title:'ปฏิทิน & ลงคลิป', sub:'ตั้งเวลา & ปฏิทินคิวลงคลิป',
-    sections:[
-      {label:'สตูดิโอลงคลิป', items:[
-        {id:'post:form', ic:'upload', label:prefs.postFold?'ขยายฟอร์มลงคลิป':'ฟอร์มลงคลิป', on:!prefs.postFold},
-        {id:'post:batch', ic:'sparkles', label:'จัดคิวเหมาชุด (Batch)'},
-      ]},
-      {label:'มุมมองปฏิทิน', items:[
-        {id:'post:week', ic:'calendar', label:'ปฏิทิน 7 วัน', on:(prefs.calView||'week')==='week'},
-        {id:'post:month', ic:'calendar', label:'ปฏิทินทั้งเดือน', on:prefs.calView==='month', bd:APP.calendar.length||''},
-      ]},
-    ],
-  };
-  if (tabKey === 'stats') return {
-    title:'สถิติ & วิเคราะห์', sub:'เปรียบเทียบยอดวิวปกติ',
-    sections:[
-      {label:'โหมดวิเคราะห์', items:[
-        {id:'stats:overview', ic:'chart', label:'ภาพรวมช่อง', on:(prefs.stTab||'overview')==='overview'},
-        {id:'stats:pivot', ic:'sparkles', label:'จำลองเปลี่ยนแนว (What-If)', on:prefs.stTab==='pivot'},
-        {id:'stats:timing', ic:'clock', label:'เวลา & สูตรคอนเทนต์', on:prefs.stTab==='timing'},
-        {id:'stats:optimize', ic:'wrench', label:'ปรับปก & ทดลอง A/B', on:prefs.stTab==='optimize'},
-        {id:'stats:report', ic:'sparkles', label:'แผนจาก Claude', on:prefs.stTab==='report', bd:(APP.statsReport && APP.statsReport.actions && APP.statsReport.actions.length) || 6},
-        {id:'stats:clips', ic:'file', label:'รายชื่อคลิปทั้งหมด', on:prefs.stTab==='clips', bd:APP.posts.length||''},
-      ]},
-    ],
-  };
-  if (tabKey === 'marketing') {
-    const mkView = prefs.mkView || 'tool';
-    const mkSub = prefs.mkSub || 'captions';
-    const mkPlat = prefs.mkPlat || '';
-    return {
-      title:'การตลาด & กลยุทธ์', sub:'กดเลือกดูทีละหน้า · ฟรี 0 โทเคน',
-      sections:[
-        {label:'เครื่องมือการตลาด', items:[
-          {id:'mkp:', ic:'globe', label:'ภาพรวมแพลตฟอร์ม', on:mkView==='platform'},
-          {id:'mk:captions', ic:'pen', label:'แคปชันแบบไหนได้ผล', on:mkView==='tool'&&mkSub==='captions'},
-          {id:'mk:consistency', ic:'calendar', label:'ความสม่ำเสมอ 30 วัน', on:mkView==='tool'&&mkSub==='consistency'},
-          {id:'mk:cta', ic:'send', label:'CTA ปักหมุด 1 คลิก', on:mkView==='tool'&&mkSub==='cta'},
-          {id:'mk:swipe', ic:'flame', label:'คลังฮุก & ชื่อปัง', on:mkView==='tool'&&mkSub==='swipe'},
-          {id:'mk:radar', ic:'trophy', label:'ส่องคู่แข่ง & คิวรีโพสต์', on:mkView==='tool'&&mkSub==='radar'},
-        ]},
-      ],
-    };
-  }
-  if (tabKey === 'goal') return {
-    title:'เป้าหมาย & สร้างรายได้', sub:'ครบทั้ง 4 แพลตฟอร์ม · ฟรี 0 โทเคน',
-    sections:[
-      {label:'เป้าหมายช่อง', items:[
-        {id:'goal:all', ic:'target', label:'ภาพรวม 4 แพลตฟอร์ม', on:true},
-        {id:'goal:edit', ic:'settings', label:'ปรับตัวเลขช่อง'},
-        {id:'goal:sync', ic:'refresh', label:'อัปเดตตัวเลขทุกช่อง'},
-      ]},
-    ],
-  };
-  if (tabKey === 'dm') return null; // เมนูย่อยอยู่ในปุ่ม Dropdown บนหน้าแชทแล้ว
-  if (tabKey === 'inbox') return null; // เมนูย่อยอยู่ในปุ่ม Dropdown บนหน้าคอมเมนต์แล้ว
-  if (tabKey === 'settings') return null; // เมนูย่อยของตั้งค่าอยู่ในหน้าการ์ดแทน
+  const one = (title, items) => ({title, sub:'', sections:[{label:'', items}]});
+  if (tabKey === 'stats') { const t = ['overview','report','clips'].includes(prefs.stTab) ? prefs.stTab : 'overview'; return one('สถิติ & วิเคราะห์', [
+    ['overview','chart','ภาพรวมช่อง'],
+    ['report','sparkles','แผนจาก Claude'], ['clips','file','รายชื่อคลิปทั้งหมด'],
+  ].map(([id, ic, label]) => ({id:'stats:' + id, ic, label, on:t === id}))); }
+  if (tabKey === 'marketing') { const t = (prefs.mkView === 'tool' && prefs.mkSub === 'swipe') ? 'swipe' : '', plat = !t; return one('การตลาด & กลยุทธ์', [
+    ['mkp:','globe','ภาพรวมแพลตฟอร์ม', plat],
+    ['mk:swipe','flame','คลังฮุก & ชื่อปัง', !plat && t === 'swipe'],
+  ].map(([id, ic, label, on]) => ({id, ic, label, on}))); }
+  if (tabKey === 'settings') { const t = prefs.setSub || 'hub'; return one('ตั้งค่า & เชื่อมต่อ API', [
+    ['hub','settings','ภาพรวมตั้งค่า (การ์ด)'], ['connectors','link','เชื่อมต่อ API & Live Mode'], ['brand','shield','แบรนด์, ลิขสิทธิ์ & รหัสผ่าน'],
+    ['team','users','ทีมงาน (RBAC) & บริษัท'], ['alerts','bell','แจ้งเตือนมือถือ'], ['look','palette','หน้าตาแอป (สี·ฟอนต์)'],
+  ].map(([id, ic, label]) => ({id:'set:' + id, ic, label, on:t === id}))); }
   if (false) return {
     title:'ตั้งค่า & ระบบ', sub:'API · แบรนด์ · ทีม · NAS',
     sections:[
@@ -824,16 +870,6 @@ function handleSubAction(act){
     else if (val === 'batch' && $('bt-tog')) $('bt-tog').click();
     return;
   }
-  if (ns === 'home') {
-    if (val === 'layout') {
-      if (prefs.homeSub !== 'overview') { prefs.homeSub = 'overview'; savePrefs(); renderPage(); }
-      setTimeout(() => { if ($('h-layout-btn')) $('h-layout-btn').click(); }, 30);
-    } else {
-      prefs.homeSub = val; savePrefs(); renderPage();
-      if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
-    }
-    return;
-  }
   if (ns === 'goal') {
     if (val === 'edit' && $('ypp-edit-btn')) $('ypp-edit-btn').click();
     else if (val === 'sync' && ($('goal-sync-btn') || $('goal-sync-yt'))) ($('goal-sync-btn') || $('goal-sync-yt')).click();
@@ -844,11 +880,8 @@ function handleSubAction(act){
 }
 
 function renderWsTabs(map){
-  recentTabs = recentTabs.filter(k => !!map[k]);
-  if (!recentTabs.includes(curTab) && map[curTab]) recentTabs.unshift(curTab);
-  recentTabs = recentTabs.slice(0, 6);
-  const cr = $('top-crumb');
-  if (cr && map[curTab]) cr.textContent = map[curTab].g + ' / ' + map[curTab].title;
+  const hd = $('pg-head');
+  if (hd) hd.innerHTML = map[curTab] ? `<h1>${E(map[curTab].title)}</h1>${PAGE_SUB[curTab] ? `<div class="pg-sub">${E(PAGE_SUB[curTab])}</div>` : ''}` : '';
 }
 
 function nav(tab, pushHist=true){
@@ -1066,7 +1099,34 @@ function renderStatusBar(){
   };
 }
 
-function closePops(){ ['thpanel','ideapanel','bellpanel'].forEach(id => $(id) && $(id).classList.remove('open')); }
+const ROLE_TH = {executive:'ผู้บริหาร', marketing:'ฝ่ายการตลาด', chat_admin:'แอดมินแชท'};
+function renderProfBtn(){
+  const b = $('profbtn'); if (!b) return;
+  const nm = String((APP.me && (APP.me.name || APP.me.email)) || '').trim();
+  b.textContent = nm ? Array.from(nm)[0].toUpperCase() : '?';
+  b.title = nm ? 'โปรไฟล์ของ ' + nm : 'โปรไฟล์ของฉัน';
+}
+function renderProfile(){
+  const me = APP.me || {}, ws = (APP.workspaces || []).find(w => w.id === me.workspace_id);
+  $('profpanel').innerHTML = `<div class="pf-hd"><b>${E(me.name || '—')}</b><small>${E(me.email || '')}</small>
+      <div class="pf-chips"><span class="chip ac">${E(ROLE_TH[me.role] || me.role || '')}</span>${ws ? `<span class="chip">${E(ws.name)}</span>` : ''}</div></div>
+    <button type="button" class="pf-it" id="pf-me">${svg('users')} ข้อมูลของฉัน</button>
+    ${APP.requireLogin ? `<button type="button" class="pf-it out" id="pf-out">${svg('logout')} ออกจากระบบ</button>` : ''}`;
+  $('pf-me').onclick = () => {
+    closePops();
+    openModal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">ข้อมูลของฉัน</b><button type="button" class="ghost" id="pf-x" style="padding:3px 10px">ปิด</button></div>
+      <div style="display:grid;grid-template-columns:110px 1fr;gap:8px 12px;margin:14px 0;font-size:13.5px">
+        <span class="dim">ชื่อ</span><b>${E(me.name || '—')}</b>
+        <span class="dim">อีเมล</span><b style="word-break:break-all">${E(me.email || '—')}</b>
+        <span class="dim">สิทธิ์</span><b>${E(ROLE_TH[me.role] || me.role || '—')}</b>
+        <span class="dim">เวิร์กสเปซ</span><b>${E(ws ? ws.name : '—')}</b></div>
+      <button type="button" class="ghost" id="pf-pw">เปลี่ยนรหัสผ่าน / ตั้งค่าบัญชี →</button>`);
+    $('pf-x').onclick = closeModal;
+    $('pf-pw').onclick = () => { closeModal(); prefs.setSub = 'brand'; savePrefs(); nav('settings'); };
+  };
+  if ($('pf-out')) $('pf-out').onclick = async () => { await api('/api/auth/logout', {method:'POST'}); location.reload(); };
+}
+function closePops(){ ['thpanel','ideapanel','bellpanel','profpanel'].forEach(id => $(id) && $(id).classList.remove('open')); }
 function togglePop(id, fn){
   const el = $(id); if (!el) return;
   const was = el.classList.contains('open');
@@ -1077,8 +1137,9 @@ function togglePop(id, fn){
 function renderPage(){
   const R = window.PM_RENDERERS || {};
   const W = window.PM_WIRE || {};
+  if (curTab !== 'home') APP._homeIn = false;
+  if (curTab !== 'marketing') APP._deepIn = false;  // so the home animations replay next time the page is opened
   $('page').innerHTML = (R[curTab] || R[defaultTab()] || R.home || (() => '<div class="card">กำลังโหลด…</div>'))();
-  const b = $('btn-back'); if (b) b.onclick = () => { if (hist.length) nav(hist.pop(), false); };
   $('page').querySelectorAll('[data-nav]').forEach(el => el.onclick = () => nav(el.dataset.nav));
   if (W[curTab]) W[curTab]();
   const pb = pullBarHtml(curTab);
@@ -1094,7 +1155,7 @@ window.PM = {
   prefs, savePrefs, applyPrefs, APP, hasPerm, api, rangeQuery, resetWorkspaceCache,
   toast, copyTextSafe, openModal, closeModal, deltaChip, multiLineChart, donutSvg, gradeTitle,
   pageHead, rangeBarHtml, wireRangeBar,
-  nav, renderNav, renderPage, renderWsBar, renderThemePanel, lookHtml, bindLook, pullBarHtml, togglePop, closePops,
+  nav, renderNav, renderPage, renderWsBar, renderThemePanel, lookHtml, bindLook, pullBarHtml, sumViews, togglePop, closePops,
   getCurTab: () => curTab,
 };
 
@@ -1105,7 +1166,6 @@ const toggleLeftNav = () => {
   applyPrefs();
   toast(prefs.rail_pin ? 'ขยายแถบเมนูซ้ายแล้ว' : 'ย่อแถบเมนูซ้ายเป็นไอคอนแล้ว', 'ok');
 };
-$('navtog').onclick = toggleLeftNav;
 if ($('sb-logo-btn')) $('sb-logo-btn').onclick = toggleLeftNav;
 if ($('subtog')) $('subtog').onclick = () => { prefs.sub_open = !(prefs.sub_open !== false); applyPrefs(); };
 $('mtog').onclick = toggleLeftNav;
@@ -1126,11 +1186,13 @@ $('ideabtn').onclick = () => togglePop('ideapanel', () => renderIdeas(true));
 $('thbtn').onclick = () => togglePop('thpanel', renderThemePanel);
 $('focbtn').onclick = () => { prefs.focus = !prefs.focus; applyPrefs(); };
 $('bellbtn').onclick = () => togglePop('bellpanel', () => renderBell(getItemsMap()));
+$('profbtn').onclick = () => togglePop('profpanel', renderProfile);
 $('drawerBg').onclick = () => { $('copDrawer').classList.remove('open'); $('drawerBg').classList.remove('open'); };
 $('copCls').onclick = () => { $('copDrawer').classList.remove('open'); $('drawerBg').classList.remove('open'); };
 $('copSend').onclick = () => sendCopilot();
 $('copIn').onkeydown = e => { if (e.key === 'Enter') sendCopilot(); };
 $('cmdov').onclick = e => { if (e.target === $('cmdov')) $('cmdov').classList.remove('open'); };
+$('cmdclose').onclick = () => $('cmdov').classList.remove('open');
 $('cmdin').oninput = e => {
   const val = e.target.value;
   renderCmd(val);

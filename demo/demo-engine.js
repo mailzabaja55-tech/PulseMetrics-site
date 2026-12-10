@@ -335,6 +335,19 @@
           }
           return jsonResp({ ok: true });
         }
+        if (body.action === 'meta') {  // chat housekeeping: tags, owner, follow-up, note, pin, status (does not move the chat in the list)
+          const l = DB.leads.find(x => x.id === Number(body.id));
+          if (!l) return jsonResp({ ok: false, error: 'ไม่พบรายการลูกค้า' }, 404);
+          if (body.tags !== undefined) l.tags = String(body.tags).split(',').map(t => t.trim()).filter(Boolean).join(',');
+          if (body.assignee !== undefined) l.assignee = String(body.assignee).slice(0, 80);
+          if (body.next_followup !== undefined) l.next_followup = String(body.next_followup).slice(0, 20);
+          if (body.note !== undefined) l.note = String(body.note).trim().slice(0, 80);
+          if (body.pinned !== undefined) l.pinned = body.pinned ? 1 : 0;
+          if (body.resolved !== undefined) { l.resolved = body.resolved ? 1 : 0; l.chat_status = l.resolved ? 'done' : (l.chat_status === 'done' ? '' : (l.chat_status || '')); }
+          if (body.chat_status !== undefined) { l.chat_status = ['active', 'done'].includes(body.chat_status) ? body.chat_status : ''; l.resolved = l.chat_status === 'done' ? 1 : 0; }
+          saveDB();
+          return jsonResp({ ok: true, tags: l.tags || '', assignee: l.assignee || '', next_followup: l.next_followup || '', resolved: l.resolved || 0, note: l.note || '', pinned: l.pinned || 0, chat_status: l.chat_status || '' });
+        }
         const id = ++DB.nextId;
         DB.leads.unshift({ id, workspace_id: DB.workspace_id, customer_name: body.customer_name || 'ลูกค้าใหม่', contact: body.contact || '', channel: body.channel || 'facebook', source_platform: body.channel || 'facebook', post_id: body.post_id ? Number(body.post_id) : null, tracking_code: '', landing_page: '/demo', message: body.message || '', stage: 'new', deal_value: Number(body.deal_value) || 0, assignee: body.assignee || curUser().name, next_followup: body.next_followup || '', created_at: nowStr(), updated_at: nowStr() });
         saveDB(); return jsonResp({ ok: true, id });
@@ -562,6 +575,7 @@
       if (cm) { cm.replied = 1; cm.reply_text = txt; saveDB(); }
       return jsonResp({ ok: true, message: 'โหมด Demo ออนไลน์ — จำลองการตอบคอมเมนต์เรียบร้อย ✓ (เวอร์ชันติดตั้งจริงจะส่งใต้คอมเมนต์จริง)' });
     }
+    if (path === '/api/connectors/status') return jsonResp({ ok: true, status: { google: true, google_oauth: true, ga4: true, gsc: true } });
     if (path === '/api/connectors/browser/status') {
       return jsonResp({ ok: true, playwright_ready: true, platforms: { tiktok: { logged_in: true }, facebook: { logged_in: true }, instagram: { logged_in: true }, line: { logged_in: true } } });
     }
