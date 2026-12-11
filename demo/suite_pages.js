@@ -548,6 +548,7 @@ R.home = function(){
         <div class="dim" style="font-size:11.5px">ซิงก์ ${t ? `${ddmm(t.slice(0,10))} ${t.slice(11,16)}` : '—'}${lg ? ' · ' + lg : ''}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button type="button" class="ghost${busy===w.k?' pm-spin':''}" data-lsync="${w.k}" ${busy?'disabled':''} style="padding:4px 10px;font-size:12px">${busy===w.k?'กำลังซิงก์…':'ดึงข้อมูล'}</button>
+          ${w.k === 'gsc' && /^https?:\/\//i.test((((APP.dash && APP.dash.workspace) || APP.ws || {}).website_url) || '') ? platOpenLink('website', 'เปิดเว็บ', 'padding:4px 10px;font-size:12px') : ''}
           ${w.cfg ? `<button type="button" class="ghost" id="home-cfg-ga4" style="padding:4px 10px;font-size:12px">ตั้งค่า</button>` : ''}
         </div>
       </div>`; }).join('')}
