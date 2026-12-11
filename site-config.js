@@ -17,7 +17,7 @@ window.PM_SITE_CONFIG = {
 
   // (ไม่บังคับ) หากคุณเปิดเซิร์ฟเวอร์ PulseMetrics ออนไลน์ (เช่น Render / Railway / NAS + Cloudflare Tunnel)
   // ให้ใส่ URL เต็ม เช่น "https://demo.yourdomain.com" เพื่อเปิดปุ่ม Live Demo และยิงฟอร์ม+ฟีดแบคเข้าแอปอัตโนมัติ!
-  apiBase: "",
+  apiBase: "https://yields-lonely-java-gmbh.trycloudflare.com",
   workspaceId: 1,
 
   // กล่องรับฟีดแบคบน GitHub Pages (แอป Desktop ดึงจาก Repo นี้เข้ากล่องฟีดแบคได้ใน 1 คลิกโดยไม่ต้องใส่ Token!)
