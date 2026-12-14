@@ -143,7 +143,7 @@ const GROUPS = [
     ['marketing', 'megaphone', 'การตลาด & กลยุทธ์', 'strategy'],
     ['post', 'upload', 'ปฏิทิน & ลงคลิป', 'posts'],
     ['dm', 'send', 'แชท & ติดต่องาน', 'leads'],
-    ['inbox', 'chats', 'คอมเมนต์ & แฟนคลับ', 'comments'],
+    ['inbox', 'chats', 'คอมเมนต์ลูกค้า', 'comments'],
   ]],
   ['รายงาน & ส่งออก', [
     ['reports', 'file', 'รายงาน & ส่งออก', 'exports'],
@@ -660,8 +660,8 @@ const PAGE_SUB = {
   marketing:'แคปชันได้ผล · คลังฮุกปัง',
   goal:'เกณฑ์เปิดสร้างรายได้ · เป้ารายเดือน',
   post:'TikTok + FB + YT + IG & ตารางคิว',
-  dm:'DM สปอนเซอร์ · เรทการ์ด · ใบเสนอราคา',
-  inbox:'ทุกแพลตฟอร์ม · ขุดไอเดีย · แฟนคลับ VIP',
+  dm:'แชทลูกค้า · CRM · ใบเสนอราคา PDF',
+  inbox:'รวมคอมเมนต์ 4 แพลตฟอร์ม · แยกเจตนาซื้อ',
 };
 const CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 

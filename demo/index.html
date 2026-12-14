@@ -3,15 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-BK29B97TR8"></script>
-<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-BK29B97TR8');</script>
-<title>PulseMetrics Studio</title>
-<link rel="icon" type="image/png" href="./logo.png?v=535">
+<title>ทดลองใช้งาน PulseMetrics Demo — แดชบอร์ดการตลาดองค์กร</title>
+<meta name="description" content="ทดลองใช้งานแดชบอร์ดการตลาด PulseMetrics แบบโต้ตอบได้จริง (ข้อมูลจำลองธุรกิจ B2B) ดูสถิติ 7 ช่องทาง วัดยอดลูกค้าทักรายโพสต์ และระบบ CRM">
+<link rel="canonical" href="https://mailzabaja55-tech.github.io/PulseMetrics-site/">
+<meta name="robots" content="noindex, follow">
+<script>
+try {
+  if (localStorage.getItem('pm_cookie_consent') === 'granted') {
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () { window.dataLayer.push(arguments); };
+    var _gs = document.createElement('script');
+    _gs.async = true;
+    _gs.src = 'https://www.googletagmanager.com/gtag/js?id=G-BK29B97TR8';
+    document.head.appendChild(_gs);
+    window.gtag('js', new Date());
+    window.gtag('config', 'G-BK29B97TR8', { anonymize_ip: true });
+  }
+} catch (e) {}
+</script>
+<link rel="icon" type="image/png" href="./logo.png?v=540">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Prompt:wght@400;500;600;700&display=swap">
-<script src="https://cdn.tailwindcss.com"></script>
-<script>if(window.tailwind)tailwind.config={corePlugins:{preflight:false},theme:{extend:{colors:{emerald:{400:'#34d399',500:'#10b981',600:'#059669'}}}}};</script>
-<script defer src="https://unpkg.com/lucide@latest"></script>
 <style>
 :root{--font:'Noto Sans Thai','Leelawadee UI','Segoe UI',sans-serif;--fs:15px;--bg:#0f111a;--surf:#181b28;--surf2:#222638;--surf3:#1d2132;--bd:#323854;--tx:#f8f9fd;--tx2:#e4e8f7;--dim:#bcc4df;--ac:#ff5ca0;--on-ac:#ffffff;--ac-ink:#ff99c5;--ac-soft:rgba(255,92,160,.18);--ac-bd:rgba(255,92,160,.48);--brand:#1e1729;--brand-grad:linear-gradient(135deg,#2a1938 0%,#171525 100%);--brand-tx:#ffffff;--ok:#6ee7b7;--ok-soft:rgba(16,185,129,.16);--warn:#fbbf24;--warn-soft:rgba(245,158,11,.16);--bad:#f87171;--bad-soft:rgba(239,68,68,.16)}
 html[data-theme="pink"]{color-scheme:light;--bg:#f6f7fb;--surf:#ffffff;--surf2:#f0f1f6;--surf3:#f8f9fc;--bd:#dcdfe9;--tx:#12101c;--tx2:#2b293b;--dim:#49475c;--ac:#e8458b;--on-ac:#ffffff;--ac-ink:#bf2466;--ac-soft:#fde9f2;--ac-bd:#f6b6d1;--brand:#FF6FAE;--brand-grad:linear-gradient(135deg,#FF7BB5 0%,#e8458b 100%);--brand-tx:#ffffff}
@@ -904,19 +915,46 @@ html:not(.nav-pinned) #mtog svg{transform:rotate(180deg)}
 body:has(.page-hd.nt) #pg-head .pg-sub{display:none}
 .page-hd.nt{margin-top:-6px}
 </style>
+<style id="pm-demo-responsive">
+/* Responsive & accessibility fixes for web demo */
+html,body{max-width:100%;overflow-x:clip}
+.app{max-width:100%;overflow-x:clip}
+main{min-width:0;max-width:100%;overflow-x:clip}
+.card{max-width:100%;overflow-x:auto}
+#utildock .icon-btn{min-width:36px;min-height:36px;width:36px;height:36px}
+#profbtn{min-width:40px;min-height:40px;width:40px;height:40px}
+@media(min-width:921px){
+  html.nav-pinned:not(.nav-hover) .app{padding-left:var(--rail-exp)!important}
+  html:not(.nav-pinned) .app{padding-left:var(--rail-w)!important}
+  html.fly-open:not(.nav-hover) .app{padding-left:calc(var(--rail-w) + 224px)!important}
+}
+@media(max-width:920px){
+  .app{padding-left:0!important}
+  nav#nav.sb-rail{width:248px!important;transform:translateX(-104%);transition:transform .2s;z-index:92}
+  nav#nav.sb-rail.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.45)}
+  nav#nav.sb-rail.open .sb-btx,nav#nav.sb-rail.open .sb-lbl,nav#nav.sb-rail.open .sb-glabel,nav#nav.sb-rail.open .foot-meta{opacity:1!important;height:auto!important;transform:none!important}
+  #mtog{display:inline-grid!important;width:42px!important;height:42px!important}
+  .top-row{display:flex!important;padding-right:116px}
+  main{padding:14px 12px 56px}
+  .m-bar,.ops-row,.tabs,.page-hd,.hero,#wsBar{flex-wrap:wrap;max-width:100%}
+  .pm-dd-btn{min-width:0;max-width:100%}
+  table{display:block;overflow-x:auto;max-width:100%}
+  .g2,.g3,.g4,.g21,.g12,.m-grid,.m-tiles,.m-row,.rp-grid{grid-template-columns:1fr!important}
+}
+</style>
 </head>
 <body>
 <canvas id="mailThemeFx" aria-hidden="true"></canvas>
 <div class="app">
   <nav id="nav" class="sb-rail" aria-label="เมนูหลัก">
     <div class="sb-brand">
-      <div class="sb-logo" id="sb-logo-btn" role="button" tabindex="0" title="ขยาย / ย่อแถบเมนู"><img src="./logo.png?v=535" alt="PulseMetrics" style="width:100%;height:100%;object-fit:contain;display:block"></div>
-      <div class="sb-btx"><b id="brand-name">PulseMetrics</b><small id="brand-sub">Studio Emerald</small></div>
+      <div class="sb-logo" id="sb-logo-btn" role="button" tabindex="0" aria-label="ขยายหรือย่อแถบเมนู" title="ขยาย / ย่อแถบเมนู"><img src="./logo.png?v=540" alt="PulseMetrics" style="width:100%;height:100%;object-fit:contain;display:block"></div>
+      <div class="sb-btx"><b id="brand-name">PulseMetrics</b><small id="brand-sub">Demo Mode</small></div>
     </div>
     <div id="nav-items" class="sb-list"></div>
     <div class="sb-foot">
-      <button type="button" class="sb-act" id="btn-refresh" title="รีเฟรชข้อมูล"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span class="sb-lbl">รีเฟรชข้อมูล</span></button>
-      <div class="foot-meta" id="foot-meta">PulseMetrics Studio v3.5</div>
+      <button type="button" class="sb-act" id="btn-refresh" aria-label="รีเฟรชข้อมูล" title="รีเฟรชข้อมูล"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span class="sb-lbl">รีเฟรชข้อมูล</span></button>
+      <div class="foot-meta" id="foot-meta">PulseMetrics v3.2 Demo</div>
     </div>
   </nav>
   <main>
@@ -930,14 +968,14 @@ body:has(.page-hd.nt) #pg-head .pg-sub{display:none}
 </div>
 
 <div id="utildock">
-  <button type="button" class="icon-btn" id="docktog" title="ขยายแถบเครื่องมือมุมขวาบน"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
-  <button type="button" class="icon-btn" id="copbtn" title="ผู้ช่วยวิเคราะห์ข้อมูลในเครื่อง (ฟรี 0 โทเคน)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg></button>
-  <button type="button" class="icon-btn" id="cmdbtn" title="ค้นหาด่วน (Ctrl+K)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
-  <button type="button" class="icon-btn" id="ideabtn" title="สมุดจดไอเดีย (Alt+N)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
-  <button type="button" class="icon-btn" id="thbtn" title="ธีมมืด/สว่าง (Alt+T)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/></svg></button>
-  <button type="button" class="icon-btn" id="focbtn" title="โหมดโฟกัส"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/></svg></button>
-  <button type="button" class="icon-btn" id="bellbtn" title="การแจ้งเตือน"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bell-n">0</span></button>
-  <button type="button" class="icon-btn" id="profbtn" title="โปรไฟล์ของฉัน"></button>
+  <button type="button" class="icon-btn" id="docktog" aria-label="ขยายแถบเครื่องมือมุมขวาบน" title="ขยายแถบเครื่องมือมุมขวาบน"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+  <button type="button" class="icon-btn" id="copbtn" aria-label="ผู้ช่วยวิเคราะห์ข้อมูลในเครื่อง" title="ผู้ช่วยวิเคราะห์ข้อมูลในเครื่อง"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg></button>
+  <button type="button" class="icon-btn" id="cmdbtn" aria-label="ค้นหาด่วน" title="ค้นหาด่วน (Ctrl+K)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+  <button type="button" class="icon-btn" id="ideabtn" aria-label="สมุดจดไอเดีย" title="สมุดจดไอเดีย (Alt+N)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+  <button type="button" class="icon-btn" id="thbtn" aria-label="สลับธีมมืดหรือสว่าง" title="ธีมมืด/สว่าง (Alt+T)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/></svg></button>
+  <button type="button" class="icon-btn" id="focbtn" aria-label="โหมดโฟกัส" title="โหมดโฟกัส"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/></svg></button>
+  <button type="button" class="icon-btn" id="bellbtn" aria-label="การแจ้งเตือน" title="การแจ้งเตือน"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bell-n">0</span></button>
+  <button type="button" class="icon-btn" id="profbtn" aria-label="โปรไฟล์ของฉัน" title="โปรไฟล์ของฉัน"></button>
 </div>
 
 <div class="pop-panel" id="thpanel"></div>
@@ -953,7 +991,7 @@ body:has(.page-hd.nt) #pg-head .pg-sub{display:none}
   </div>
   <div id="copLog" class="msgs" style="flex:1;max-height:none;padding:12px 14px"></div>
   <div style="padding:10px 12px;border-top:1px solid var(--bd);display:flex;gap:7px">
-    <input id="copIn" placeholder="ถามสรุปยอดเว็บ, ลีด, คีย์เวิร์ด หรือ ROAS..."><button type="button" id="copSend"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
+    <input id="copIn" aria-label="พิมพ์คำถามให้ผู้ช่วยวิเคราะห์ข้อมูล" placeholder="ถามสรุปยอดเว็บ, ลีด, คีย์เวิร์ด หรือ ROAS..."><button type="button" id="copSend" aria-label="ส่งคำถาม"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
   </div>
 </aside>
 
@@ -970,8 +1008,8 @@ body:has(.page-hd.nt) #pg-head .pg-sub{display:none}
 
 <div id="mailToasts"></div>
 <div id="chartTip"></div>
-<script src="../site-config.js"></script>
-<script src="./demo-engine.js?v=535"></script>
+<script src="../site-config.js?v=541"></script>
+<script src="./demo-engine.js?v=540"></script>
 <script src="./theme_fx.js?v=462"></script>
 <script src="./suite_core.js?v=516"></script>
 <script src="./suite_pages.js?v=536"></script>

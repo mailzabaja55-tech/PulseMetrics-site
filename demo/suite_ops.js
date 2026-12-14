@@ -1063,12 +1063,12 @@ W.roi = function(){
   });
 };
 
-// ---------- 9. COMMENTS HUB & SUPERFANS (คอมเมนต์ & แฟนคลับ — ถอดแบบจาก Mail mail_inbox.py) ----------
+// ---------- 9. COMMENTS HUB & SUPERFANS (คอมเมนต์ลูกค้า — ถอดแบบจาก Mail mail_inbox.py) ----------
 let IB_F = prefs.ibF || 'open', IB_VIEW = 'list', IB_P = prefs.ibP || '', IB_Q = false, IB_REQ = false, IB_VIP = false, IB_SEARCH = '', IB_SEL = 0, IB_SELID = 0, IB_POP = '';
 const IB_DRAFT = {};
 const IB_KEEP = new Set();  // answered in this session: stays in the list so the reply can be checked
 const IB_FAQS = [
-  {label:'ตอบแฟนคลับ VIP', text:'ขอบคุณมากครับที่ติดตามชมกันตลอด ดีใจที่ชอบคลิปนี้นะครับ!'},
+  {label:'ตอบลูกค้าสำคัญ', text:'ขอบคุณมากครับที่ติดตามชมกันตลอด ดีใจที่ชอบคลิปนี้นะครับ!'},
   {label:'ถามตอนต่อไป / EP', text:'ตอนต่อไปกำลังตัดอยู่ครับ ลงให้ดูเร็วๆ นี้ กดติดตามรอไว้ได้เลย!'},
   {label:'ติดต่องาน / สอบถาม', text:'สนใจรายละเอียดหรือติดต่องาน ทักแชทหน้าเพจหรือ LINE OA ได้เลยครับ'},
 ];
@@ -1155,14 +1155,14 @@ R.inbox = function(){
   const mined = all.filter(c => ibIsQ(c.content) || ibIsReq(c.content));
   const openCnt = all.filter(c => !c.replied).length;
   window.PM_SUB_STATE = Object.assign(window.PM_SUB_STATE || {}, {ibF: IB_F, ibView: IB_VIEW, ibQ: IB_Q, ibReq: IB_REQ, ibVip: IB_VIP, ibMinedCnt: mined.length, ibFansCnt: fans.length});
-  const ibViewLbl = IB_VIEW === 'miner' ? 'ขุดไอเดียจากคนดู' : IB_VIEW === 'viplb' ? 'อันดับแฟนคลับ VIP' : (IB_F === 'open' ? 'ยังไม่ตอบ' : IB_F === 'done' ? 'ตอบแล้ว' : 'ทั้งหมด');
+  const ibViewLbl = IB_VIEW === 'miner' ? 'ขุดไอเดียจากคนดู' : IB_VIEW === 'viplb' ? 'อันดับลูกค้าสำคัญ' : (IB_F === 'open' ? 'ยังไม่ตอบ' : IB_F === 'done' ? 'ตอบแล้ว' : 'ทั้งหมด');
   const ibViewCnt = IB_VIEW === 'miner' ? mined.length : IB_VIEW === 'viplb' ? fans.length : (IB_F === 'open' ? openCnt : IB_F === 'done' ? all.length - openCnt : all.length);
   const ibPlatMap = {tiktok:'TikTok', instagram:'Instagram', facebook:'Facebook', youtube:'YouTube'};
   const ibPlatLbl = IB_P ? (ibPlatMap[IB_P] || IB_P) : 'ทุกช่อง';
   const ibPlatCnt = IB_P ? (byPlat[IB_P] || 0) : all.length;
   const ibFltCnt = (IB_Q ? 1 : 0) + (IB_REQ ? 1 : 0) + (IB_VIP ? 1 : 0);
 
-  return pageHead('คอมเมนต์ & แฟนคลับ', 'รวมคอมเมนต์ทุกช่องทาง ขุดไอเดียจากคำถามคนดู และอันดับแฟนคลับ VIP (ฟรี 0 โทเคน)') + `
+  return pageHead('คอมเมนต์ลูกค้า', 'รวมคอมเมนต์ทุกช่องทาง ขุดไอเดียจากคำถามคนดู และอันดับลูกค้าสำคัญ (ฟรี 0 โทเคน)') + `
   <div class="m-bar">
     <div class="pm-dd">
       <button type="button" class="pm-dd-btn ${IB_DD==='view'?'open':''} ${(IB_VIEW!=='list'||IB_F!=='open')?'has-f':''}" data-ibdd="view"><span class="pm-dd-lbl">${E(ibViewLbl)} (${ibViewCnt})</span>${DM_IC_CHEV}</button>

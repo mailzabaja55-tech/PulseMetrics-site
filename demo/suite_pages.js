@@ -392,7 +392,7 @@ R.home = function(){
   const pubDays = new Set(posts.map(p => String(p.published_at||'').slice(0,10)).filter(Boolean)).size;
   const todoList = [];
   if (newDm) todoList.push({level:'bad', text:`แชท & ติดต่องานใหม่รอตอบ ${newDm} ราย`, go:'dm', btn:'เปิดแชท'});
-  if (openCm) todoList.push({level:'warn', text:`คอมเมนต์แฟนคลับที่ยังไม่ได้ตอบ ${openCm} รายการ`, go:'inbox', btn:'ตอบคอมเมนต์'});
+  if (openCm) todoList.push({level:'warn', text:`คอมเมนต์ลูกค้าที่ยังไม่ได้ตอบ ${openCm} รายการ`, go:'inbox', btn:'ตอบคอมเมนต์'});
   if (!nextCal.length) todoList.push({level:'warn', text:'ปฏิทินคิวลงคลิปว่างอยู่ — เพิ่มคิวลงคลิปรอบถัดไป', go:'post', btn:'จัดคิวลงคลิป'});
   else todoList.push({level:'ok', text:`มีคิวรอลงในปฏิทิน ${nextCal.length} คลิป (ถัดไป ${thDate(nextCal[0].plan_date)})`, go:'post', btn:'ดูปฏิทิน'});
 
@@ -419,7 +419,7 @@ R.home = function(){
   const planDone = lsGet(planKey, {});
   const planItems = [
     {key:'dm', text:`เช็กและตอบแชท & ติดต่องาน (${newDm} ใหม่)`, go:'dm', btn:'เปิดแชท'},
-    {key:'cm', text:`ตอบคอมเมนต์แฟนคลับ (${openCm} รอตอบ)`, go:'inbox', btn:'เปิดคอมเมนต์'},
+    {key:'cm', text:`ตอบคอมเมนต์ลูกค้า (${openCm} รอตอบ)`, go:'inbox', btn:'เปิดคอมเมนต์'},
     {key:'post', text:`ตรวจคิวลงคลิปวันนี้ / เพิ่มคิวในปฏิทิน (${nextCal.length} คิว)`, go:'post', btn:'ปฏิทิน'},
     {key:'stats', text:'เช็กคลิปกำลังพุ่งและสถิติเทียบยอดวิวปกติ', go:'stats', btn:'ดูสถิติ'},
   ];
@@ -466,8 +466,8 @@ R.home = function(){
     {k:'stats', ic:'chart', title:'สถิติ & วิเคราะห์', sub:'เทียบยอดวิวปกติ · แนวโน้ม · ทดลอง A/B', bd:''},
     {k:'marketing', ic:'megaphone', title:'การตลาด & กลยุทธ์', sub:'แคปชันได้ผล · คลังฮุกปัง', bd:''},
     {k:'post', ic:'upload', title:'ปฏิทิน & ลงคลิป', sub:'TikTok + FB + YT + IG & ตารางคิว', bd:nextCal.length ? String(nextCal.length) : ''},
-    {k:'dm', ic:'send', title:'แชท & ติดต่องาน', sub:'DM สปอนเซอร์ · เรทการ์ด · ใบเสนอราคา', bd:newDm ? String(newDm) : ''},
-    {k:'inbox', ic:'chats', title:'คอมเมนต์ & แฟนคลับ', sub:'ทุกแพลตฟอร์ม · ขุดไอเดีย · แฟนคลับ VIP', bd:openCm ? String(openCm) : ''},
+    {k:'dm', ic:'send', title:'แชท & ติดต่องาน', sub:'แชทลูกค้า · CRM · ใบเสนอราคา PDF', bd:newDm ? String(newDm) : ''},
+    {k:'inbox', ic:'chats', title:'คอมเมนต์ลูกค้า', sub:'รวมคอมเมนต์ 4 แพลตฟอร์ม · แยกเจตนาซื้อ', bd:openCm ? String(openCm) : ''},
   ];
 
   const secHealth = hide.health ? '' : `

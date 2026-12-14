@@ -1,27 +1,25 @@
-/* PulseMetrics — ตั้งค่าเว็บไซต์ทางการสำหรับ GitHub Pages / Netlify
- * แก้ไขข้อมูลติดต่อจริงของคุณในไฟล์นี้ได้เลย (ไม่ต้องแก้โค้ด HTML)
- */
+/* PulseMetrics — Site Configuration */
 window.PM_SITE_CONFIG = {
   brandName: "PulseMetrics",
   brandLogo: "PM",
-  brandTagline: "Business Marketing & Lead Intelligence Platform",
+  brandTagline: "โปรแกรมแดชบอร์ดการตลาดและติดตามลีดสำหรับองค์กร",
   accentColor: "#2563eb",
 
-  // ช่องทางติดต่อจริงของคุณ (เปลี่ยนเป็นของบริษัทคุณก่อนเผยแพร่)
-  lineId: "@pulsemetrics",
-  lineUrl: "https://line.me/R/ti/p/@pulsemetrics",
-  fbName: "PulseMetrics Official",
-  fbUrl: "https://www.facebook.com/",
-  email: "contact@pulsemetrics.th",
-  phone: "02-000-0000",
+  sellerName: "นายณัฐดนัย โทรา",
+  sellerType: "ผู้พัฒนาอิสระ (บุคคลธรรมดา · ไม่จด VAT · ออกใบเสนอราคา/ใบเสร็จรับเงิน และหัก ณ ที่จ่าย 3% ได้)",
+  email: "mailzabaja55@gmail.com",
+  phone: "086-356-9712",
+  instagram: "@smurf_mnt",
+  instagramUrl: "https://www.instagram.com/smurf_mnt/",
 
-  // (ไม่บังคับ) หากคุณเปิดเซิร์ฟเวอร์ PulseMetrics ออนไลน์ (เช่น Render / Railway / NAS + Cloudflare Tunnel)
-  // ให้ใส่ URL เต็ม เช่น "https://demo.yourdomain.com" เพื่อเปิดปุ่ม Live Demo และยิงฟอร์ม+ฟีดแบคเข้าแอปอัตโนมัติ!
-  apiBase: "https://yields-lonely-java-gmbh.trycloudflare.com",
-  workspaceId: 1,
+  lineId: "@224rndug",
+  lineUrl: "https://line.me/R/ti/p/@224rndug",
+  linePersonalId: "momosaga55",
+  fbName: "Nutdanai Tora",
+  fbUrl: "",
 
-  // กล่องรับฟีดแบคบน GitHub Pages (แอป Desktop ดึงจาก Repo นี้เข้ากล่องฟีดแบคได้ใน 1 คลิกโดยไม่ต้องใส่ Token!)
-  feedbackGithubRepo: "mailzabaja55-tech/PulseMetrics-site",
-  // (ไม่บังคับ) Webhook/Form Endpoint สำรอง เช่น Formspree / Netlify
-  feedbackEndpoint: "",
+  // ปลายทางรับฟอร์มขอใบเสนอราคาแบบถาวร (เช่น Formspree: "https://formspree.io/f/xxxxxxxx")
+  formEndpoint: "",
+  // Google Analytics 4 (จะทำงานเฉพาะเมื่อผู้เข้าชมกดยอมรับคุกกี้ตาม PDPA)
+  gaMeasurementId: "G-BK29B97TR8",
 };
