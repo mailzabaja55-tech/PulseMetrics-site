@@ -520,7 +520,28 @@
         }
         Object.assign(curWs(), body); saveDB(); return jsonResp({ ok: true });
       }
-      return jsonResp({ ok: true, workspace: { ...curWs(), sync_freq: curWs().sync_freq || { youtube: '1h', tiktok: '3h', facebook: '3h', instagram: '3h', line: '3h' }, api_config_status: { google_service_account_json: { configured: false, preview: '' }, fb_page_token: { configured: false, preview: '' }, yt_api_key: { configured: false, preview: '' }, line_channel_secret: { configured: false, preview: '' }, fb_verify_token: { configured: false, preview: '' } } }, sync_logs: DB.syncLogs, data_dir: 'Browser Interactive Demo (localStorage)' });
+      const ds = (window.PM_REAL && DB.workspace_id === 1 && window.PM_REAL.data_status) ? window.PM_REAL.data_status : (() => {
+        const isoNow = new Date().toISOString().slice(0, 19).replace('T', ' ');
+        const minD = DB.daily && DB.daily.length ? DB.daily[0].date : fmtD(new Date(today - 365 * 86400000));
+        const maxD = DB.daily && DB.daily.length ? DB.daily[DB.daily.length - 1].date : fmtD(today);
+        const mkCh = (label, mode, status, err = '') => ({
+          label, mode, connected: true,
+          last_ok: isoNow, last_at: isoNow, last_status: status, last_error: err,
+          date_min: minD, date_max: maxD,
+        });
+        return {
+          overall_min: minD, overall_max: maxD, overall_last_ok: isoNow,
+          channels: {
+            youtube: mkCh('YouTube', 'API', 'ok'),
+            tiktok: mkCh('TikTok', 'เบราว์เซอร์', 'ok'),
+            facebook: mkCh('Facebook', 'เบราว์เซอร์', 'ok'),
+            instagram: mkCh('Instagram', 'API + เบราว์เซอร์', 'ok'),
+            ga4: mkCh('Google GA4', 'Google API', 'ok'),
+            gsc: mkCh('Search Console', 'Google API', 'ok'),
+          },
+        };
+      })();
+      return jsonResp({ ok: true, workspace: { ...curWs(), data_status: ds, sync_freq: curWs().sync_freq || { youtube: '1h', tiktok: '3h', facebook: '3h', instagram: '3h', line: '3h' }, api_config_status: { google_service_account_json: { configured: false, preview: '' }, fb_page_token: { configured: false, preview: '' }, yt_api_key: { configured: false, preview: '' }, line_channel_secret: { configured: false, preview: '' }, fb_verify_token: { configured: false, preview: '' } } }, sync_logs: DB.syncLogs, data_dir: 'Browser Interactive Demo (localStorage)' });
     }
     if (path === '/api/users') {
       if (method === 'POST') {
@@ -547,6 +568,65 @@
         { label: 'โหมดจัดเก็บฐานข้อมูล (WAL / SMB)', ok: true, detail: 'โหมด WAL พร้อมใช้งาน' },
         { label: 'สถานะลิขสิทธิ์ขายขาด (License)', ok: true, detail: 'Interactive Demo v3.2.0 ✓' },
       ] });
+    }
+    if (path === '/api/system/storage' || path === '/api/system/retention' || path === '/api/system/storage/cleanup') {
+      const retCfg = () => ({
+        uploads_days: Number(DB.settings.retention_uploads_days ?? 60),
+        exports_days: Number(DB.settings.retention_exports_days ?? 30),
+        logs_days: Number(DB.settings.retention_logs_days ?? 90),
+        backups_keep: Number(DB.settings.retention_backups_keep ?? 20),
+      });
+      if (path === '/api/system/retention' && method === 'POST') {
+        for (const k of ['retention_uploads_days', 'retention_exports_days', 'retention_logs_days', 'retention_backups_keep']) {
+          if (body[k] !== undefined) DB.settings[k] = String(Number(body[k]));
+        }
+        saveDB();
+      }
+      const cleaned = !!DB._demoStorageCleaned;
+      const realSto = (window.PM_REAL && DB.workspace_id === 1 && window.PM_REAL.storage) ? JSON.parse(JSON.stringify(window.PM_REAL.storage)) : null;
+      const ret = retCfg();
+      const buildSto = () => {
+        if (realSto && !cleaned) { realSto.retention = ret; return realSto; }
+        const upMb = cleaned ? 42.5 : (realSto ? realSto.uploads.mb : 186.4);
+        const upFiles = cleaned ? 5 : (realSto ? realSto.uploads.files : 24);
+        const dbMb = realSto ? realSto.db.mb : 2.18;
+        const cmMb = realSto ? realSto.chat_media.mb : 24.6;
+        const bkMb = cleaned ? 18.2 : (realSto ? realSto.backups_exports.mb : 36.8);
+        const tot = Math.max(0.01, +(dbMb + upMb + cmMb + bkMb).toFixed(2));
+        const pct = v => +(100 * v / tot).toFixed(1);
+        return {
+          total_mb: tot,
+          db: { mb: dbMb, kb: +(dbMb * 1024).toFixed(1), pct: pct(dbMb), journal_mode: 'WAL', freelist_kb: cleaned ? 0 : 128, counts: (realSto && realSto.db.counts) || { daily_metrics: (DB.daily || []).length, posts: (DB.posts || []).length, leads: (DB.leads || []).length, comments: (DB.comments || []).length, sync_logs: (DB.syncLogs || []).length } },
+          uploads: { mb: upMb, files: upFiles, pct: pct(upMb) },
+          chat_media: realSto ? { ...realSto.chat_media, pct: pct(cmMb) } : { mb: cmMb, files: 192, dm_media_mb: 22.8, dm_media_files: 124, dm_avatars_mb: 1.8, dm_avatars_files: 68, pct: pct(cmMb) },
+          backups_exports: { mb: bkMb, backups_mb: +(bkMb * 0.96).toFixed(2), backups_files: cleaned ? Math.min(ret.backups_keep, DB.backups.length) : Math.max(DB.backups.length, 24), exports_mb: +(bkMb * 0.04).toFixed(2), exports_files: cleaned ? 0 : 4, pct: pct(bkMb) },
+          disk_free_gb: realSto ? realSto.disk_free_gb : 248.4,
+          disk_total_gb: realSto ? realSto.disk_total_gb : 500,
+          separated_storage: true,
+          retention: ret,
+        };
+      };
+      const buildScan = () => {
+        if (cleaned) return { ok: true, dry_run: true, retention: ret, reclaim_mb: 0, candidates: { uploads_files: 0, uploads_mb: 0, exports_files: 0, exports_mb: 0, backups_files: 0, backups_mb: 0, sync_logs_rows: 0 }, deleted: { uploads: 0, exports: 0, backups: 0, sync_logs: 0, vacuumed: false } };
+        if (window.PM_REAL && DB.workspace_id === 1 && window.PM_REAL.storage_scan) return { ...window.PM_REAL.storage_scan, retention: ret };
+        const upF = ret.uploads_days > 0 ? 19 : 0, upM = ret.uploads_days > 0 ? 143.9 : 0;
+        const exF = ret.exports_days > 0 ? 4 : 0, exM = ret.exports_days > 0 ? 1.5 : 0;
+        const bkF = ret.backups_keep < 24 ? (24 - ret.backups_keep) : 0, bkM = +(bkF * 1.4).toFixed(2);
+        const lgR = ret.logs_days > 0 ? 186 : 0;
+        return { ok: true, dry_run: true, retention: ret, reclaim_mb: +(upM + exM + bkM).toFixed(2), candidates: { uploads_files: upF, uploads_mb: upM, exports_files: exF, exports_mb: exM, backups_files: bkF, backups_mb: bkM, sync_logs_rows: lgR }, deleted: { uploads: 0, exports: 0, backups: 0, sync_logs: 0, vacuumed: false } };
+      };
+      if (path === '/api/system/storage/cleanup' && method === 'POST') {
+        const dry = body.dry_run !== false;
+        const prev = buildScan();
+        if (!dry) {
+          DB._demoStorageCleaned = true;
+          saveDB();
+          const c = prev.candidates || {};
+          return jsonResp({ ok: true, dry_run: false, reclaim_mb: prev.reclaim_mb, candidates: c, deleted: { uploads: c.uploads_files || 0, exports: c.exports_files || 0, backups: c.backups_files || 0, sync_logs: c.sync_logs_rows || 0, vacuumed: !!body.vacuum }, storage: buildSto(), scan: buildScan(), backups: DB.backups });
+        }
+        return jsonResp({ ...prev, storage: buildSto() });
+      }
+      return jsonResp({ ok: true, storage: buildSto(), scan: buildScan(), message: 'บันทึกนโยบายระยะเวลาเก็บข้อมูลแล้ว ✓' });
     }
     if (path === '/api/system/backups') {
       if (method === 'POST') { const bk = { filename: 'pulsemetrics_demo_' + fmtD(today).replace(/-/g, '') + '.db', size_kb: 415.2, created_at: nowStr() }; DB.backups.unshift(bk); saveDB(); return jsonResp({ ok: true, backup: bk }); }

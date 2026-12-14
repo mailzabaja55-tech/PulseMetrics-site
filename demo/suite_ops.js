@@ -124,8 +124,9 @@ async function loadSettingsData(force=false){
       hasPerm('nas_admin') ? api('/api/tunnel') : Promise.resolve(null),
       api('/api/connectors/google-oauth'),
       api('/api/connectors/relay'),
+      api('/api/system/storage'),
     ];
-    const [rws, radm, rhl, rdoc, ru, rbk, rbr, rcs, rsh, rtn, rgo, rrl] = await Promise.all(calls);
+    const [rws, radm, rhl, rdoc, ru, rbk, rbr, rcs, rsh, rtn, rgo, rrl, rst] = await Promise.all(calls);
     if (rws && rws.ok) { APP.ws = rws.workspace; APP.syncLogs = rws.sync_logs || []; APP.dataDir = rws.data_dir || ''; }
     if (radm && radm.ok) { APP.adminSettings = radm.settings; APP.license = radm.license; APP.requireLogin = radm.settings.require_login === '1'; }
     if (rhl && rhl.ok) APP.health = rhl;
@@ -138,6 +139,7 @@ async function loadSettingsData(force=false){
     if (rtn && rtn.ok) { APP.tunnel = rtn; APP.publicBase = rtn.base || APP.publicBase; }
     if (rrl && rrl.ok) APP.relay = rrl;
     if (rgo && rgo.ok && (!APP.googleOauth || APP.googleOauth.state !== 'waiting')) APP.googleOauth = rgo;
+    if (rst && rst.ok) { APP.storage = rst.storage; APP.storageScan = rst.scan; }
     APP.loaded.settings = true;
   } finally {
     APP.loading.settings = false;
@@ -1063,12 +1065,12 @@ W.roi = function(){
   });
 };
 
-// ---------- 9. COMMENTS HUB & SUPERFANS (คอมเมนต์ลูกค้า — ถอดแบบจาก Mail mail_inbox.py) ----------
+// ---------- 9. COMMENTS HUB & SUPERFANS (คอมเมนต์ & แฟนคลับ — ถอดแบบจาก Mail mail_inbox.py) ----------
 let IB_F = prefs.ibF || 'open', IB_VIEW = 'list', IB_P = prefs.ibP || '', IB_Q = false, IB_REQ = false, IB_VIP = false, IB_SEARCH = '', IB_SEL = 0, IB_SELID = 0, IB_POP = '';
 const IB_DRAFT = {};
 const IB_KEEP = new Set();  // answered in this session: stays in the list so the reply can be checked
 const IB_FAQS = [
-  {label:'ตอบลูกค้าสำคัญ', text:'ขอบคุณมากครับที่ติดตามชมกันตลอด ดีใจที่ชอบคลิปนี้นะครับ!'},
+  {label:'ตอบแฟนคลับ VIP', text:'ขอบคุณมากครับที่ติดตามชมกันตลอด ดีใจที่ชอบคลิปนี้นะครับ!'},
   {label:'ถามตอนต่อไป / EP', text:'ตอนต่อไปกำลังตัดอยู่ครับ ลงให้ดูเร็วๆ นี้ กดติดตามรอไว้ได้เลย!'},
   {label:'ติดต่องาน / สอบถาม', text:'สนใจรายละเอียดหรือติดต่องาน ทักแชทหน้าเพจหรือ LINE OA ได้เลยครับ'},
 ];
@@ -1155,14 +1157,14 @@ R.inbox = function(){
   const mined = all.filter(c => ibIsQ(c.content) || ibIsReq(c.content));
   const openCnt = all.filter(c => !c.replied).length;
   window.PM_SUB_STATE = Object.assign(window.PM_SUB_STATE || {}, {ibF: IB_F, ibView: IB_VIEW, ibQ: IB_Q, ibReq: IB_REQ, ibVip: IB_VIP, ibMinedCnt: mined.length, ibFansCnt: fans.length});
-  const ibViewLbl = IB_VIEW === 'miner' ? 'ขุดไอเดียจากคนดู' : IB_VIEW === 'viplb' ? 'อันดับลูกค้าสำคัญ' : (IB_F === 'open' ? 'ยังไม่ตอบ' : IB_F === 'done' ? 'ตอบแล้ว' : 'ทั้งหมด');
+  const ibViewLbl = IB_VIEW === 'miner' ? 'ขุดไอเดียจากคนดู' : IB_VIEW === 'viplb' ? 'อันดับแฟนคลับ VIP' : (IB_F === 'open' ? 'ยังไม่ตอบ' : IB_F === 'done' ? 'ตอบแล้ว' : 'ทั้งหมด');
   const ibViewCnt = IB_VIEW === 'miner' ? mined.length : IB_VIEW === 'viplb' ? fans.length : (IB_F === 'open' ? openCnt : IB_F === 'done' ? all.length - openCnt : all.length);
   const ibPlatMap = {tiktok:'TikTok', instagram:'Instagram', facebook:'Facebook', youtube:'YouTube'};
   const ibPlatLbl = IB_P ? (ibPlatMap[IB_P] || IB_P) : 'ทุกช่อง';
   const ibPlatCnt = IB_P ? (byPlat[IB_P] || 0) : all.length;
   const ibFltCnt = (IB_Q ? 1 : 0) + (IB_REQ ? 1 : 0) + (IB_VIP ? 1 : 0);
 
-  return pageHead('คอมเมนต์ลูกค้า', 'รวมคอมเมนต์ทุกช่องทาง ขุดไอเดียจากคำถามคนดู และอันดับลูกค้าสำคัญ (ฟรี 0 โทเคน)') + `
+  return pageHead('คอมเมนต์ & แฟนคลับ', 'รวมคอมเมนต์ทุกช่องทาง ขุดไอเดียจากคำถามคนดู และอันดับแฟนคลับ VIP (ฟรี 0 โทเคน)') + `
   <div class="m-bar">
     <div class="pm-dd">
       <button type="button" class="pm-dd-btn ${IB_DD==='view'?'open':''} ${(IB_VIEW!=='list'||IB_F!=='open')?'has-f':''}" data-ibdd="view"><span class="pm-dd-lbl">${E(ibViewLbl)} (${ibViewCnt})</span>${DM_IC_CHEV}</button>
@@ -1503,7 +1505,7 @@ R.settings = function(){
     ['team','users','ทีมงาน (RBAC) & บริษัท','สิทธิ์ผู้ใช้งาน, ข้อมูลบริษัท'],
     ['alerts','bell','แจ้งเตือนหน้าจอคอม & มือถือ','เด้งมุมจอ Windows / Mac (ฟรี 0 ขั้นตอน) · Discord · Telegram · LINE'],
     ['look','palette','หน้าตาแอป','ธีมทั้ง 23 แบบ, สีกำหนดเอง, ฟอนต์, ขนาด, การเคลื่อนไหว'],
-    ['nas','wrench','สำรองข้อมูล NAS & Doctor','สำรอง/กู้คืน SQLite, ตรวจสุขภาพระบบ'],
+    ['nas','wrench','สำรองข้อมูล NAS & พื้นที่เก็บข้อมูล','พื้นที่ DB / Media, นโยบายเก็บข้อมูล, สำรอง/กู้คืน SQLite, Doctor'],
   ];
   const sub = prefs.setSub || 'hub';
   const isHub = !HUB.some(h => h[0] === sub);
@@ -1781,7 +1783,109 @@ R.settings = function(){
       <div><label class="dim">LINE Channel Access Token</label><input id="al-ln-tok" value="${E(st.alert_line_token||'')}"></div>
       <div><label class="dim">LINE User / Group ID</label><input id="al-ln-id" value="${E(st.alert_line_target_id||'')}"></div>
     </div>
-  </div>` : `
+  </div>` : (() => {
+    const sto = APP.storage || null;
+    const scan = APP.storageScan || null;
+    const dbInfo = (sto && sto.db) || {};
+    const dbCnt = dbInfo.counts || {};
+    const upInfo = (sto && sto.uploads) || {};
+    const cmInfo = (sto && sto.chat_media) || {};
+    const bkInfo = (sto && sto.backups_exports) || {};
+    const ret = (sto && sto.retention) || {uploads_days:60, exports_days:30, logs_days:90, backups_keep:20};
+    const cand = (scan && scan.candidates) || {};
+    const candTotalItems = (cand.uploads_files||0) + (cand.exports_files||0) + (cand.backups_files||0) + (cand.sync_logs_rows||0);
+    const optSel = (val, opts) => opts.map(([v, lbl]) => `<option value="${v}" ${Number(val)===Number(v)?'selected':''}>${lbl}</option>`).join('');
+    const segW = p => Math.max(p > 0 ? 1.5 : 0, Number(p || 0));
+    return `
+  <div class="card" id="pm-storage-card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+      <h3 style="margin:0">${svg('save')} พื้นที่จัดเก็บ &amp; แยกชั้นข้อมูล (Database vs Media Storage)</h3>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <span class="chip ok">แยก DB / Media แล้ว</span>
+        <span class="chip ac">รวมใช้ ${sto ? sto.total_mb : '—'} MB</span>
+        <span class="chip">ดิสก์ว่าง ${sto ? sto.disk_free_gb : (hl.disk_free_gb||'—')} / ${sto ? sto.disk_total_gb : (hl.disk_total_gb||'—')} GB</span>
+      </div>
+    </div>
+    <div class="pm-st-bar" title="สัดส่วนพื้นที่ใช้งานจริงแยกตามประเภทข้อมูล">
+      <div class="pm-st-seg" style="width:${segW(upInfo.pct)}%;background:#f59e0b" title="วิดีโออัปโหลด: ${upInfo.mb||0} MB (${upInfo.pct||0}%)"></div>
+      <div class="pm-st-seg" style="width:${segW(bkInfo.pct)}%;background:#a855f7" title="Backup & ส่งออก: ${bkInfo.mb||0} MB (${bkInfo.pct||0}%)"></div>
+      <div class="pm-st-seg" style="width:${segW(cmInfo.pct)}%;background:#3b82f6" title="รูปแชท & โปรไฟล์: ${cmInfo.mb||0} MB (${cmInfo.pct||0}%)"></div>
+      <div class="pm-st-seg" style="width:${segW(dbInfo.pct)}%;background:#22c55e" title="Database SQLite: ${dbInfo.mb||0} MB (${dbInfo.pct||0}%)"></div>
+    </div>
+    <div class="pm-st-grid">
+      <div class="pm-st-box">
+        <div class="pm-st-k"><span class="pm-st-dot" style="background:#22c55e"></span>Database (SQLite ${E(dbInfo.journal_mode||hl.journal_mode||'WAL')})</div>
+        <div class="pm-st-v" style="color:var(--ok)">${dbInfo.mb !== undefined ? dbInfo.mb : '—'} MB</div>
+        <div class="pm-st-s">สถิติ ${fmt(dbCnt.daily_metrics||0)} · โพสต์ ${fmt(dbCnt.posts||0)} · แชท ${fmt(dbCnt.leads||0)} · คอมเมนต์ ${fmt(dbCnt.comments||0)}</div>
+      </div>
+      <div class="pm-st-box">
+        <div class="pm-st-k"><span class="pm-st-dot" style="background:#f59e0b"></span>วิดีโออัปโหลด (uploads/)</div>
+        <div class="pm-st-v" style="color:var(--warn)">${upInfo.mb !== undefined ? upInfo.mb : '—'} MB</div>
+        <div class="pm-st-s">${fmt(upInfo.files||0)} ไฟล์ (${upInfo.pct||0}%) · โตเร็วที่สุด</div>
+      </div>
+      <div class="pm-st-box">
+        <div class="pm-st-k"><span class="pm-st-dot" style="background:#3b82f6"></span>รูปแชท &amp; โปรไฟล์ (แยกนอก DB)</div>
+        <div class="pm-st-v" style="color:var(--ac-ink)">${cmInfo.mb !== undefined ? cmInfo.mb : '—'} MB</div>
+        <div class="pm-st-s">รูปแชท ${fmt(cmInfo.dm_media_files||0)} (${cmInfo.dm_media_mb||0} MB) · โปรไฟล์ ${fmt(cmInfo.dm_avatars_files||0)} (${cmInfo.dm_avatars_mb||0} MB)</div>
+      </div>
+      <div class="pm-st-box">
+        <div class="pm-st-k"><span class="pm-st-dot" style="background:#a855f7"></span>Backup &amp; ไฟล์ส่งออก</div>
+        <div class="pm-st-v" style="color:#a855f7">${bkInfo.mb !== undefined ? bkInfo.mb : '—'} MB</div>
+        <div class="pm-st-s">Backup ${fmt(bkInfo.backups_files||0)} ไฟล์ (${bkInfo.backups_mb||0} MB) · Export ${fmt(bkInfo.exports_files||0)} (${bkInfo.exports_mb||0} MB)</div>
+      </div>
+    </div>
+    <div class="pm-st-meta">
+      <div class="pm-st-mbox"><b>ความเร็ว &amp; การลดข้อมูลซ้ำ</b>โหมด SQLite WAL ทำงานในเครื่อง (&lt;30ms) + Dedupe กันโพสต์/แชท/คอมเมนต์ซ้ำอัตโนมัติ</div>
+      <div class="pm-st-mbox"><b>ประมาณการเติบโต 1 ปี</b>ฐานข้อมูลโต ~3–5 MB/ปี · วิดีโออัปโหลด ~1.5–4 GB/ปี (คุมพื้นที่คงที่ได้ด้วยนโยบาย Retention ด้านล่าง)</div>
+      <div class="pm-st-mbox"><b>ต้นทุนพื้นที่ / API / AI</b>ในเครื่อง/NAS 0 บ. · ฟีเจอร์วิเคราะห์ในแอปฟรี 0 โทเคน · Official API (YouTube/GA4/GSC) ฟรีในโควต้าปกติ</div>
+    </div>
+  </div>
+
+  <div class="card" id="pm-retention-card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+      <h3 style="margin:0">${svg('clock')} นโยบายระยะเวลาเก็บข้อมูล &amp; ล้างไฟล์เก่า (Data Retention)</h3>
+      <span class="chip ${candTotalItems > 0 ? 'warn' : 'ok'}" id="ret-scan-badge">
+        ${scan ? (candTotalItems > 0 ? `สแกนพบล้างได้ ${scan.reclaim_mb} MB · ${candTotalItems} รายการ (ยังไม่ลบ)` : 'สะอาดตามนโยบายแล้ว ✓') : 'กำลังสแกน…'}
+      </span>
+    </div>
+    <div class="pm-ret-grid">
+      <div class="pm-ret-f">
+        <label for="ret-uploads">เก็บไฟล์วิดีโอใน uploads/ ที่โพสต์เสร็จแล้ว</label>
+        <select id="ret-uploads" ${hasPerm('nas_admin')?'':'disabled'}>${optSel(ret.uploads_days, [[30,'30 วัน'],[60,'60 วัน (แนะนำ)'],[90,'90 วัน'],[180,'180 วัน'],[0,'ไม่ลบอัตโนมัติ']])}</select>
+        <small>ไม่ลบคลิปที่ยังตั้งคิวรอลงในปฏิทิน</small>
+      </div>
+      <div class="pm-ret-f">
+        <label for="ret-exports">เก็บไฟล์ส่งออกรายงาน (exports/)</label>
+        <select id="ret-exports" ${hasPerm('nas_admin')?'':'disabled'}>${optSel(ret.exports_days, [[14,'14 วัน'],[30,'30 วัน (แนะนำ)'],[90,'90 วัน'],[0,'ไม่ลบอัตโนมัติ']])}</select>
+        <small>ไฟล์ Excel / CSV / PNG เก่าสามารถกดส่งออกใหม่ได้เสมอ</small>
+      </div>
+      <div class="pm-ret-f">
+        <label for="ret-logs">เก็บประวัติการซิงก์ (sync_logs)</label>
+        <select id="ret-logs" ${hasPerm('nas_admin')?'':'disabled'}>${optSel(ret.logs_days, [[30,'30 วัน'],[90,'90 วัน (แนะนำ)'],[180,'180 วัน'],[365,'365 วัน'],[0,'เก็บตลอดไป']])}</select>
+        <small>เก็บประวัติซิงก์ล่าสุดของทุกช่องไว้เสมอ เพื่อแสดงแถบสถานะเชื่อมต่อ</small>
+      </div>
+      <div class="pm-ret-f">
+        <label for="ret-backups">จำนวนจุดสำรองฐานข้อมูล (backups/)</label>
+        <select id="ret-backups" ${hasPerm('nas_admin')?'':'disabled'}>${optSel(ret.backups_keep, [[10,'เก็บล่าสุด 10 ไฟล์'],[20,'เก็บล่าสุด 20 ไฟล์ (แนะนำ)'],[30,'เก็บล่าสุด 30 ไฟล์'],[50,'เก็บล่าสุด 50 ไฟล์']])}</select>
+        <small>ล้างไฟล์สำรองเก่าเกินโควต้า (คง pre_restore ล่าสุดไว้เสมอ)</small>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button type="button" id="ret-save" ${hasPerm('nas_admin')?'':'disabled'}>บันทึกนโยบายเก็บข้อมูล</button>
+      <button type="button" class="ghost" id="ret-scan">สแกนดูไฟล์ที่ล้างได้ (ยังไม่ลบจริง)</button>
+      <button type="button" class="ghost" id="ret-clean" ${hasPerm('nas_admin')?'':'disabled'} style="border-color:rgba(34,197,94,.42);color:var(--ok)">ล้างตามนโยบาย + บีบอัด DB (VACUUM)</button>
+    </div>
+    ${scan ? `<div class="pm-ret-scan" id="ret-scan-out">
+      <b>ผลสแกนล่าสุด (โหมดตรวจดูก่อน ยังไม่ลบจริง):</b>
+      วิดีโอเก่าใน <code>uploads/</code>: <b>${cand.uploads_files||0} ไฟล์ (${cand.uploads_mb||0} MB)</b> ·
+      ไฟล์ส่งออก <code>exports/</code>: <b>${cand.exports_files||0} ไฟล์ (${cand.exports_mb||0} MB)</b> ·
+      Backup เกินโควต้า: <b>${cand.backups_files||0} ไฟล์ (${cand.backups_mb||0} MB)</b> ·
+      Log ซิงก์เก่า: <b>${cand.sync_logs_rows||0} รายการ</b>
+      — คืนพื้นที่ได้รวม <b>${scan.reclaim_mb} MB</b>
+    </div>` : ''}
+    <div class="pm-ret-safe"><b>ข้อมูลธุรกิจปลอดภัย 100%:</b> ระบบจะ <b>ไม่ลบ</b> สถิติรายวัน, โพสต์, แชทลูกค้า, คอมเมนต์, รูปภาพในแชท หรือคลิปที่ยังค้างคิวรอโพสต์</div>
+  </div>
+
   <div class="grid g2">
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -1804,7 +1908,7 @@ R.settings = function(){
       </div>
       ${(doc.checks || []).map(ch => `<div class="row"><span class="chip ${ch.ok?'ok':'warn'}">${ch.ok?'ผ่าน':'เตือน'}</span><div class="t"><b>${E(ch.label)}</b><div class="dim">${E(ch.detail)}</div></div></div>`).join('') || '<div class="dim">กำลังตรวจสุขภาพระบบ…</div>'}
     </div>
-  </div>`}`;
+  </div>`; })()}`;
 };
 W.settings = function(){
   if (!APP.loaded.settings) loadSettingsData(false);
@@ -2007,7 +2111,70 @@ W.settings = function(){
     toast((r && (r.message || r.error)) || 'ส่งแล้ว', r && r.ok ? 'ok' : 'warn');
   };
 
-  // Tab 5: Backups & Doctor
+  // Tab 5: Storage, Retention, Backups & Doctor
+  if ($('ret-save')) $('ret-save').onclick = async () => {
+    const body = {
+      retention_uploads_days: Number($('ret-uploads').value),
+      retention_exports_days: Number($('ret-exports').value),
+      retention_logs_days: Number($('ret-logs').value),
+      retention_backups_keep: Number($('ret-backups').value),
+    };
+    const r = await api('/api/system/retention', {method:'POST', body});
+    if (r && r.ok) {
+      APP.storage = r.storage;
+      APP.storageScan = r.scan;
+      toast(r.message || 'บันทึกนโยบายระยะเวลาเก็บข้อมูลแล้ว ✓', 'ok');
+      renderPage();
+    } else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
+  };
+  if ($('ret-scan')) $('ret-scan').onclick = async () => {
+    const r = await api('/api/system/storage');
+    if (r && r.ok) {
+      APP.storage = r.storage;
+      APP.storageScan = r.scan;
+      toast(`สแกนเสร็จแล้ว: พบพื้นที่ที่คืนได้ ${r.scan.reclaim_mb} MB (ยังไม่ลบจริง)`, 'ok');
+      renderPage();
+    }
+  };
+  if ($('ret-clean')) $('ret-clean').onclick = async () => {
+    const pre = await api('/api/system/storage');
+    if (!pre || !pre.ok) return;
+    APP.storage = pre.storage; APP.storageScan = pre.scan;
+    const c = (pre.scan && pre.scan.candidates) || {};
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+        <b style="font-size:16px">ยืนยันการล้างไฟล์เก่าตามนโยบาย + บีบอัด DB</b>
+        <button type="button" class="ghost" id="rc-x" style="padding:3px 10px">ปิด</button>
+      </div>
+      <div class="dim" style="font-size:13px;line-height:1.6;margin-bottom:12px">
+        ระบบจะลบเฉพาะไฟล์เก่าที่เกินระยะเวลาที่ตั้งไว้เท่านั้น:<br>
+        • วิดีโอเก่าใน <code>uploads/</code>: <b>${c.uploads_files||0} ไฟล์ (${c.uploads_mb||0} MB)</b><br>
+        • ไฟล์ส่งออก <code>exports/</code>: <b>${c.exports_files||0} ไฟล์ (${c.exports_mb||0} MB)</b><br>
+        • ไฟล์สำรองเกินโควต้า <code>backups/</code>: <b>${c.backups_files||0} ไฟล์ (${c.backups_mb||0} MB)</b><br>
+        • ประวัติซิงก์เก่า <code>sync_logs</code>: <b>${c.sync_logs_rows||0} รายการ</b><br>
+        • พร้อมรัน <code>VACUUM</code> บีบอัดคืนพื้นที่ฐานข้อมูล SQLite<br><br>
+        <span style="color:var(--ok)"><b>ปลอดภัย 100%:</b> ไม่ลบสถิติรายวัน โพสต์ แชทลูกค้า คอมเมนต์ หรือรูปภาพในแชท</span>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="ghost" id="rc-no">ยกเลิก</button>
+        <button type="button" id="rc-go">ยืนยันล้างเลย (คืนพื้นที่ ~${pre.scan.reclaim_mb} MB)</button>
+      </div>`);
+    $('rc-x').onclick = closeModal;
+    $('rc-no').onclick = closeModal;
+    $('rc-go').onclick = async () => {
+      $('rc-go').disabled = true; $('rc-go').textContent = 'กำลังล้างและบีบอัด DB…';
+      const res = await api('/api/system/storage/cleanup', {method:'POST', body:{dry_run:false, vacuum:true}});
+      closeModal();
+      if (res && res.ok) {
+        APP.storage = res.storage;
+        APP.storageScan = res.scan || null;
+        if (res.backups) APP.backups = res.backups;
+        const d = res.deleted || {};
+        toast(`ล้างเรียบร้อย: วิดีโอ ${d.uploads||0} · ส่งออก ${d.exports||0} · สำรอง ${d.backups||0} · Log ${d.sync_logs||0}${d.vacuumed?' · บีบอัด DB แล้ว':''} ✓`, 'ok');
+        renderPage();
+      } else toast((res && res.error) || 'ล้างข้อมูลไม่สำเร็จ', 'warn');
+    };
+  };
   if ($('bk-now')) $('bk-now').onclick = async () => {
     const r = await api('/api/system/backups', {method:'POST', body:{tag:'manual'}});
     if (r && r.ok) { toast('สำรองฐานข้อมูลเรียบร้อย: ' + r.backup.filename, 'ok'); loadSettingsData(true); }

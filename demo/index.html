@@ -21,7 +21,7 @@ try {
   }
 } catch (e) {}
 </script>
-<link rel="icon" type="image/png" href="./logo.png?v=540">
+<link rel="icon" type="image/png" href="./logo.png?v=549">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Prompt:wght@400;500;600;700&display=swap">
 <style>
 :root{--font:'Noto Sans Thai','Leelawadee UI','Segoe UI',sans-serif;--fs:15px;--bg:#0f111a;--surf:#181b28;--surf2:#222638;--surf3:#1d2132;--bd:#323854;--tx:#f8f9fd;--tx2:#e4e8f7;--dim:#bcc4df;--ac:#ff5ca0;--on-ac:#ffffff;--ac-ink:#ff99c5;--ac-soft:rgba(255,92,160,.18);--ac-bd:rgba(255,92,160,.48);--brand:#1e1729;--brand-grad:linear-gradient(135deg,#2a1938 0%,#171525 100%);--brand-tx:#ffffff;--ok:#6ee7b7;--ok-soft:rgba(16,185,129,.16);--warn:#fbbf24;--warn-soft:rgba(245,158,11,.16);--bad:#f87171;--bad-soft:rgba(239,68,68,.16)}
@@ -246,10 +246,15 @@ main{flex:1;min-width:0;padding:16px 24px 24px;position:relative}
 .icon-btn{position:relative;width:28px;height:28px;padding:0;border-radius:50%;background:transparent;color:var(--tx2);display:grid;place-items:center}
 .icon-btn:hover{background:var(--ac-soft);color:var(--ac-ink);filter:none}
 .icon-btn.on{background:var(--ac-soft);color:var(--ac-ink);box-shadow:inset 0 0 0 1.5px var(--ac-bd)}
-.icon-btn svg{width:14px;height:14px}
+.icon-btn svg{width:17px;height:17px}
 #docktog svg{width:13px;height:13px;transition:transform .18s ease}
+#utildock{gap:4px;padding:3px 6px}
+#utildock .icon-btn{min-width:34px;min-height:34px;width:34px;height:34px}
+#utildock #focbtn{width:auto!important;padding:0 11px!important;border-radius:999px!important;display:inline-flex!important;align-items:center;gap:6px;font-size:12px;font-weight:700;border:1px solid rgba(34,197,94,.38);background:var(--ok-soft);color:var(--ok);white-space:nowrap}
+#utildock #focbtn.on{border-color:var(--ac-bd);background:var(--ac-soft);color:var(--ac-ink);box-shadow:none}
+#utildock #focbtn svg{width:16px;height:16px}
 html[data-dock="1"] #utildock > button:not(#docktog):not(#bellbtn):not(#profbtn){display:none!important}
-#profbtn{width:38px;height:38px;background:var(--ac);color:var(--on-ac);font-size:16px;font-weight:800;margin-left:4px}
+#profbtn{width:38px;height:38px;min-width:38px;min-height:38px;background:var(--ac);color:var(--on-ac);font-size:16px;font-weight:800;margin-left:2px}
 #profbtn:hover{background:var(--ac);color:var(--on-ac);filter:brightness(1.1)}
 #profpanel{width:min(340px,93vw);padding:0;overflow:hidden}
 #profpanel .pf-hd{padding:20px 22px 16px}
@@ -356,7 +361,7 @@ html[data-density="spacious"] main .card{padding:21px 23px}
 .sb-it{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;background:transparent;color:var(--tx2);font-size:11.5px;font-weight:600;white-space:nowrap}
 .sb-it:hover{background:var(--ac-soft);color:var(--ac-ink);filter:none}
 .sb-dot{width:7px;height:7px;border-radius:50%;background:#1fa971;display:inline-block}
-.sb-sep{width:1px;height:13px;background:var(--bd);flex:none;margin:0 2px}
+#mailStatusBar .sb-sep{width:1px;height:13px;background:var(--bd);flex:none;margin:0 2px}
 .sb-sp{flex:1}
 .sb-pomo{display:inline-flex;align-items:center;gap:4px;padding:1px 9px;border-radius:999px;border:1px solid var(--bd);background:var(--surf3);color:var(--tx);font-size:11px;font-weight:700;white-space:nowrap}
 .sb-pomo.run{border-color:var(--ac);background:var(--ac-soft);color:var(--ac-ink)}
@@ -896,11 +901,12 @@ nav#nav.sb-rail a svg.ic{width:20px;height:20px}
 html:not(.nav-pinned) nav#nav.sb-rail a{padding:0 12px}
 nav#nav.sb-rail a.on::before{left:-10px;top:7px;bottom:7px;width:4px}
 .sb-grp.fold .sb-glabel{cursor:pointer;display:flex;align-items:center}
-.sb-grp .sb-glabel{font-size:12px;font-weight:800;letter-spacing:.3px;text-transform:none;color:var(--tx2);padding:8px 14px 2px;height:28px}
-html.nav-pinned nav#nav.sb-rail .sb-grp .sb-glabel{height:30px}
+.sb-grp .sb-glabel{font-size:12px;font-weight:800;letter-spacing:.3px;text-transform:none;color:var(--tx2);padding:0;height:0}
+html.nav-pinned nav#nav.sb-rail .sb-grp .sb-glabel,nav#nav.sb-rail.open .sb-grp .sb-glabel{padding:8px 14px 2px;height:30px}
 .sb-gch{margin-left:auto;font-size:16px;line-height:1;transition:transform .2s cubic-bezier(.22,1,.36,1)}
 .sb-grp.fold:not(.shut) .sb-gch{transform:rotate(90deg)}
-html.nav-pinned .sb-grp.shut .sb-gbody{display:none}
+.sb-grp.shut .sb-gbody{display:none}
+html:not(.nav-pinned) nav#nav.sb-rail:not(.open) .sb-sep-shut{display:none}
 html:not(.nav-pinned) .wstab{padding:5px 13px;font-size:12.5px}
 .dg-box{min-width:0;overflow:hidden}
 .dg-box span.ell{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -914,33 +920,61 @@ html:not(.nav-pinned) #mtog svg{transform:rotate(180deg)}
 #pg-head .pg-sub{margin-top:4px;font-size:14px;color:var(--dim)}
 body:has(.page-hd.nt) #pg-head .pg-sub{display:none}
 .page-hd.nt{margin-top:-6px}
-</style>
-<style id="pm-demo-responsive">
-/* Responsive & accessibility fixes for web demo */
-html,body{max-width:100%;overflow-x:clip}
-.app{max-width:100%;overflow-x:clip}
-main{min-width:0;max-width:100%;overflow-x:clip}
-.card{max-width:100%;overflow-x:auto}
-#utildock .icon-btn{min-width:36px;min-height:36px;width:36px;height:36px}
-#profbtn{min-width:40px;min-height:40px;width:40px;height:40px}
-@media(min-width:921px){
-  html.nav-pinned:not(.nav-hover) .app{padding-left:var(--rail-exp)!important}
-  html:not(.nav-pinned) .app{padding-left:var(--rail-w)!important}
-  html.fly-open:not(.nav-hover) .app{padding-left:calc(var(--rail-w) + 224px)!important}
+/* Data Connection Status Bar */
+.pm-dc-bar{margin-bottom:14px}
+.pm-dc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.pm-dc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pm-dc-it{background:var(--surf3);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:4px}
+.pm-dc-it.ok{border-left:3.5px solid var(--ok)}
+.pm-dc-it.warn{border-left:3.5px solid var(--warn)}
+.pm-dc-it.err{border-left:3.5px solid var(--bad);background:var(--bad-soft)}
+.pm-dc-it.none{border-left:3.5px solid var(--bd)}
+.pm-dc-hd{display:flex;align-items:center;justify-content:space-between;gap:6px;font-weight:700}
+.pm-dc-nm{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.pm-dc-pill{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.pm-dc-pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pm-dc-pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pm-dc-pill.err{background:var(--bad-soft);color:var(--bad)}
+.pm-dc-pill.none{background:var(--surf2);color:var(--dim)}
+.pm-dc-sub{color:var(--dim);font-size:11.5px;line-height:1.48}
+.pm-dc-err{color:var(--bad);font-size:11.5px;font-weight:600;line-height:1.4;margin-top:2px;word-break:break-word}
+.pm-dc-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+@media(max-width:1020px){.pm-dc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.pm-dc-grid{grid-template-columns:1fr}}
+/* Eye / Eye Off clear status controls & hover tooltip */
+#utildock .icon-btn[data-tip]{position:relative}
+#utildock .icon-btn[data-tip]:hover::after,#utildock .icon-btn[data-tip]:focus-visible::after{
+  content:attr(data-tip);position:absolute;top:calc(100% + 8px);right:0;z-index:130;
+  white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis;
+  background:var(--surf);color:var(--tx);border:1px solid var(--bd);border-radius:9px;
+  padding:6px 10px;font-size:12px;font-weight:600;box-shadow:0 10px 26px rgba(0,0,0,.28);pointer-events:none;
 }
-@media(max-width:920px){
-  .app{padding-left:0!important}
-  nav#nav.sb-rail{width:248px!important;transform:translateX(-104%);transition:transform .2s;z-index:92}
-  nav#nav.sb-rail.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.45)}
-  nav#nav.sb-rail.open .sb-btx,nav#nav.sb-rail.open .sb-lbl,nav#nav.sb-rail.open .sb-glabel,nav#nav.sb-rail.open .foot-meta{opacity:1!important;height:auto!important;transform:none!important}
-  #mtog{display:inline-grid!important;width:42px!important;height:42px!important}
-  .top-row{display:flex!important;padding-right:116px}
-  main{padding:14px 12px 56px}
-  .m-bar,.ops-row,.tabs,.page-hd,.hero,#wsBar{flex-wrap:wrap;max-width:100%}
-  .pm-dd-btn{min-width:0;max-width:100%}
-  table{display:block;overflow-x:auto;max-width:100%}
-  .g2,.g3,.g4,.g21,.g12,.m-grid,.m-tiles,.m-row,.rp-grid{grid-template-columns:1fr!important}
-}
+.pm-eye-list{display:grid;gap:7px;max-height:56vh;overflow-y:auto;padding-right:2px}
+.pm-eye-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border:1px solid var(--bd);border-radius:11px;background:var(--surf3)}
+.pm-eye-btn{display:inline-flex!important;align-items:center;gap:6px;padding:5px 11px!important;border-radius:9px!important;font-size:12px!important;font-weight:700!important;flex:none;box-shadow:none!important;white-space:nowrap}
+.pm-eye-btn svg.ic{width:15px;height:15px}
+.pm-eye-btn.is-show{background:var(--ok-soft)!important;color:var(--ok)!important;border:1px solid rgba(34,197,94,.38)!important}
+.pm-eye-btn.is-hide{background:var(--surf2)!important;color:var(--dim)!important;border:1px solid var(--bd)!important}
+/* Storage & Performance Governance cards */
+.pm-st-bar{height:12px;border-radius:999px;overflow:hidden;display:flex;background:var(--surf2);border:1px solid var(--bd);margin:10px 0 12px}
+.pm-st-seg{height:100%;transition:width .35s ease}
+.pm-st-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pm-st-box{background:var(--surf3);border:1px solid var(--bd);border-radius:11px;padding:10px 12px}
+.pm-st-k{font-size:11.5px;color:var(--dim);display:flex;align-items:center;gap:6px;font-weight:600}
+.pm-st-dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.pm-st-v{font-size:18px;font-weight:800;margin-top:3px;line-height:1.2}
+.pm-st-s{font-size:11px;color:var(--dim);margin-top:3px;line-height:1.4}
+.pm-st-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.pm-st-mbox{background:var(--ac-soft);border:1px solid var(--ac-bd);border-radius:10px;padding:8px 11px;font-size:12px;line-height:1.48;color:var(--tx2)}
+.pm-st-mbox b{display:block;color:var(--tx);margin-bottom:2px}
+.pm-ret-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 12px}
+.pm-ret-f{background:var(--surf3);border:1px solid var(--bd);border-radius:11px;padding:10px 12px}
+.pm-ret-f label{display:block;font-size:12px;font-weight:700;color:var(--tx);margin-bottom:5px}
+.pm-ret-f small{display:block;font-size:11px;color:var(--dim);margin-top:5px}
+.pm-ret-safe{margin-top:10px;padding:8px 12px;border-radius:10px;background:var(--ok-soft);border:1px solid rgba(34,197,94,.32);color:var(--ok);font-size:12px;line-height:1.48}
+.pm-ret-scan{margin-top:10px;padding:9px 12px;border-radius:10px;background:var(--surf3);border:1px solid var(--bd);font-size:12px;line-height:1.55;color:var(--tx2)}
+@media(max-width:1020px){.pm-st-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-st-meta{grid-template-columns:1fr}}
+@media(max-width:600px){.pm-st-grid,.pm-ret-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -948,13 +982,13 @@ main{min-width:0;max-width:100%;overflow-x:clip}
 <div class="app">
   <nav id="nav" class="sb-rail" aria-label="เมนูหลัก">
     <div class="sb-brand">
-      <div class="sb-logo" id="sb-logo-btn" role="button" tabindex="0" aria-label="ขยายหรือย่อแถบเมนู" title="ขยาย / ย่อแถบเมนู"><img src="./logo.png?v=540" alt="PulseMetrics" style="width:100%;height:100%;object-fit:contain;display:block"></div>
-      <div class="sb-btx"><b id="brand-name">PulseMetrics</b><small id="brand-sub">Demo Mode</small></div>
+      <div class="sb-logo" id="sb-logo-btn" role="button" tabindex="0" title="ขยาย / ย่อแถบเมนู"><img src="./logo.png?v=549" alt="PulseMetrics" style="width:100%;height:100%;object-fit:contain;display:block"></div>
+      <div class="sb-btx"><b id="brand-name">PulseMetrics</b><small id="brand-sub">Studio Emerald</small></div>
     </div>
     <div id="nav-items" class="sb-list"></div>
     <div class="sb-foot">
       <button type="button" class="sb-act" id="btn-refresh" aria-label="รีเฟรชข้อมูล" title="รีเฟรชข้อมูล"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span class="sb-lbl">รีเฟรชข้อมูล</span></button>
-      <div class="foot-meta" id="foot-meta">PulseMetrics v3.2 Demo</div>
+      <div class="foot-meta" id="foot-meta">PulseMetrics Studio v3.5</div>
     </div>
   </nav>
   <main>
@@ -967,14 +1001,13 @@ main{min-width:0;max-width:100%;overflow-x:clip}
   </main>
 </div>
 
-<div id="utildock">
-  <button type="button" class="icon-btn" id="docktog" aria-label="ขยายแถบเครื่องมือมุมขวาบน" title="ขยายแถบเครื่องมือมุมขวาบน"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
-  <button type="button" class="icon-btn" id="copbtn" aria-label="ผู้ช่วยวิเคราะห์ข้อมูลในเครื่อง" title="ผู้ช่วยวิเคราะห์ข้อมูลในเครื่อง"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg></button>
-  <button type="button" class="icon-btn" id="cmdbtn" aria-label="ค้นหาด่วน" title="ค้นหาด่วน (Ctrl+K)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
-  <button type="button" class="icon-btn" id="ideabtn" aria-label="สมุดจดไอเดีย" title="สมุดจดไอเดีย (Alt+N)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
-  <button type="button" class="icon-btn" id="thbtn" aria-label="สลับธีมมืดหรือสว่าง" title="ธีมมืด/สว่าง (Alt+T)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/></svg></button>
-  <button type="button" class="icon-btn" id="focbtn" aria-label="โหมดโฟกัส" title="โหมดโฟกัส"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/></svg></button>
-  <button type="button" class="icon-btn" id="bellbtn" aria-label="การแจ้งเตือน" title="การแจ้งเตือน"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bell-n">0</span></button>
+<div id="utildock" aria-label="เครื่องมือด่วน">
+  <button type="button" class="icon-btn" id="docktog" aria-label="พับ / ขยายแถบเครื่องมือมุมขวาบน" title="พับ / ขยายแถบเครื่องมือมุมขวาบน" data-tip="ขยายแถบเครื่องมือมุมขวาบน"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+  <button type="button" class="icon-btn" id="cmdbtn" aria-label="ค้นหาด่วน (Ctrl+K)" title="ค้นหาด่วน (Ctrl+K)" data-tip="ค้นหาด่วน (Ctrl+K)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+  <button type="button" class="icon-btn" id="ideabtn" aria-label="สมุดจดไอเดีย (Alt+N)" title="สมุดจดไอเดีย (Alt+N)" data-tip="สมุดจดไอเดีย (Alt+N)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+  <button type="button" class="icon-btn" id="thbtn" aria-label="ธีมมืด/สว่าง (Alt+T)" title="ธีมมืด/สว่าง (Alt+T)" data-tip="ธีมมืด/สว่าง (Alt+T)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/></svg></button>
+  <button type="button" class="icon-btn" id="focbtn" aria-label="โหมดโฟกัส: ปิดอยู่ (กำลังแสดงป้ายแจ้งเตือน) — คลิกเพื่อซ่อน" aria-pressed="false" title="โหมดโฟกัส: ปิดอยู่ (กำลังแสดงป้ายแจ้งเตือน) — คลิกเพื่อซ่อน" data-tip="โหมดโฟกัส: ปิดอยู่ (กำลังแสดงป้ายแจ้งเตือน) — คลิกเพื่อซ่อน"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span>แสดงแจ้งเตือน</span></button>
+  <button type="button" class="icon-btn" id="bellbtn" aria-label="การแจ้งเตือน" title="การแจ้งเตือน" data-tip="การแจ้งเตือน"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bell-n">0</span></button>
   <button type="button" class="icon-btn" id="profbtn" aria-label="โปรไฟล์ของฉัน" title="โปรไฟล์ของฉัน"></button>
 </div>
 
@@ -1009,10 +1042,10 @@ main{min-width:0;max-width:100%;overflow-x:clip}
 <div id="mailToasts"></div>
 <div id="chartTip"></div>
 <script src="../site-config.js?v=541"></script>
-<script src="./demo-engine.js?v=540"></script>
+<script src="./demo-engine.js?v=549"></script>
 <script src="./theme_fx.js?v=462"></script>
-<script src="./suite_core.js?v=516"></script>
-<script src="./suite_pages.js?v=536"></script>
-<script src="./suite_ops.js?v=479"></script>
+<script src="./suite_core.js?v=524"></script>
+<script src="./suite_pages.js?v=548"></script>
+<script src="./suite_ops.js?v=480"></script>
 </body>
 </html>

@@ -46,6 +46,8 @@ const ICONS = {
   'arrow-left': '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  'eye-off': '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
 };
 
@@ -135,23 +137,24 @@ function expIcon(kind){
   return '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="20" rx="2.5" fill="#2563EB"/><path d="M7.5 9h9M7.5 13h9M7.5 17h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>';
 }
 
-// Sidebar Menu Groups (7 Core Mail Menus + Reports & System)
+// Sidebar Menu Groups (Grouped by Workflow Role)
 const GROUPS = [
-  ['', [
+  ['ภาพรวม & วิเคราะห์', [
     ['home', 'home', 'แดชบอร์ดหลัก', 'dashboard'],
     ['stats', 'chart', 'สถิติ & วิเคราะห์', 'dashboard'],
-    ['marketing', 'megaphone', 'การตลาด & กลยุทธ์', 'strategy'],
-    ['post', 'upload', 'ปฏิทิน & ลงคลิป', 'posts'],
-    ['dm', 'send', 'แชท & ติดต่องาน', 'leads'],
-    ['inbox', 'chats', 'คอมเมนต์ลูกค้า', 'comments'],
-  ]],
-  ['รายงาน & ส่งออก', [
     ['reports', 'file', 'รายงาน & ส่งออก', 'exports'],
   ]],
-  ['ตั้งค่า & ระบบ', [
-    ['settings', 'settings', 'ตั้งค่า & เชื่อมต่อ API', 'settings'],
-    ['guide', 'bulb', 'คู่มือ & เริ่มใช้งานจริง', 'dashboard'],
-    ['about', 'info', 'สถานะระบบ & Doctor', 'dashboard'],
+  ['คอนเทนต์ & แคมเปญ', [
+    ['marketing', 'megaphone', 'การตลาด & กลยุทธ์', 'strategy'],
+    ['post', 'upload', 'ปฏิทิน & ลงคลิป', 'posts'],
+  ]],
+  ['ลูกค้า & การตอบกลับ', [
+    ['dm', 'send', 'แชท & CRM', 'leads'],
+    ['inbox', 'chats', 'คอมเมนต์ลูกค้า', 'comments'],
+  ]],
+  ['ระบบ & ตั้งค่า', [
+    ['settings', 'settings', 'ตั้งค่า & สถานะระบบ', 'settings'],
+    ['guide', 'bulb', 'คู่มือการใช้งาน', 'dashboard'],
   ]],
 ];
 const PINNED = ['home', 'stats', 'marketing', 'post', 'dm', 'inbox'];
@@ -419,13 +422,36 @@ function applyPrefs(){
   applyCustomAc(prefs.accent, !!curObj.dark);
   if (FX && typeof FX.sync === 'function') FX.sync(curObj.id, !!curObj.anim, prefs.fx_mouse !== false);
   const dt = $('docktog');
-  if (dt) dt.title = prefs.dock_mini !== false ? 'ขยายแถบเครื่องมือมุมขวาบน' : 'ย่อแถบเครื่องมือมุมขวาบน';
-  const fb = $('focbtn'); if (fb) fb.classList.toggle('on', !!prefs.focus);
+  if (dt) {
+    const dtip = prefs.dock_mini !== false ? 'ขยายแถบเครื่องมือมุมขวาบน' : 'พับแถบเครื่องมือมุมขวาบน';
+    dt.title = dtip;
+    dt.setAttribute('aria-label', dtip);
+    dt.setAttribute('data-tip', dtip);
+  }
+  const fb = $('focbtn');
+  if (fb) {
+    const on = !!prefs.focus;
+    fb.classList.toggle('on', on);
+    fb.setAttribute('aria-pressed', on ? 'true' : 'false');
+    fb.innerHTML = on
+      ? `${svg('eye-off')}<span>ซ่อนแจ้งเตือน</span>`
+      : `${svg('eye')}<span>แสดงแจ้งเตือน</span>`;
+    const tip = on
+      ? 'โหมดโฟกัส: เปิดอยู่ (ซ่อนป้ายแจ้งเตือนแล้ว) — คลิกเพื่อแสดงกลับ'
+      : 'โหมดโฟกัส: ปิดอยู่ (กำลังแสดงป้ายแจ้งเตือน) — คลิกเพื่อซ่อน';
+    fb.title = tip;
+    fb.setAttribute('aria-label', tip);
+    fb.setAttribute('data-tip', tip);
+  }
   const bn = (APP.brand && APP.brand.brand_name) || prefs.brandTitle || 'PulseMetrics';
   if ($('brand-name')) $('brand-name').textContent = bn;
   if ($('brand-sub')) $('brand-sub').textContent = (APP.brand && APP.brand.brand_tagline) || 'Business Suite';
   document.title = bn + ' — Business Marketing & Lead Intelligence';
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => syncNavPill(false));
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => syncNavPill(false));
+    clearTimeout(applyPrefs._pillT);
+    applyPrefs._pillT = setTimeout(() => syncNavPill(false), 220);
+  }
   savePrefs();
 }
 
@@ -660,8 +686,8 @@ const PAGE_SUB = {
   marketing:'แคปชันได้ผล · คลังฮุกปัง',
   goal:'เกณฑ์เปิดสร้างรายได้ · เป้ารายเดือน',
   post:'TikTok + FB + YT + IG & ตารางคิว',
-  dm:'แชทลูกค้า · CRM · ใบเสนอราคา PDF',
-  inbox:'รวมคอมเมนต์ 4 แพลตฟอร์ม · แยกเจตนาซื้อ',
+  dm:'DM สปอนเซอร์ · เรทการ์ด · ใบเสนอราคา',
+  inbox:'ทุกแพลตฟอร์ม · ขุดไอเดีย · แฟนคลับ VIP',
 };
 const CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
@@ -718,7 +744,7 @@ function renderFly(){
     if (window.innerWidth <= 920 || navEl.offsetWidth > 100 || t) return;
     const ft = navEl.querySelector('.sb-foot');   // the refresh button area never opens the rail
     if (ft && e && e.clientY >= ft.getBoundingClientRect().top) return;
-    t = setTimeout(() => { t = 0; hh.classList.add('nav-hover', 'nav-pinned'); navEl.classList.add('is-pinned'); }, 120);
+    t = setTimeout(() => { t = 0; if (prefs.rail_pin && !hh.classList.contains('fly-open')) return; hh.classList.add('nav-hover', 'nav-pinned'); navEl.classList.add('is-pinned'); setTimeout(() => syncNavPill(false), 220); }, 120);
   };
   navEl.addEventListener('mouseenter', arm);
   // after a click folds the rail under the pointer there is no new "enter": moving the mouse on it opens it again (not right after the click)
@@ -729,6 +755,7 @@ function renderFly(){
     hh.classList.remove('nav-hover');
     const pin = !!prefs.rail_pin && !hh.classList.contains('fly-open');
     hh.classList.toggle('nav-pinned', pin); navEl.classList.toggle('is-pinned', pin);
+    setTimeout(() => syncNavPill(false), 220);
   });
 })();
 
@@ -756,8 +783,8 @@ function renderNavItems(){
   const gst = navGrpState();
   groups.forEach(([gname, items], gi) => {
     const gKey = gname || 'ทางลัดหลัก';
-    const open = gi === 0 || (gst[gKey] !== undefined ? !!gst[gKey] : items.some(x => x[0] === curTab));
-    if (gi > 0) html += '<div class="sb-sep"></div>';
+    const open = gst[gKey] !== undefined ? !!gst[gKey] : true;
+    if (gi > 0) html += `<div class="sb-sep ${open?'':'sb-sep-shut'}"></div>`;
     html += `<div class="sb-grp ${gi>0?'fold':''} ${open?'':'shut'}"><div class="sb-glabel" ${gi>0?`data-grp="${E(gKey)}" data-open="${open?1:0}"`:''}>${E(gKey)}${gi>0?'<span class="sb-gch">›</span>':''}</div><div class="sb-gbody">${items.map(x => itemHtml(x[0])).join('')}</div></div>`;
   });
   // external link to the workspace's own website (opens a new tab, no in-app page)
@@ -1156,12 +1183,14 @@ window.PM = {
   toast, copyTextSafe, openModal, closeModal, deltaChip, multiLineChart, donutSvg, gradeTitle,
   pageHead, rangeBarHtml, wireRangeBar,
   nav, renderNav, renderPage, renderWsBar, renderThemePanel, lookHtml, bindLook, pullBarHtml, sumViews, togglePop, closePops,
+  openIdeas: () => togglePop('ideapanel', () => renderIdeas(true)),
   getCurTab: () => curTab,
 };
 
 // ---------- Shell Event Listeners ----------
 const toggleLeftNav = () => {
   if (window.innerWidth <= 920) { $('nav').classList.toggle('open'); return; }
+  document.documentElement.classList.remove('nav-hover');
   prefs.rail_pin = !prefs.rail_pin;
   applyPrefs();
   toast(prefs.rail_pin ? 'ขยายแถบเมนูซ้ายแล้ว' : 'ย่อแถบเมนูซ้ายเป็นไอคอนแล้ว', 'ok');
@@ -1179,14 +1208,18 @@ $('btn-refresh').onclick = () => {
     location.reload();
   }
 };
-$('docktog').onclick = e => { e.stopPropagation(); prefs.dock_mini = !(prefs.dock_mini !== false); applyPrefs(); };
-$('copbtn').onclick = () => { closePops(); $('copDrawer').classList.add('open'); $('drawerBg').classList.add('open'); renderCopilot(); };
-$('cmdbtn').onclick = openCmd;
-$('ideabtn').onclick = () => togglePop('ideapanel', () => renderIdeas(true));
-$('thbtn').onclick = () => togglePop('thpanel', renderThemePanel);
-$('focbtn').onclick = () => { prefs.focus = !prefs.focus; applyPrefs(); };
-$('bellbtn').onclick = () => togglePop('bellpanel', () => renderBell(getItemsMap()));
-$('profbtn').onclick = () => togglePop('profpanel', renderProfile);
+if ($('docktog')) $('docktog').onclick = e => { e.stopPropagation(); prefs.dock_mini = !(prefs.dock_mini !== false); applyPrefs(); };
+if ($('copbtn')) $('copbtn').onclick = () => { closePops(); $('copDrawer').classList.add('open'); $('drawerBg').classList.add('open'); renderCopilot(); };
+if ($('cmdbtn')) $('cmdbtn').onclick = openCmd;
+if ($('ideabtn')) $('ideabtn').onclick = () => togglePop('ideapanel', () => renderIdeas(true));
+if ($('thbtn')) $('thbtn').onclick = () => togglePop('thpanel', renderThemePanel);
+if ($('focbtn')) $('focbtn').onclick = () => {
+  prefs.focus = !prefs.focus;
+  applyPrefs();
+  toast(prefs.focus ? 'เปิดโหมดโฟกัส: ซ่อนป้ายแจ้งเตือนแล้ว' : 'ปิดโหมดโฟกัส: แสดงป้ายแจ้งเตือนแล้ว', 'ok');
+};
+if ($('bellbtn')) $('bellbtn').onclick = () => togglePop('bellpanel', () => renderBell(getItemsMap()));
+if ($('profbtn')) $('profbtn').onclick = () => togglePop('profpanel', renderProfile);
 $('drawerBg').onclick = () => { $('copDrawer').classList.remove('open'); $('drawerBg').classList.remove('open'); };
 $('copCls').onclick = () => { $('copDrawer').classList.remove('open'); $('drawerBg').classList.remove('open'); };
 $('copSend').onclick = () => sendCopilot();

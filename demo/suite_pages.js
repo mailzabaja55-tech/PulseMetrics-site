@@ -309,6 +309,12 @@ async function openGaSettingsModal(){
 // ============================================================================
 // 1. HOME — แดชบอร์ดหลัก (ถอดแบบจาก Mail page_home)
 // ============================================================================
+// a clip really out on a platform: a real link, and not scheduled for later (app placeholders carry /site?utm links)
+function isRealPost(r){
+  const n = new Date(), p = v => String(v).padStart(2, '0');
+  const nowS = `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())} ${p(n.getHours())}:${p(n.getMinutes())}`;
+  return /^https?:\/\//i.test(r.source_url || '') && String(r.published_at || '') <= nowS;
+}
 function getHomeSpikes(){
   const posts = APP.posts || [];
   const byPlat = {};
@@ -389,7 +395,8 @@ R.home = function(){
   const dtxt = `${WD[now.getDay()]}ที่ ${now.getDate()} ${MO[now.getMonth()]} ${now.getFullYear()+543}`;
 
   const totalViews = sumViews(posts);
-  const pubDays = new Set(posts.map(p => String(p.published_at||'').slice(0,10)).filter(Boolean)).size;
+  const realPosts = posts.filter(isRealPost);
+  const pubDays = new Set(realPosts.map(p => String(p.published_at||'').slice(0,10)).filter(Boolean)).size;
   const todoList = [];
   if (newDm) todoList.push({level:'bad', text:`แชท & ติดต่องานใหม่รอตอบ ${newDm} ราย`, go:'dm', btn:'เปิดแชท'});
   if (openCm) todoList.push({level:'warn', text:`คอมเมนต์ลูกค้าที่ยังไม่ได้ตอบ ${openCm} รายการ`, go:'inbox', btn:'ตอบคอมเมนต์'});
@@ -419,7 +426,7 @@ R.home = function(){
   const planDone = lsGet(planKey, {});
   const planItems = [
     {key:'dm', text:`เช็กและตอบแชท & ติดต่องาน (${newDm} ใหม่)`, go:'dm', btn:'เปิดแชท'},
-    {key:'cm', text:`ตอบคอมเมนต์ลูกค้า (${openCm} รอตอบ)`, go:'inbox', btn:'เปิดคอมเมนต์'},
+    {key:'cm', text:`ตอบคอมเมนต์แฟนคลับ (${openCm} รอตอบ)`, go:'inbox', btn:'เปิดคอมเมนต์'},
     {key:'post', text:`ตรวจคิวลงคลิปวันนี้ / เพิ่มคิวในปฏิทิน (${nextCal.length} คิว)`, go:'post', btn:'ปฏิทิน'},
     {key:'stats', text:'เช็กคลิปกำลังพุ่งและสถิติเทียบยอดวิวปกติ', go:'stats', btn:'ดูสถิติ'},
   ];
@@ -466,8 +473,8 @@ R.home = function(){
     {k:'stats', ic:'chart', title:'สถิติ & วิเคราะห์', sub:'เทียบยอดวิวปกติ · แนวโน้ม · ทดลอง A/B', bd:''},
     {k:'marketing', ic:'megaphone', title:'การตลาด & กลยุทธ์', sub:'แคปชันได้ผล · คลังฮุกปัง', bd:''},
     {k:'post', ic:'upload', title:'ปฏิทิน & ลงคลิป', sub:'TikTok + FB + YT + IG & ตารางคิว', bd:nextCal.length ? String(nextCal.length) : ''},
-    {k:'dm', ic:'send', title:'แชท & ติดต่องาน', sub:'แชทลูกค้า · CRM · ใบเสนอราคา PDF', bd:newDm ? String(newDm) : ''},
-    {k:'inbox', ic:'chats', title:'คอมเมนต์ลูกค้า', sub:'รวมคอมเมนต์ 4 แพลตฟอร์ม · แยกเจตนาซื้อ', bd:openCm ? String(openCm) : ''},
+    {k:'dm', ic:'send', title:'แชท & ติดต่องาน', sub:'DM สปอนเซอร์ · เรทการ์ด · ใบเสนอราคา', bd:newDm ? String(newDm) : ''},
+    {k:'inbox', ic:'chats', title:'คอมเมนต์ & แฟนคลับ', sub:'ทุกแพลตฟอร์ม · ขุดไอเดีย · แฟนคลับ VIP', bd:openCm ? String(openCm) : ''},
   ];
 
   const secHealth = hide.health ? '' : `
@@ -495,6 +502,97 @@ R.home = function(){
 
   const chkIso = lsGet('login_check', '');
   const lastChk = chkIso ? (() => { const x = new Date(chkIso); return isNaN(x) ? '' : `${String(x.getDate()).padStart(2,'0')}/${String(x.getMonth()+1).padStart(2,'0')} ${String(x.getHours()).padStart(2,'0')}:${String(x.getMinutes()).padStart(2,'0')}`; })() : '';
+
+  const parseUtc = iso => {
+    const s = String(iso || '').trim();
+    if (!s) return null;
+    const d = new Date(s.includes('T') ? s : (s.replace(' ', 'T') + 'Z'));
+    return isNaN(d.getTime()) ? null : d;
+  };
+  const fmtThaiDt = iso => {
+    const d = parseUtc(iso);
+    if (!d) return 'ยังไม่เคยซิงก์';
+    const yy = String((d.getFullYear() + 543) % 100).padStart(2, '0');
+    return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${yy} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} น.`;
+  };
+  const fmtThaiDay = ymd => {
+    const s = String(ymd || '').slice(0, 10);
+    if (s.length < 10) return '—';
+    const [y, m, d] = s.split('-');
+    const yy = String((Number(y) + 543) % 100).padStart(2, '0');
+    return `${d}/${m}/${yy}`;
+  };
+  const dcRaw = (APP.ws && APP.ws.data_status) || null;
+  const dcSpecs = [
+    {k:'youtube', name:'YouTube', logo:'youtube', method:'API'},
+    {k:'tiktok', name:'TikTok', logo:'tiktok', method:'เบราว์เซอร์'},
+    {k:'facebook', name:'Facebook', logo:'facebook', method:'เบราว์เซอร์'},
+    {k:'instagram', name:'Instagram', logo:'instagram', method:'API + เบราว์เซอร์'},
+    {k:'ga4', name:'Google GA4', logo:'ga4', method:'Google API'},
+    {k:'gsc', name:'Search Console', logo:'web', method:'Google API'},
+  ];
+  const dcItems = dcSpecs.map(sp => {
+    const ch = (dcRaw && dcRaw.channels && dcRaw.channels[sp.k]) || {};
+    const lo = (APP.ws && APP.ws.last_ok) || {};
+    const lastOk = ch.last_ok || [lo['browser_' + sp.k], lo[sp.k]].filter(Boolean).sort().pop() || '';
+    const okDate = parseUtc(lastOk);
+    const ageH = okDate ? (Date.now() - okDate.getTime()) / 36e5 : Infinity;
+    const bs = (APP.browserStatus && APP.browserStatus.platforms && APP.browserStatus.platforms[sp.k]) || null;
+    let dmin = ch.date_min || '', dmax = ch.date_max || '';
+    if (!dmin && ['youtube','tiktok','facebook','instagram'].includes(sp.k)) {
+      const ds = posts.filter(r => (r.platform||'').toLowerCase() === sp.k).map(pday).filter(Boolean).sort();
+      if (ds.length) { dmin = ds[0]; dmax = ds[ds.length - 1]; }
+    }
+    let state = 'none', pill = 'ยังไม่เชื่อม', errMsg = '';
+    if (bs && bs.expired) {
+      state = 'err'; pill = 'Session หมดอายุ'; errMsg = 'การล็อกอินเบราว์เซอร์หมดอายุ — กดล็อกอินใหม่เพื่อดึงข้อมูลต่อ';
+    } else if (ch.last_status === 'error' && ch.last_error) {
+      state = 'err'; pill = 'ดึงไม่ได้'; errMsg = ch.last_error;
+    } else if (['ga4','gsc'].includes(sp.k) && APP.connStatus && !APP.connStatus.google_oauth) {
+      state = lastOk ? 'warn' : 'none'; pill = lastOk ? 'ต้องเชื่อม Google ใหม่' : 'ยังไม่เชื่อม';
+      if (lastOk) errMsg = 'สิทธิ์ Google OAuth ขาดการเชื่อมต่อ — ไปตั้งค่าเชื่อมต่อใหม่';
+    } else if (lastOk) {
+      if (ageH > 48) { state = 'warn'; pill = 'ข้อมูลเก่า'; }
+      else { state = 'ok'; pill = 'เชื่อมต่อปกติ'; }
+    } else if (dmin) {
+      state = 'warn'; pill = 'ข้อมูลนำเข้า';
+    }
+    return { ...sp, state, pill, errMsg, lastOk, dmin, dmax, cnt: Number(ch.count || 0) };
+  });
+  const ovMin = (dcRaw && dcRaw.overall_min) || dcItems.map(x => x.dmin).filter(Boolean).sort()[0] || '';
+  const ovMax = (dcRaw && dcRaw.overall_max) || dcItems.map(x => x.dmax).filter(Boolean).sort().pop() || '';
+  const ovLast = (dcRaw && dcRaw.overall_last_ok) || dcItems.map(x => x.lastOk).filter(Boolean).sort().pop() || '';
+  const dcErrCnt = dcItems.filter(x => x.state === 'err').length;
+  const dcWarnCnt = dcItems.filter(x => x.state === 'warn').length;
+  const secDataConn = hide.dataconn ? '' : `
+  <div class="card pm-dc-bar" id="hsec-dataconn">
+    <div class="pm-dc-top">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <b style="font-size:16.5px">สถานะการเชื่อมต่อข้อมูล (Data Connection)</b>
+        ${ovMin && ovMax ? `<span class="chip ac">ช่วงข้อมูลที่มีจริง: ${fmtThaiDay(ovMin)} – ${fmtThaiDay(ovMax)}</span>` : '<span class="chip">ยังไม่มีช่วงข้อมูล</span>'}
+        ${dcErrCnt ? `<span class="chip bad">พบปัญหา ${dcErrCnt} ช่อง</span>` : dcWarnCnt ? `<span class="chip warn">รออัปเดต ${dcWarnCnt} ช่อง</span>` : '<span class="chip ok">พร้อมใช้งานทุกช่อง</span>'}
+      </div>
+      <div class="dim" style="font-size:12px">ซิงก์ล่าสุด: <b style="color:var(--tx)">${fmtThaiDt(ovLast)}</b></div>
+    </div>
+    <div class="pm-dc-grid">
+      ${dcItems.map(it => `<div class="pm-dc-it ${it.state}">
+        <div class="pm-dc-hd">
+          <span class="pm-dc-nm">${plogo(it.logo, 16)} <span>${E(it.name)}</span> <span class="dim" style="font-size:10.5px;font-weight:500">(${E(it.method)})</span></span>
+          <span class="pm-dc-pill ${it.state}">● ${E(it.pill)}</span>
+        </div>
+        <div class="pm-dc-sub">
+          ซิงก์ล่าสุด: <b style="color:var(--tx2)">${fmtThaiDt(it.lastOk)}</b><br>
+          ช่วงข้อมูลที่มีจริง: ${it.dmin && it.dmax ? `${fmtThaiDay(it.dmin)} – ${fmtThaiDay(it.dmax)}` : 'ยังไม่มีข้อมูล'}
+        </div>
+        ${it.errMsg ? `<div class="pm-dc-err">⚠ ${E(it.errMsg)}</div>` : ''}
+        ${it.state === 'err' || it.state === 'warn' ? `<div class="pm-dc-act">
+          <button type="button" class="ghost" data-lsync="${it.k}" ${busy?'disabled':''} style="padding:3px 9px;font-size:11.5px">ซิงก์ใหม่</button>
+          <button type="button" class="ghost" data-nav="settings" style="padding:3px 9px;font-size:11.5px">ไปตั้งค่า</button>
+        </div>` : ''}
+      </div>`).join('')}
+    </div>
+  </div>`;
+
   const secKpis = hide.kpis ? '' : `
   <div class="card" id="hsec-kpis" style="margin-bottom:14px">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px">
@@ -510,14 +608,11 @@ R.home = function(){
         const spanD = f0 && f1 ? Math.max(0, Math.round((new Date(f1[0]) - new Date(f0[0])) / 864e5)) : 0;
         const gain = f0 && f1 ? f1[1] - f0[1] : 0;
         const chip = !p.fol ? '' : gain > 0 ? `<span class="chip ok">▲ +${fmt(gain)} (${spanD} วัน)</span>` : gain < 0 ? `<span class="chip warn">▼ ${fmt(gain)} (${spanD} วัน)</span>` : `<span class="chip">ทรงตัว (${spanD} วัน)</span>`;
-        const goal = p.k === 'youtube' && p.fol && p.fol < 1000 ? 1000 : 0;
-        const eta = goal && p.rate > 0 ? new Date(Date.now() + (goal - p.fol) / p.rate * 864e5) : null;
         const lo = (APP.ws && APP.ws.last_ok) || {};
         const tLast = [lo['browser_' + p.k], lo[p.k]].filter(Boolean).sort().pop() || '';
         const syncTxt = tLast ? `${ddmm(tLast.slice(0,10))} ${tLast.slice(11,16)}` : ddmm(fo.updated);
         const bs = (APP.browserStatus && APP.browserStatus.platforms && APP.browserStatus.platforms[p.k]) || null;
         const lg = bs ? (bs.expired ? '<b style="color:#d97706">ล็อกอินหมดอายุ</b>' : bs.logged_in ? '<b style="color:var(--ok)">ล็อกอินปกติ</b>' : '<b>ยังไม่ล็อกอิน</b>') : (p.k === 'youtube' && lo.youtube ? '<b style="color:var(--ok)">เชื่อม API แล้ว</b>' : '');
-        const etaTxt = eta ? `${String(eta.getDate()).padStart(2,'0')}/${String(eta.getMonth()+1).padStart(2,'0')}/${eta.getFullYear()}` : '';
         return `<div class="card" data-pcard="1" style="padding:13px 15px;border-top:3px solid ${p.col};display:flex;flex-direction:column;gap:6px;cursor:pointer">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
           <a href="${E(platUrl(p.k))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px;color:var(--tx);text-decoration:none" title="เปิดช่อง ${E(p.name)} ↗">${plogo(p.k,19)} ${p.name}</a>
@@ -527,8 +622,7 @@ R.home = function(){
           <div style="font-size:26px;font-weight:800;font-variant-numeric:tabular-nums">${fmt(p.fol || p.views)} <span class="dim" style="font-size:13px;font-weight:500">${p.fol ? 'คน' : 'วิว'}</span></div>${chip}
         </div>
         ${sparkSvg(p.sp, p.col)}
-        <div class="dim" style="font-size:12px;border-top:1px solid var(--bd);padding-top:6px">${goal ? `เป้า ${fmt(goal)}${p.rate ? ` · ${p.rate > 0 ? '+' : ''}${p.rate}/วัน` : ''}${etaTxt ? ` · ถึงเป้าประมาณ ${etaTxt}` : ''}` : f0 ? `เริ่มเก็บ ${ddmm(f0[0])}` : `${p.n} คลิป · วิวปกติ ${fmt(p.med)}`}</div>
-        ${goal ? `<div class="bar" style="margin:0"><i style="width:${Math.min(100, Math.round(100 * p.fol / goal))}%;background:${p.col}"></i></div>` : ''}
+        <div class="dim" style="font-size:12px;border-top:1px solid var(--bd);padding-top:6px">${f0 ? `เริ่มเก็บ ${ddmm(f0[0])}` : `${p.n} คลิป · วิวปกติ ${fmt(p.med)}`}</div>
         <div class="dim" style="font-size:11.5px">ซิงก์ ${syncTxt} · ${p.n} คลิป${lg ? ' · ' + lg : ''}</div>
         <button type="button" class="ghost${busy===p.k?' pm-spin':''}" data-lsync="${p.k}" ${busy?'disabled':''} style="padding:4px 10px;font-size:12px;align-self:flex-start">${busy===p.k?'กำลังซิงก์…':'ดึงข้อมูล'}</button>
       </div>`;}).join('')}
@@ -611,15 +705,13 @@ R.home = function(){
   <div class="card" id="hsec-spikes" style="margin-bottom:14px">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
       <b style="font-size:17px">คลิปกำลังพุ่ง &amp; ยอดวิวล่าสุด</b>
-      ${spikes.some(s => !s.seen) ? `<button type="button" class="ghost" id="sp-all" style="padding:3px 9px;font-size:12px">รับทราบทั้งหมด</button>` : ''}
     </div>
     <div class="dim" style="font-size:12.5px;margin:4px 0 8px">คลิปที่ได้วิวเกิน 1.8 เท่าของยอดวิวปกติในช่อง · ฟรี 0 โทเคน · รีบปักหมุดคอมเมนต์หรือทำภาคต่อ</div>
-    ${spikes.length ? spikes.map(s => `<div class="sp-row" style="${s.seen?'opacity:.55':''}">
+    ${spikes.length ? spikes.map(s => `<div class="sp-row">
       ${plogo(s.platform,18)}<span class="sp-x">${s.ratio}×</span>
       <span class="ell" style="flex:1;min-width:160px;font-weight:600">${E(s.title)}</span>
       <span class="dim" style="font-size:12px">${fmt(s.views)} วิว (ปกติ ${fmt(s.med)})</span>
       ${s.source_url?`<a class="ghost" href="${E(s.source_url)}" target="_blank" rel="noopener" style="padding:3px 8px;border-radius:8px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:11.5px">เปิดคลิป ↗</a>`:''}
-      ${!s.seen?`<button type="button" class="ghost" data-spdis="${s.id}" style="padding:3px 8px;font-size:11.5px">รับทราบ</button>`:''}
     </div>`).join('') : '<div class="dim" style="padding:12px 0">ยังไม่มีคลิปที่พุ่งเกิน 1.8× ยอดวิวปกติในช่วงนี้</div>'}
     <div class="grid g4" style="margin-top:10px">
       ${PLAT_LIST.map(pl => { const rows30 = posts.filter(r => (r.platform||'').toLowerCase() === pl.k && pday(r) >= isoAgo(29)); const top = [...rows30].sort((a, b) => Number(b.views||0) - Number(a.views||0))[0]; return `<div class="dg-box"><small style="display:flex;align-items:center;gap:6px">${plogo(pl.k,15)} <b style="font-size:13px">${pl.name}</b></small><b>${fmt(sumViews(rows30))} วิว</b><span>คลิปใน 30 วัน ${rows30.length} คลิป</span><span class="ell">${top ? `มากสุด: ${E(top.title)} (${fmt(top.views)})` : 'ยังไม่มีคลิปใน 30 วัน'}</span></div>`; }).join('')}
@@ -639,7 +731,7 @@ R.home = function(){
     <div class="m-hmgrid">
       <div class="m-hm ac"><small>${totalFollowers ? 'ผู้ติดตามรวม 4 ช่อง' : 'ยอดวิวรวมทุกช่อง'}</small><b>${totalFollowers ? fmt(totalFollowers) + ' คน' : fmt(totalViews) + ' วิว'}</b></div>
       <div class="m-hm"><small>${totalFollowers ? 'ยอดวิวรวมทุกช่อง' : 'ผู้เข้าชมเว็บ (GA4)'}</small><b>${totalFollowers ? fmt(totalViews) + ' วิว' : fmt(cur.visitors) + ' คน'}</b></div>
-      <div class="m-hm"><small>คลิปที่ลง · สม่ำเสมอ</small><b>${posts.length} คลิป · ${Math.min(7, pubDays)}/7 วัน</b></div>
+      <div class="m-hm"><small>คลิปที่ลง · สม่ำเสมอ</small><b>${realPosts.length} คลิป · ${Math.min(7, pubDays)}/7 วัน</b></div>
       <div class="m-hm"><small>คิวโพสต์ · งานค้าง</small><b>${nextCal.length} คลิป · ${newDm + openCm} งาน</b></div>
     </div>
   </div>
@@ -657,16 +749,7 @@ R.home = function(){
 
   ${secHealth}
 
-  ${!hide.tiles ? `
-  <div class="m-tiles">
-    ${quickTiles.map(t => `<div class="m-tile" data-nav="${t.k}" role="button" tabindex="0">
-      <div class="m-tic">${svg(t.ic)}</div>
-      <div class="m-ttx"><b>${E(t.title)}</b><span>${E(t.sub)}</span></div>
-      ${t.bd ? `<span class="m-tbd">${E(t.bd)}</span>` : ''}
-    </div>`).join('')}
-  </div>` : ''}
-
-  ${secKpis}${secKanban}${secPlan}
+  ${secDataConn}${secKpis}${secKanban}${secPlan}
 
   ${!hide.todo_next ? `
   <div class="grid g2" style="margin-bottom:14px">
@@ -768,7 +851,7 @@ W.home = function(){
     }
   }
   $('page').querySelectorAll('[data-pipego]').forEach(el => el.onclick = e => {
-    if (el.dataset.pipego === 'ideas') { e.stopPropagation(); const ib = $('ideabtn'); if (ib) ib.click(); }  // stopPropagation: else the click-away handler closes the panel it just opened
+    if (el.dataset.pipego === 'ideas') { e.stopPropagation(); if (window.PM && window.PM.openIdeas) window.PM.openIdeas(); }  // stopPropagation: else the click-away handler closes the panel it just opened
     else nav(el.dataset.pipego);
   });
   const planKey = 'plan_' + todayIso();
@@ -781,23 +864,48 @@ W.home = function(){
     };
     if (el.tagName === 'INPUT') el.onchange = toggle; else el.onclick = toggle;
   });
-  $('page').querySelectorAll('[data-spdis]').forEach(b => b.onclick = () => {
-    const dis = lsGet('spike_dis', {}); dis[b.dataset.spdis] = 1; lsSet('spike_dis', dis); renderPage();
-  });
-  if ($('sp-all')) $('sp-all').onclick = () => {
-    const dis = lsGet('spike_dis', {}); getHomeSpikes().forEach(s => dis[s.id] = 1); lsSet('spike_dis', dis); renderPage();
-  };
   if ($('h-layout-btn')) $('h-layout-btn').onclick = () => {
-    const secs = [['brief','เช้านี้ทำ 3 อย่างนี้ก่อน (Morning Brief)'],['tiles','การ์ดทางลัด 6 เมนูหลัก'],['health','คะแนนสุขภาพช่อง (Channel Health)'],['kpis','สถิติ & ดึงข้อมูล 4 แพลตฟอร์ม'],['kanban','กระดานสายพานงาน (Content Pipeline)'],['plan','แผนงานวันนี้ (Daily Game Plan)'],['todo_next','สิ่งที่ต้องทำ & โพสต์ถัดไป'],['digest','สรุปผลงานประจำสัปดาห์ (Weekly Digest)'],['spikes','คลิปกำลังพุ่ง & ยอดวิวล่าสุด'],['notes','สมุดทบทวนรายสัปดาห์']];
+    const secs = [
+      ['brief','เช้านี้ทำ 3 อย่างนี้ก่อน (Morning Brief)','สรุป 3 งานด่วนประจำวัน'],
+      ['health','คะแนนสุขภาพช่อง (Channel Health)','คะแนนภาพรวม 5 มิติ'],
+      ['dataconn','สถานะการเชื่อมต่อข้อมูล (Data Connection)','เวลาซิงก์ ช่วงข้อมูลจริง และสถานะแต่ละช่อง'],
+      ['kpis','สถิติ & ดึงข้อมูล 4 แพลตฟอร์ม','ยอดวิว ผู้ติดตาม และปุ่มดึงข้อมูล'],
+      ['kanban','กระดานสายพานงาน (Content Pipeline)','คิวไอเดีย วางแผน และคลิปที่ลงแล้ว'],
+      ['plan','แผนงานวันนี้ (Daily Game Plan)','เช็กลิสต์งานรายวัน'],
+      ['todo_next','สิ่งที่ต้องทำ & โพสต์ถัดไป','รายการงานค้างและคิวลงคลิปถัดไป'],
+      ['digest','สรุปผลงานประจำสัปดาห์ (Weekly Digest)','รายงานสรุปและปุ่มส่งออก'],
+      ['spikes','คลิปกำลังพุ่ง & ยอดวิวล่าสุด','คลิปที่ยอดวิวสูงกว่ายอดวิวปกติ'],
+      ['notes','สมุดทบทวนรายสัปดาห์','บันทึกทบทวนประจำสัปดาห์'],
+    ];
     const h = prefs.homeHide || {};
+    const btnInner = shown => shown ? `${svg('eye')} <span>แสดงอยู่</span>` : `${svg('eye-off')} <span>ซ่อนอยู่</span>`;
+    const btnTip = shown => shown ? 'สถานะ: กำลังแสดงการ์ดนี้ — คลิกเพื่อซ่อน' : 'สถานะ: ซ่อนการ์ดนี้อยู่ — คลิกเพื่อแสดง';
     openModal(`
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>จัดหน้าแดชบอร์ดหลัก (ซ่อน/แสดงการ์ด)</b><button type="button" class="ghost" id="hl-cls" style="padding:4px 10px;font-size:12px">ปิด</button></div>
-      <div style="display:grid;gap:8px">${secs.map(([k,l]) => `<label style="display:flex;align-items:center;gap:9px;cursor:pointer"><input type="checkbox" data-hlk="${k}" ${!h[k]?'checked':''} style="width:17px;height:17px;accent-color:var(--ac)"><span>${l}</span></label>`).join('')}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>จัดหน้าแดชบอร์ดหลัก (ซ่อน / แสดงการ์ด)</b><button type="button" class="ghost" id="hl-cls" style="padding:4px 10px;font-size:12px">ปิด</button></div>
+      <div class="dim" style="font-size:12px;margin-bottom:10px">คลิกปุ่ม Eye / Eye Off ด้านขวาเพื่อสลับสถานะการแสดงผลแต่ละส่วน</div>
+      <div class="pm-eye-list">${secs.map(([k,l,desc]) => {
+        const shown = !h[k];
+        return `<div class="pm-eye-row">
+          <div style="min-width:0"><b style="font-size:13.5px;display:block">${E(l)}</b><span class="dim" style="font-size:11.5px">${E(desc)}</span></div>
+          <button type="button" class="pm-eye-btn ${shown?'is-show':'is-hide'}" data-hlk="${k}" data-show="${shown?'1':'0'}" aria-pressed="${shown?'true':'false'}" title="${btnTip(shown)}">${btnInner(shown)}</button>
+        </div>`;
+      }).join('')}</div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" id="hl-save">บันทึกการจัดหน้า</button></div>`);
     $('hl-cls').onclick = closeModal;
+    $('quoteBody').querySelectorAll('[data-hlk]').forEach(b => {
+      b.onclick = () => {
+        const next = b.dataset.show !== '1';
+        b.dataset.show = next ? '1' : '0';
+        b.classList.toggle('is-show', next);
+        b.classList.toggle('is-hide', !next);
+        b.setAttribute('aria-pressed', next ? 'true' : 'false');
+        b.title = btnTip(next);
+        b.innerHTML = btnInner(next);
+      };
+    });
     $('hl-save').onclick = () => {
       const nh = {};
-      $('quoteBody').querySelectorAll('[data-hlk]').forEach(c => { if (!c.checked) nh[c.dataset.hlk] = 1; });
+      $('quoteBody').querySelectorAll('[data-hlk]').forEach(b => { if (b.dataset.show !== '1') nh[b.dataset.hlk] = 1; });
       prefs.homeHide = nh; savePrefs(); closeModal(); renderPage(); toast('บันทึกการจัดหน้าแดชบอร์ดแล้ว ✓', 'ok');
     };
   };
@@ -1800,7 +1908,6 @@ function wireStBar(){
   if ($('st-sync')) $('st-sync').onclick = () => syncConnector('all');
   bar.querySelectorAll('[data-stdd]').forEach(b => b.onclick = e => { e.stopPropagation(); ST_DD = ST_DD === b.dataset.stdd ? '' : b.dataset.stdd; ST_CLOSE_DD(); });
   bar.querySelectorAll('[data-stpf]').forEach(b => b.onclick = e => { e.stopPropagation(); ST_DD = ''; prefs.stPf = b.dataset.stpf; savePrefs(); renderPage(); });
-  bar.querySelectorAll('[data-sttab]').forEach(b => b.onclick = e => { e.stopPropagation(); ST_DD = ''; prefs.stTab = b.dataset.sttab; savePrefs(); renderPage(); });
   bar.querySelectorAll('[data-strng]').forEach(b => b.onclick = e => { e.stopPropagation(); ST_DD = ''; prefs.rangePreset = b.dataset.strng; savePrefs(); loadDash(true); renderPage(); });
 }
 
@@ -2149,25 +2256,12 @@ R.stats = function(){
   const stCurPl = PLAT_LIST.find(x => x.k === pf);
   const stPlatLbl = stCurPl ? stCurPl.name : 'ทุกช่อง';
   const stPlatCnt = stCurPl ? (stByPlat[stCurPl.k] || 0) : allPosts.length;
-  const stActsCnt = (APP.statsReport && APP.statsReport.actions && APP.statsReport.actions.length) || 6;
-  const stTabs = [
-    ['overview','chart','ภาพรวมช่อง',''],
-    ['report','sparkles','แผนจาก Claude',stActsCnt],
-    ['clips','file','รายชื่อคลิปทั้งหมด',rows.length],
-  ];
-  const stCurTab = stTabs.find(x => x[0] === tab) || stTabs[0];
   const stRanges = [['day','7 วัน'],['month','30 วัน'],['year','1 ปี']];
   const stCurRng = stRanges.find(x => x[0] === prefs.rangePreset) || stRanges[1];
 
   return `
   <div class="card" id="st-bar" style="position:relative;z-index:55;overflow:visible;margin-bottom:14px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <div class="pm-dd">
-        <button type="button" class="pm-dd-btn ${ST_DD==='tab'?'open':''} ${tab!=='overview'?'has-f':''}" data-stdd="tab"><span class="pm-dd-lbl">${E(stCurTab[2])}${stCurTab[3]!=='' ? ` (${stCurTab[3]})` : ''}</span>${ST_IC_CHEV}</button>
-        ${ST_DD==='tab' ? `<div class="pm-dd-menu">
-          ${stTabs.map(([k,ic,lb,bd])=>`<button type="button" class="pm-dd-it ${tab===k?'on':''}" data-sttab="${k}">${svg(ic)} ${E(lb)}${bd!=='' ? ` <span class="bd">${bd}</span>` : ''}</button>`).join('')}
-        </div>` : ''}
-      </div>
       <div class="pm-dd">
         <button type="button" class="pm-dd-btn ${ST_DD==='plat'?'open':''} ${pf?'has-f':''}" data-stdd="plat"><span class="pm-dd-lbl">${pf ? plogo(pf,15) : ''}${E(stPlatLbl)}${pf ? ` (${stPlatCnt})` : ''}</span>${ST_IC_CHEV}</button>
         ${ST_DD==='plat' ? `<div class="pm-dd-menu">
@@ -2209,7 +2303,7 @@ R.stats = function(){
   </div>
   <div class="card">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-      <h3 style="margin:0">${svg('trend')} แนวโน้มยอดวิว &amp; ผู้เข้าชม (${E(rng.compare_label||'')})</h3>
+      <h3 style="margin:0">${svg('trend')} แนวโน้มยอดวิว &amp; ผู้เข้าชม</h3>
       <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
         ${(pf ? PLAT_LIST.filter(x => x.k === pf) : PLAT_LIST).map(pl => `<a href="${E(platUrl(pl.k))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;border:1px solid var(--bd);background:var(--surf3);color:var(--tx2);text-decoration:none;font-size:11.5px;font-weight:600" title="เปิดช่อง ${E(pl.name)} ↗">${plogo(pl.k,13)} ${pl.name} ↗</a>`).join('')}
       </div>
@@ -2434,7 +2528,8 @@ R.marketing = function(){
 
   const calcHeat = list => {
     const now = new Date(), heat = [], byDay = {};
-    list.forEach(r => { const ds = String(r.published_at||'').slice(0,10); if (ds) (byDay[ds] = byDay[ds] || []).push(r); });
+    list.filter(isRealPost)
+      .forEach(r => { const ds = String(r.published_at||'').slice(0,10); if (ds) (byDay[ds] = byDay[ds] || []).push(r); });
     let emptyDays = 0, maxGap = 0, curGap = 0;
     for (let i = 29; i >= 0; i--) {
       const dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
@@ -2449,8 +2544,8 @@ R.marketing = function(){
   // 30-day grid; click a day to list the clips posted that day
   const heatHtml = heat => {
     const sel = heat.find(h => h.ds === HEAT_SEL);
-    return `<div class="heat-grid">${heat.map(h=>`<div class="heat-c ${h.n>=2?'h2':h.n===1?'h1':''}" data-heat="${h.ds}" title="${thDate(h.ds)}: ${h.n} คลิป" style="cursor:pointer${h.ds===HEAT_SEL?';outline:2px solid var(--ac);outline-offset:1px':''}">${h.day}</div>`).join('')}</div>
-    <div style="margin-top:12px">${sel ? `<div style="font-weight:700;margin-bottom:6px">${thDate(sel.ds)} · ${sel.n} คลิป</div>${sel.items.map(r => `<div class="row" style="flex-wrap:nowrap">${plogo(r.platform,16)}<span class="t ell">${clipTitleHtml(r)}<div class="dim">${fmt(r.views)} วิว</div></span></div>`).join('') || '<div class="dim">วันนี้ไม่ได้ลงคลิป</div>'}` : '<div class="dim" style="font-size:12.5px">กดที่วันที่เพื่อดูว่าวันนั้นลงคลิปอะไรบ้าง</div>'}</div>`;
+    return `<div id="heat-wrap"><div class="heat-grid">${heat.map(h=>`<div class="heat-c ${h.n>=2?'h2':h.n===1?'h1':''}" data-heat="${h.ds}" title="${thDate(h.ds)}: ${h.n} คลิป" style="cursor:pointer${h.ds===HEAT_SEL?';outline:2px solid var(--ac);outline-offset:1px':''}">${h.day}</div>`).join('')}</div>
+    <div style="margin-top:12px">${sel ? `<div style="font-weight:700;margin-bottom:6px">${thDate(sel.ds)} · ${sel.n} คลิป</div>${sel.items.map(r => `<div class="row" style="flex-wrap:nowrap">${plogo(r.platform,16)}<span class="t ell">${clipTitleHtml(r)}<div class="dim">${fmt(r.views)} วิว</div></span></div>`).join('') || '<div class="dim">วันนี้ไม่ได้ลงคลิป</div>'}` : '<div class="dim" style="font-size:12.5px">กดที่วันที่เพื่อดูว่าวันนั้นลงคลิปอะไรบ้าง</div>'}</div></div>`;
   };
 
   const mkByPlat = {};
@@ -2655,24 +2750,14 @@ R.marketing = function(){
   </div>`;
 };
 
-// tool switcher lives in the page (Mail style) instead of a sidebar sub-menu
-const MK_TOOLS = [
-  ['mkp:', 'globe', 'ภาพรวมแพลตฟอร์ม'],
-  ['mk:swipe', 'flame', 'คลังฮุก & ชื่อปัง'],
-];
-const mkToolId = () => (prefs.mkView === 'tool' && prefs.mkSub === 'swipe') ? 'mk:swipe' : 'mkp:';
 const _mkBody = R.marketing;
 function mkBarHtml(){
-  const cur = MK_TOOLS.find(t => t[0] === mkToolId()) || MK_TOOLS[0], pf = prefs.mkPlat || '';
+  const pf = prefs.mkPlat || '';
   const all = APP.posts.length ? APP.posts : ((APP.dash && APP.dash.top_posts) || []), by = {};
   all.forEach(p => { const k = (p.platform || '').toLowerCase(); by[k] = (by[k] || 0) + 1; });
   const cp = PLAT_LIST.find(x => x.k === pf);
   return `<div class="card" id="mk-bar" style="position:relative;z-index:56;overflow:visible;margin-bottom:14px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <div class="pm-dd">
-        <button type="button" class="pm-dd-btn ${MK_DD==='tools'?'open':''}" data-mkdd="tools"><span class="pm-dd-lbl">${svg(cur[1])} ${E(cur[2])}</span>${ST_IC_CHEV}</button>
-        ${MK_DD==='tools' ? `<div class="pm-dd-menu">${MK_TOOLS.map(t => `<button type="button" class="pm-dd-it ${t[0]===cur[0]?'on':''}" data-mktool="${t[0]}">${svg(t[1])} ${E(t[2])}</button>`).join('')}</div>` : ''}
-      </div>
       <div class="pm-dd">
         <button type="button" class="pm-dd-btn ${MK_DD==='plat'?'open':''} ${pf?'has-f':''}" data-mkdd="plat"><span class="pm-dd-lbl">${pf ? plogo(pf,15) : ''}${E(cp ? cp.name : 'ทุกช่อง')}${pf ? ` (${by[pf] || 0})` : ''}</span>${ST_IC_CHEV}</button>
         ${MK_DD==='plat' ? `<div class="pm-dd-menu">
@@ -2699,12 +2784,6 @@ function wireMkBar(){
   const bar = $('mk-bar'); if (!bar) return;
   bar.querySelectorAll('[data-mkdd]').forEach(b => b.onclick = e => { e.stopPropagation(); MK_DD = MK_DD === b.dataset.mkdd ? '' : b.dataset.mkdd; mkBarRefresh(); });
   bar.querySelectorAll('[data-mkpf]').forEach(b => b.onclick = e => { e.stopPropagation(); MK_DD = ''; prefs.mkPlat = b.dataset.mkpf; MK_PG = 0; mkKeep(); renderPage(); });
-  bar.querySelectorAll('[data-mktool]').forEach(b => b.onclick = e => {
-    e.stopPropagation(); MK_DD = '';
-    const [ns, val] = b.dataset.mktool.split(':');
-    if (ns === 'mkp') { prefs.mkView = 'platform'; prefs.mkPlat = val || prefs.mkPlat || ''; } else { prefs.mkView = 'tool'; prefs.mkSub = val; }
-    savePrefs(); renderPage(); window.scrollTo(0, 0);
-  });
   if ($('mk-sync-pf')) $('mk-sync-pf').onclick = () => syncConnector($('mk-sync-pf').dataset.pf || 'all');
 }
 W.marketing = function(){
@@ -2712,6 +2791,15 @@ W.marketing = function(){
   _W_marketing();
 };
 // paging swaps only the list (a whole-page render flashed and jumped to the top)
+// picking a day swaps only the heatmap block (a whole-page render flashed)
+function wireHeat(){
+  $('page').querySelectorAll('[data-heat]').forEach(c => c.onclick = () => {
+    HEAT_SEL = HEAT_SEL === c.dataset.heat ? '' : c.dataset.heat;
+    const nw = new DOMParser().parseFromString(R.marketing(), 'text/html').getElementById('heat-wrap'), cur = $('heat-wrap');
+    if (!nw || !cur) return renderPage();
+    cur.innerHTML = nw.innerHTML; wireHeat();
+  });
+}
 function mkListRefresh(){
   const nw = new DOMParser().parseFromString(R.marketing(), 'text/html').getElementById('mk-list'), cur = $('mk-list');
   if (!nw || !cur) return renderPage();
@@ -2732,7 +2820,7 @@ function _W_marketing(){
   $('page').querySelectorAll('[data-mkp]').forEach(b => b.onclick = () => { prefs.mkView = 'platform'; prefs.mkPlat = b.dataset.mkp; savePrefs(); renderPage(); });
   $('page').querySelectorAll('[data-mks]').forEach(b => b.onclick = () => { prefs.mkView = 'tool'; prefs.mkSub = b.dataset.mks; savePrefs(); renderPage(); });
   if ($('mk-inline-pf')) $('mk-inline-pf').onchange = e => { prefs.mkPlat = e.target.value; savePrefs(); renderPage(); };
-  $('page').querySelectorAll('[data-heat]').forEach(c => c.onclick = () => { HEAT_SEL = HEAT_SEL === c.dataset.heat ? '' : c.dataset.heat; renderPage(); });
+  wireHeat();
   $('page').querySelectorAll('[data-cpcta]').forEach(b => b.onclick = async () => { await copyTextSafe(b.dataset.cpcta); toast('คัดลอกข้อความแล้ว ✓', 'ok'); });
   $('page').querySelectorAll('[data-ctanext]').forEach(b => b.onclick = () => {   // cycle the 4 canned CTA lines in place (no re-render)
     MK_CTA_OFF = (MK_CTA_OFF + 1) % CTA_LINES.length;
