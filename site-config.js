@@ -16,7 +16,7 @@ window.PM_SITE_CONFIG = {
   lineUrl: "https://line.me/R/ti/p/@224rndug",
   linePersonalId: "momosaga55",
   fbName: "Nutdanai Tora",
-  fbUrl: "",
+  fbUrl: "https://www.facebook.com/nutdanai.tora",
 
   // ปลายทางรับฟอร์มขอใบเสนอราคาแบบถาวร (เช่น Formspree: "https://formspree.io/f/xxxxxxxx")
   formEndpoint: "",
