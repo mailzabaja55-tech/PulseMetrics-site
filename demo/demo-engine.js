@@ -389,23 +389,23 @@
       }));
       const keywords = DB.keywords.map(k => ({
         ...k,
-        opportunity: k.avg_position >= 4 && k.avg_position <= 20 ? 'Quick Win' : 'Maintain',
-        aeo_ready: /วิธี|เทียบ|ระบบ|วัดยอด/.test(k.keyword),
+        is_quick_win: k.avg_position >= 4 && k.avg_position <= 20,
+        is_aeo_query: /วิธี|เทียบ|ระบบ|วัดยอด/.test(k.keyword),
+        opportunity_tip: k.avg_position >= 4 && k.avg_position <= 20 ? 'Quick-Win: ดันเข้า Top 3 ด้วยตารางสเปก + FAQ' : 'รักษาอันดับ Top 3 + เพิ่มปุ่ม CTA',
       }));
+      const chs = DB.channels.map(ch => ({ ...ch, is_ai_referral: /chatgpt|perplexity|ai/i.test(ch.channel) })).concat([
+        { channel: 'ChatGPT / Perplexity (AI Search)', users: 42, sessions: 48, leads: 6, share_pct: 0.2, conv_pct: 14.3, is_ai_referral: true },
+      ]);
       const cits = DB.aeoCitations || [];
       const ment = cits.filter(x => x.mentioned).length;
       return jsonResp({
         ok: true, range: ov.range, current: ov.current, deltas: ov.deltas,
         connection: { ga4_connected: true, gsc_connected: true, ga4_property_id: curWs().ga4_property_id || '', gsc_site_url: curWs().gsc_site_url || '' },
-        pages, keywords, channels: DB.channels,
+        pages, keywords, channels: chs,
         aeo: {
-          readiness_score: 78, ai_referrals_total: 42, ai_referrals_by_engine: [{ engine: 'ChatGPT', visits: 24 }, { engine: 'Perplexity', visits: 12 }, { engine: 'Copilot / Gemini', visits: 6 }],
+          readiness_score: 78, ai_referrals_total: 42, kb_faq_count: (DB.kbItems || []).length,
+          ai_referrals_by_engine: [{ engine: 'ChatGPT', visits: 24 }, { engine: 'Perplexity', visits: 12 }, { engine: 'Copilot / Gemini', visits: 6 }],
           citations: cits, citation_rate_pct: cits.length ? Math.round(100 * ment / cits.length) : null,
-          checklist: [
-            { label: 'คลังข้อมูลสินค้า & FAQ กลางพร้อมใช้งาน', ok: (DB.kbItems || []).length >= 4 },
-            { label: 'โครงสร้างตารางเทียบสเปก + FAQ หน้าสินค้า', ok: true },
-            { label: 'ติดตามการอ้างอิงแบรนด์ใน AI Search (AEO Citations)', ok: cits.length > 0 },
-          ],
         },
         conversion_events: [
           { key: 'cta_click', label: 'คลิก CTA', count: Number(ev.cta_click || 0), verified: Number(ev.cta_click || 0) > 0, source: 'Website Tracker' },
@@ -446,34 +446,34 @@
       const ov = calcDashboard(u.searchParams);
       const scaleH = horizon / 30;
       const models = [
-        { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', api_supported: true, tier: 'แนะนำสำหรับ MarCom', input_per_mtok: '$2', output_per_mtok: '$10', context_window: '1M tokens', est_monthly_thb: '250–600 บ./เดือน', best_for: 'วิเคราะห์กลยุทธ์ B2B, Insight+AEO และร่างรายงานผู้บริหาร' },
-        { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', api_supported: true, tier: 'ประหยัด / เร็ว', input_per_mtok: '$0.80', output_per_mtok: '$4', context_window: '200K tokens', est_monthly_thb: '80–200 บ./เดือน', best_for: 'จำแนกแชท/คอมเมนต์ปริมาณมากและแท็กข้อมูล' },
-        { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', api_supported: true, tier: 'วิเคราะห์เชิงลึกสูงสุด', input_per_mtok: '$15', output_per_mtok: '$75', context_window: '1M tokens', est_monthly_thb: '1,200–2,800 บ./เดือน', best_for: 'วางแผนกลยุทธ์รายปีและวิเคราะห์คู่แข่งเชิงลึก' },
-        { id: 'local_0token', name: 'Local Intelligence Engine', api_supported: true, tier: 'ฟรี 0 โทเคน', input_per_mtok: '0 บ.', output_per_mtok: '0 บ.', context_window: 'SQLite ในเครื่อง', est_monthly_thb: '0 บ./เดือน', best_for: 'สรุปข้อมูลจริงและคำแนะนำมาตรฐานในเครื่องทันที' },
+        { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', api_supported: true, recommended: true, input_usd_mtok: 2, output_usd_mtok: 10, context_window: '1M tokens', est_monthly_thb: '~250–600 บ./เดือน', best_for: 'วิเคราะห์กลยุทธ์ B2B, Insight+AEO และร่างรายงานผู้บริหาร' },
+        { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', api_supported: true, recommended: false, input_usd_mtok: 0.8, output_usd_mtok: 4, context_window: '200K tokens', est_monthly_thb: '~80–200 บ./เดือน', best_for: 'จำแนกแชท/คอมเมนต์ปริมาณมากและแท็กข้อมูล' },
+        { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', api_supported: true, recommended: false, input_usd_mtok: 15, output_usd_mtok: 75, context_window: '1M tokens', est_monthly_thb: '~1,200–2,800 บ./เดือน', best_for: 'วางแผนกลยุทธ์รายปีและวิเคราะห์คู่แข่งเชิงลึก' },
+        { id: 'local_0token', name: 'Local Intelligence Engine', api_supported: true, recommended: false, input_usd_mtok: 0, output_usd_mtok: 0, context_window: 'SQLite ในเครื่อง', est_monthly_thb: '0 บ./เดือน', best_for: 'สรุปข้อมูลจริงและคำแนะนำมาตรฐานในเครื่องทันที (ฟรี 0 โทเคน)' },
       ];
       return jsonResp({
         ok: true, goal, horizon_days: horizon, range: ov.range,
-        ai_model: { selected: DB.aiModel || 'claude-sonnet-5-5', recommended: 'claude-sonnet-5-5', catalog: models, note: 'ตรวจสอบชื่อโมเดล claude-sonnet-5-5 ตาม Anthropic Claude API แล้ว (โหมดเว็บเดโมทำงานฟรี 0 โทเคน)' },
+        ai_model: { selected: DB.aiModel || 'claude-sonnet-5-5', recommended: 'claude-sonnet-5-5', models, note: 'ตรวจสอบชื่อโมเดล claude-sonnet-5-5 ตาม Anthropic Claude API แล้ว (เว็บเดโมทำงานฟรี 0 โทเคน)' },
         channel_strategy: {
           industry_context: 'ตลาด B2B Scanner, OCR & Document AI (Avision, CZUR, ABBYY, Microtek, Contex, SOL 3D)',
           channels: [
-            { key: 'facebook', label: 'Facebook Page', tier: 'focus', tier_label: 'เน้นหลัก (Focus)', score: 86, fact_summary: '2 โพสต์ · วิวปกติ 16,900 · Leads/ถามซื้อ 63 ราย', recommended_action: 'เน้น Carousel เทียบสเปก Avision/ABBYY + CTA ขอใบเสนอราคาติด UTM' },
-            { key: 'website', label: 'Website / SEO / AEO', tier: 'focus', tier_label: 'เน้นหลัก (Focus)', score: 82, fact_summary: 'ผู้เข้าเว็บ GA4 24,680 คน · GSC 218,200 impressions · Leads 24 ราย', recommended_action: 'ทำหน้าเทียบสเปก 6 แบรนด์ + Schema FAQPage ดันทั้ง SEO และ AI Search (AEO)' },
-            { key: 'youtube', label: 'YouTube', tier: 'develop', tier_label: 'พัฒนา (Develop)', score: 74, fact_summary: '1 วิดีโอยาว · 11,800 วิว · Leads 18 ราย', recommended_action: 'ผลิตวิดีโอ Demo 3–5 นาทีโชว์ความเร็วสแกน + OCR ภาษาไทย' },
-            { key: 'instagram', label: 'Instagram', tier: 'maintain', tier_label: 'รักษาระดับ (Maintain)', score: 62, fact_summary: '1 อัลบั้ม · 21,800 วิว · Leads 14 ราย', recommended_action: 'รีโพสต์ Carousel สรุปสเปกจาก Facebook เพื่อประหยัดเวลาผลิต' },
-            { key: 'tiktok', label: 'TikTok', tier: 'experiment', tier_label: 'ทดลอง (Experiment)', score: 58, fact_summary: '1 คลิปสั้น · 38,500 วิว · Leads 19 ราย', recommended_action: 'ทำคลิปสั้น 30 วิโชว์สแกนหนังสือ CZUR/Avision ดึง Awareness องค์กร' },
+            { key: 'facebook', label: 'Facebook Page', tier: 'focus', tier_cls: 'ok', tier_label: 'เน้นหลัก (Focus)', score: 86, fact_summary: '2 โพสต์ · วิวปกติ 16,900 · Leads/ถามซื้อ 63 ราย', recommended_action: 'เน้น Carousel เทียบสเปก Avision/ABBYY + CTA ขอใบเสนอราคาติด UTM' },
+            { key: 'website', label: 'Website / SEO / AEO', tier: 'focus', tier_cls: 'ok', tier_label: 'เน้นหลัก (Focus)', score: 82, fact_summary: 'ผู้เข้าเว็บ GA4 24,680 คน · GSC 218,200 impressions · Leads 24 ราย', recommended_action: 'ทำหน้าเทียบสเปก 6 แบรนด์ + Schema FAQPage ดันทั้ง SEO และ AI Search (AEO)' },
+            { key: 'youtube', label: 'YouTube', tier: 'develop', tier_cls: 'ac', tier_label: 'พัฒนา (Develop)', score: 74, fact_summary: '1 วิดีโอยาว · 11,800 วิว · Leads 18 ราย', recommended_action: 'ผลิตวิดีโอ Demo 3–5 นาทีโชว์ความเร็วสแกน + OCR ภาษาไทย' },
+            { key: 'instagram', label: 'Instagram', tier: 'maintain', tier_cls: '', tier_label: 'รักษาระดับ (Maintain)', score: 62, fact_summary: '1 อัลบั้ม · 21,800 วิว · Leads 14 ราย', recommended_action: 'รีโพสต์ Carousel สรุปสเปกจาก Facebook เพื่อประหยัดเวลาผลิต' },
+            { key: 'tiktok', label: 'TikTok', tier: 'experiment', tier_cls: 'warn', tier_label: 'ทดลอง (Experiment)', score: 58, fact_summary: '1 คลิปสั้น · 38,500 วิว · Leads 19 ราย', recommended_action: 'ทำคลิปสั้น 30 วิโชว์สแกนหนังสือ CZUR/Avision ดึง Awareness องค์กร' },
           ],
         },
         insights: [
-          { group: 'opportunity', group_label: 'โอกาส (Opportunity)', is_aeo: false, title: 'คอนเทนต์ Carousel เทียบสเปก B2B สร้าง Qualified Lead สูงสุด', finding: 'โพสต์เทียบสเปก Avision AD345G และ ABBYY Document AI สร้างลูกค้าทักรวม 63 ราย (ER 3.2%)', factors: 'ผู้ซื้อ B2B ต้องการตัวเลขเทียบความเร็วและรองรับ OCR ภาษาไทยก่อนขอใบเสนอราคา', evidence: 'ตาราง posts + leads (ข้อมูลช่วง 30 วันล่าสุด)', recommendation: 'ผลิต Carousel เทียบสเปก 6 แบรนด์ N2NSP เดือนละ 4 ชิ้นพร้อมลิงก์ UTM', kpi: 'Qualified Lead เพิ่ม ≥ 25% · ER ≥ 3.5%', source: 'PulseMetrics Demo SQLite', period: `${ov.range.start} – ${ov.range.end}`, limitation: 'ข้อมูลตัวอย่าง B2B — เมื่อเชื่อมบัญชีจริงจะอัปเดตตามยอดปิดดีล CRM' },
-          { group: 'action', group_label: 'AEO — สิ่งที่ควรดำเนินการ (Action Now)', is_aeo: true, title: 'ปั้นหน้าสินค้า + คลัง FAQ 6 แบรนด์ให้ ChatGPT / Perplexity อ้างอิงตรง', finding: `มีคลัง FAQ กลาง ${(DB.kbItems || []).length} รายการ และบันทึกผลตรวจ AEO ${(DB.aeoCitations || []).length} เคส`, factors: 'ผู้ซื้อองค์กรถาม AI Search โดยตรงก่อนเลือกแบรนด์สแกนเนอร์/OCR', evidence: 'ตาราง gsc_keywords + kb_items + aeo_citations', recommendation: 'เพิ่มตารางสเปก + คำตอบย่อหน้าแรก 40–60 คำ + Schema FAQPage บนหน้าสินค้า Avision, CZUR, ABBYY', kpi: 'AI Referral Traffic ≥ 25% และเพิ่มอัตราถูกอ้างอิง AEO', source: 'GSC + Knowledge Base + AEO Tracker', period: `${ov.range.start} – ${ov.range.end}`, limitation: 'ต้องเชื่อม GA4/GSC Production เพื่อวัด AI Referral จริงรายเดือน' },
-          { group: 'watchlist', group_label: 'ประเด็นเฝ้าระวัง (Watchlist)', is_aeo: false, title: 'หน้าบทความ SEO มี Bounce Rate สูง 58.6% แม้ติดอันดับต้น', finding: 'หน้า /blog/ga4-lead-guide มีผู้เข้าชม 4,190 ครั้งแต่คลิก CTA น้อยกว่าหน้าสินค้า', factors: 'ขาดปุ่มขอใบเสนอราคาและลิงก์ LINE OA กลางบทความ', evidence: 'ตาราง web_pages (GA4)', recommendation: 'เพิ่มแถบ CTA ขอใบเสนอราคา + นัด Demo ลอยด้านล่างหน้าบทความ', kpi: 'ลด Bounce Rate ต่ำกว่า 45% และเพิ่มคลิก CTA +40%', source: 'Google Analytics 4', period: `${ov.range.start} – ${ov.range.end}`, limitation: 'ต้องติด Tracking Snippet 7 จุดบนเว็บจริงเพื่อตรวจสอบ Event' },
+          { group: 'opportunity', group_cls: 'ok', group_label: 'โอกาส (Opportunity)', is_aeo: false, title: 'คอนเทนต์ Carousel เทียบสเปก B2B สร้าง Qualified Lead สูงสุด', facts: ['โพสต์เทียบสเปก Avision & ABBYY สร้างลูกค้าทัก 63 ราย'], assumptions: ['ผู้ซื้อ B2B เปรียบเทียบสเปกก่อนขอใบเสนอราคา'], finding: 'โพสต์เทียบสเปก Avision AD345G และ ABBYY Document AI สร้างลูกค้าทักรวม 63 ราย (ER 3.2%)', drivers: 'ผู้ซื้อ B2B ต้องการตัวเลขเทียบความเร็วและรองรับ OCR ภาษาไทยก่อนขอใบเสนอราคา', evidence: 'ตาราง posts + leads (ข้อมูลช่วง 30 วันล่าสุด)', recommendation: 'ผลิต Carousel เทียบสเปก 6 แบรนด์ N2NSP เดือนละ 4 ชิ้นพร้อมลิงก์ UTM', kpi: 'Qualified Lead เพิ่ม ≥ 25% · ER ≥ 3.5%', source: 'PulseMetrics Demo SQLite', period: `${ov.range.start} – ${ov.range.end}`, limitations: 'ข้อมูลตัวอย่าง B2B — เมื่อเชื่อมบัญชีจริงจะอัปเดตตามยอดปิดดีล CRM' },
+          { group: 'action', group_cls: 'ac', group_label: 'ควรดำเนินการ (Action Now)', is_aeo: true, title: 'ปั้นหน้าสินค้า + คลัง FAQ 6 แบรนด์ให้ ChatGPT / Perplexity อ้างอิงตรง', facts: [`คลัง FAQ กลาง ${(DB.kbItems || []).length} รายการ · AEO Citations ${(DB.aeoCitations || []).length} เคส`], assumptions: ['AI Search ดึงตารางสเปก + Schema FAQPage ไปอ้างอิง'], finding: `มีคลัง FAQ กลาง ${(DB.kbItems || []).length} รายการ และบันทึกผลตรวจ AEO ${(DB.aeoCitations || []).length} เคส`, drivers: 'ผู้ซื้อองค์กรถาม AI Search โดยตรงก่อนเลือกแบรนด์สแกนเนอร์/OCR', evidence: 'ตาราง gsc_keywords + kb_items + aeo_citations', recommendation: 'เพิ่มตารางสเปก + คำตอบย่อหน้าแรก 40–60 คำ + Schema FAQPage บนหน้าสินค้า Avision, CZUR, ABBYY', kpi: 'AI Referral Traffic ≥ 25% และเพิ่มอัตราถูกอ้างอิง AEO', source: 'GSC + Knowledge Base + AEO Tracker', period: `${ov.range.start} – ${ov.range.end}`, limitations: 'ต้องเชื่อม GA4/GSC Production เพื่อวัด AI Referral จริงรายเดือน' },
+          { group: 'watchlist', group_cls: 'warn', group_label: 'เฝ้าระวัง (Watchlist)', is_aeo: false, title: 'หน้าบทความ SEO มี Bounce Rate สูง 58.6% แม้ติดอันดับต้น', facts: ['หน้า /blog/ga4-lead-guide Bounce Rate 58.6%'], assumptions: ['การเพิ่ม CTA ลอยกลางบทความช่วยเพิ่ม Lead ได้'], finding: 'หน้า /blog/ga4-lead-guide มีผู้เข้าชม 4,190 ครั้งแต่คลิก CTA น้อยกว่าหน้าสินค้า', drivers: 'ขาดปุ่มขอใบเสนอราคาและลิงก์ LINE OA กลางบทความ', evidence: 'ตาราง web_pages (GA4)', recommendation: 'เพิ่มแถบ CTA ขอใบเสนอราคา + นัด Demo ลอยด้านล่างหน้าบทความ', kpi: 'ลด Bounce Rate ต่ำกว่า 45% และเพิ่มคลิก CTA +40%', source: 'Google Analytics 4', period: `${ov.range.start} – ${ov.range.end}`, limitations: 'ต้องติด Tracking Snippet 7 จุดบนเว็บจริงเพื่อตรวจสอบ Event' },
         ],
         forecasts: [
-          { key: 'views', label: 'ยอดวิว & การมองเห็นรวม', sufficient: true, days_available: 30, conservative: Math.round(240000 * scaleH), base: Math.round(271000 * scaleH), optimistic: Math.round(315000 * scaleH), assumption: 'อิงค่าเฉลี่ย 30 วันย้อนหลัง ปรับตามแนวโน้มเติบโต +14%' },
-          { key: 'leads', label: 'แชท / ลูกค้าสอบถาม (Leads)', sufficient: true, days_available: 30, conservative: Math.round(310 * scaleH), base: Math.round(365 * scaleH), optimistic: Math.round(420 * scaleH), assumption: 'อิงอัตราเปลี่ยนเป็น Lead 1.4% และความถี่โพสต์ปัจจุบัน' },
-          { key: 'visitors', label: 'ผู้เข้าชมเว็บไซต์ (GA4)', sufficient: true, days_available: 30, conservative: Math.round(23000 * scaleH), base: Math.round(26800 * scaleH), optimistic: Math.round(31200 * scaleH), assumption: 'อิงแนวโน้ม GA4 +19.2% MoM' },
-          { key: 'sales_crm', label: 'ยอดปิดการขายจริง (CRM Won)', sufficient: false, days_available: 6, conservative: null, base: null, optimistic: null, assumption: 'พบข้อมูลปิดการขายย้อนหลังเพียง 6 วัน (เกณฑ์ขั้นต่ำ ≥ 14 วัน) — แสดง N/A เพื่อไม่สร้างข้อสรุปที่ไม่มีหลักฐาน' },
+          { key: 'views', label: 'ยอดวิว & การมองเห็นรวม', sufficient: true, history_days: 30, scenarios: { conservative: { value: Math.round(240000 * scaleH), delta_pct: -8 }, base: { value: Math.round(271000 * scaleH), delta_pct: 14 }, optimistic: { value: Math.round(315000 * scaleH), delta_pct: 28 } }, assumption: 'อิงค่าเฉลี่ย 30 วันย้อนหลัง ปรับตามแนวโน้มเติบโต +14%', limitation: 'ข้อมูลตัวอย่าง B2B (30 วัน)' },
+          { key: 'leads', label: 'แชท / ลูกค้าสอบถาม (Leads)', sufficient: true, history_days: 30, scenarios: { conservative: { value: Math.round(310 * scaleH), delta_pct: -5 }, base: { value: Math.round(365 * scaleH), delta_pct: 12 }, optimistic: { value: Math.round(420 * scaleH), delta_pct: 26 } }, assumption: 'อิงอัตราเปลี่ยนเป็น Lead 1.4% และความถี่โพสต์ปัจจุบัน', limitation: 'ขึ้นอยู่กับความสม่ำเสมอของคอนเทนต์และงบโฆษณา' },
+          { key: 'visitors', label: 'ผู้เข้าชมเว็บไซต์ (GA4)', sufficient: true, history_days: 30, scenarios: { conservative: { value: Math.round(23000 * scaleH), delta_pct: -6 }, base: { value: Math.round(26800 * scaleH), delta_pct: 15 }, optimistic: { value: Math.round(31200 * scaleH), delta_pct: 29 } }, assumption: 'อิงแนวโน้ม GA4 +19.2% MoM', limitation: 'ต้องเชื่อม GA4 Production เพื่อคำนวณตามฤดูกาลจริง' },
+          { key: 'sales_crm', label: 'ยอดปิดการขายจริง (CRM Won)', sufficient: false, history_days: 6, min_days: 14, reason: 'พบข้อมูลปิดการขายย้อนหลังเพียง 6 วัน (เกณฑ์ขั้นต่ำ ≥ 14 วัน) — ระบบแสดง N/A เพื่อไม่สร้างข้อสรุปที่ไม่มีหลักฐาน' },
         ],
       });
     }
@@ -499,16 +499,17 @@
       });
       return jsonResp({
         ok: true, range: ov.range,
+        meta: { brands: ['Avision', 'CZUR', 'ABBYY', 'Microtek', 'Contex', 'SOL 3D'] },
         funnel: [
-          { stage: '1. เห็นคอนเทนต์', value: totV, unit: 'วิว', conv_from_prev: null, source: 'FB/IG/TT/YT' },
-          { stage: '2. Engagement', value: totEng, unit: 'ครั้ง', conv_from_prev: Number((100 * totEng / Math.max(1, totV)).toFixed(2)), source: 'Likes+Cmt+Share' },
-          { stage: '3. เข้าหน้าสินค้า', value: vis, unit: 'ครั้ง', conv_from_prev: Number((100 * vis / Math.max(1, totV)).toFixed(2)), source: 'GA4 / UTM' },
-          { stage: '4. สอบถาม (Inquiry)', value: inq, unit: 'ราย', conv_from_prev: Number((100 * inq / Math.max(1, vis)).toFixed(2)), source: 'Unified Inbox' },
-          { stage: '5. Qualified Lead', value: ql, unit: 'ราย', conv_from_prev: Number((100 * ql / Math.max(1, inq)).toFixed(1)), source: 'CRM / Handover' },
-          { stage: '6. ปิดการขาย (Sales)', value: won, unit: 'ดีล', conv_from_prev: Number((100 * won / Math.max(1, ql)).toFixed(1)), source: 'CRM Won' },
+          { step: 1, label: '1. เห็นคอนเทนต์', value: totV, unit: 'วิว', rate_from_prev: null, source: 'FB/IG/TT/YT' },
+          { step: 2, label: '2. Engagement', value: totEng, unit: 'ครั้ง', rate_from_prev: Number((100 * totEng / Math.max(1, totV)).toFixed(2)), source: 'Likes+Cmt+Share' },
+          { step: 3, label: '3. เข้าหน้าสินค้า', value: vis, unit: 'ครั้ง', rate_from_prev: Number((100 * vis / Math.max(1, totV)).toFixed(2)), source: 'GA4 / UTM' },
+          { step: 4, label: '4. สอบถาม (Inquiry)', value: inq, unit: 'ราย', rate_from_prev: Number((100 * inq / Math.max(1, vis)).toFixed(2)), source: 'Unified Inbox' },
+          { step: 5, label: '5. Qualified Lead', value: ql, unit: 'ราย', rate_from_prev: Number((100 * ql / Math.max(1, inq)).toFixed(1)), source: 'CRM / Handover' },
+          { step: 6, label: '6. ปิดการขาย (Sales)', value: won, unit: 'ดีล', rate_from_prev: Number((100 * won / Math.max(1, ql)).toFixed(1)), source: 'CRM Won' },
         ],
         kpis,
-        ai_recommended_kpis: [
+        ai_recommendations: [
           { metric: 'qualified_leads', label: 'Qualified Lead รายเดือน', sufficient: false, history_days: 30, min_days: 90, baseline: null, suggested_target: null, unit: 'ราย', formula: 'Baseline 3–6 เดือน × (1 + Growth Assumption)', reason: 'พบข้อมูลย้อนหลัง 30 วัน (เกณฑ์ขั้นต่ำ ≥ 90 วัน / 3–6 เดือน) — แสดง N/A ไม่ใช้ Benchmark ที่ไม่มีหลักฐาน', source: 'PulseMetrics Data Sufficiency Guard' },
           { metric: 'product_page_views', label: 'ผู้เข้าชมหน้าสินค้า (GA4)', sufficient: false, history_days: 30, min_days: 90, baseline: null, suggested_target: null, unit: 'ครั้ง', formula: 'ค่าเฉลี่ยรายเดือน 3–6 เดือน × 1.15', reason: 'ต้องเก็บข้อมูล GA4 ต่อเนื่องอย่างน้อย 90 วันก่อนสร้างเป้าหมายอัตโนมัติ (แสดง N/A)', source: 'Google Analytics 4' },
         ],
