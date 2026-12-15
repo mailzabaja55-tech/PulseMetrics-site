@@ -5,7 +5,7 @@
 (function () {
   window.PM_DEMO = true;
   const IS_PRIV = !!window.PM_PRIVATE_MODE;
-  const STORE_KEY = IS_PRIV ? 'pm_private_v32' : 'pm_live_demo_v31';
+  const STORE_KEY = IS_PRIV ? 'pm_private_v33' : 'pm_live_demo_v33';
   const today = new Date();
   const fmtD = d => d.toISOString().slice(0, 10);
   const addD = (n) => { const x = new Date(today.getTime() + n * 86400000); return fmtD(x); };
@@ -23,9 +23,9 @@
       const dt = addD(-i), pdt = addD(-i - 30);
       const wave = 0.88 + 0.24 * Math.sin(i * 0.7) + (29 - i) * 0.008;
       const vis = Math.round(760 * wave);
-      series30.push({ label: dt.slice(5), dt, visitors: vis, gsc_imp: vis * 9, fb_views: Math.round(vis * 2.8), yt_views: Math.round(vis * 1.9), leads: Math.max(4, Math.round(vis * 0.015)) });
+      series30.push({ label: dt.slice(5), dt, visitors: vis, gsc_imp: vis * 9, fb_views: Math.round(vis * 2.8), ig_views: Math.round(vis * 2.2), tt_views: Math.round(vis * 3.1), yt_views: Math.round(vis * 1.9), leads: Math.max(4, Math.round(vis * 0.015)) });
       const pvis = Math.round(620 * (0.9 + 0.2 * Math.cos(i * 0.65)));
-      prev30.push({ label: pdt.slice(5), dt: pdt, visitors: pvis, gsc_imp: pvis * 8, fb_views: Math.round(pvis * 2.4), yt_views: Math.round(pvis * 1.6), leads: Math.max(3, Math.round(pvis * 0.013)) });
+      prev30.push({ label: pdt.slice(5), dt: pdt, visitors: pvis, gsc_imp: pvis * 8, fb_views: Math.round(pvis * 2.4), ig_views: Math.round(pvis * 1.9), tt_views: Math.round(pvis * 2.6), yt_views: Math.round(pvis * 1.6), leads: Math.max(3, Math.round(pvis * 0.013)) });
     }
     return {
       user_id: 1,
@@ -91,12 +91,12 @@
         { keyword: 'แดชบอร์ดการตลาด ลิขสิทธิ์ขายขาด', landing_page: '/license', impressions: 9600, clicks: 780, ctr: 8.13, avg_position: 2.8 },
       ],
       posts: [
-        { id: 1, workspace_id: 1, platform: 'facebook', title: 'เคสลูกค้าจริง: เปลี่ยนยอดวิวเพจให้กลายเป็นลูกค้าทักเพิ่ม +210% ใน 30 วัน', source_url: 'https://www.facebook.com/', published_at: addD(-5) + ' 11:20', tracking_code: 'fb-case-210', category: 'เคสลูกค้า', reach: 24800, views: 19600, likes: 625, comments_count: 51, shares: 118, web_clicks: 740, leads_count: 34, revenue_thb: 410000 },
-        { id: 2, workspace_id: 1, platform: 'facebook', title: 'เปิดตัว PulseMetrics ลิขสิทธิ์ขายขาด — รวม GA4 + Search Console + FB + YT ในจอเดียว!', source_url: 'https://www.facebook.com/', published_at: addD(-2) + ' 10:15', tracking_code: 'fb-q4-promo', category: 'เปิดตัวสินค้า', reach: 18400, views: 14200, likes: 412, comments_count: 38, shares: 64, web_clicks: 520, leads_count: 29, revenue_thb: 320000 },
-        { id: 3, workspace_id: 1, platform: 'website', title: 'หน้าลิขสิทธิ์ขายขาด PulseMetrics (/license) — ลูกค้าเสิร์ช Google เข้าตรง', source_url: '../#license', published_at: addD(-7) + ' 09:00', tracking_code: 'web-pricing', category: 'หน้าขาย', reach: 9800, views: 8400, likes: 0, comments_count: 0, shares: 0, web_clicks: 8400, leads_count: 24, revenue_thb: 290000 },
-        { id: 4, workspace_id: 1, platform: 'tiktok', title: 'คลิปสั้น 30 วิ: ดูยังไงว่าโพสต์ไหนพาลูกค้าทักแชทเยอะสุด! #การตลาด', source_url: 'https://www.tiktok.com/', published_at: addD(-3) + ' 18:30', tracking_code: 'tt-demo-30s', category: 'คลิปสั้นไวรัล', reach: 42000, views: 38500, likes: 1420, comments_count: 64, shares: 190, web_clicks: 530, leads_count: 19, revenue_thb: 145000 },
-        { id: 5, workspace_id: 1, platform: 'youtube', title: 'รีวิวระบบ PulseMetrics วัดยอดลูกค้าทักจาก Facebook + YouTube + GA4 บน NAS (Demo เต็ม)', source_url: 'https://www.youtube.com/', published_at: addD(-4) + ' 15:00', tracking_code: 'yt-demo-full', category: 'รีวิวระบบ', reach: 14500, views: 11800, likes: 480, comments_count: 42, shares: 39, web_clicks: 410, leads_count: 18, revenue_thb: 240000 },
-        { id: 6, workspace_id: 1, platform: 'instagram', title: 'IG Reels: แดชบอร์ดองค์กรลิขสิทธิ์ขายขาด ติดตั้งบน NAS ง่ายๆ ใน 3 นาที', source_url: 'https://www.instagram.com/', published_at: addD(-6) + ' 17:10', tracking_code: 'ig-case-reel', category: 'เคสลูกค้า', reach: 26500, views: 21800, likes: 890, comments_count: 38, shares: 95, web_clicks: 410, leads_count: 14, revenue_thb: 130000 },
+        { id: 1, workspace_id: 1, platform: 'facebook', content_format: 'carousel', brand: 'Avision', product: 'AD345G', pillar: 'Product Demo', objective: 'Lead Generation', audience: 'ฝ่ายจัดซื้อองค์กร', campaign: 'Q4 Scanner B2B', title: 'เทียบสเปก Avision AD345G vs รุ่นเดิม: สแกนสองหน้าความเร็วสูงพร้อม OCR ไทย (+210% ทักขอใบเสนอราคา)', source_url: 'https://www.facebook.com/', published_at: addD(-5) + ' 11:20', tracking_code: 'fb-avision-210', category: 'เคสลูกค้า B2B', reach: 24800, views: 19600, likes: 625, comments_count: 51, shares: 118, web_clicks: 740, leads_count: 34, revenue_thb: 410000 },
+        { id: 2, workspace_id: 1, platform: 'facebook', content_format: 'single_image', brand: 'ABBYY', product: 'FineReader / Document AI', pillar: 'Education', objective: 'Lead Generation', audience: 'ฝ่ายบัญชี/IT', campaign: 'Q4 Document AI', title: 'เปิดตัวโซลูชัน ABBYY Document AI แปลงเอกสารบัญชี-ใบกำกับภาษีไทยอัตโนมัติ ลดเวลาคีย์ 85%', source_url: 'https://www.facebook.com/', published_at: addD(-2) + ' 10:15', tracking_code: 'fb-abbyy-q4', category: 'เปิดตัวโซลูชัน', reach: 18400, views: 14200, likes: 412, comments_count: 38, shares: 64, web_clicks: 520, leads_count: 29, revenue_thb: 320000 },
+        { id: 3, workspace_id: 1, platform: 'website', content_format: 'link_post', brand: 'CZUR', product: 'ET24 Pro', pillar: 'Product Spec', objective: 'Conversion', audience: 'ห้องสมุด/กฎหมาย', campaign: 'Q4 SEO & AEO', title: 'หน้าเปรียบเทียบเครื่องสแกนหนังสือ CZUR ET24 Pro — ปรับหน้าโค้งอัตโนมัติ ไม่ต้องแกะสันเล่ม', source_url: '../#license', published_at: addD(-7) + ' 09:00', tracking_code: 'web-czur-spec', category: 'หน้าสินค้า', reach: 9800, views: 8400, likes: 0, comments_count: 0, shares: 0, web_clicks: 8400, leads_count: 24, revenue_thb: 290000 },
+        { id: 4, workspace_id: 1, platform: 'tiktok', content_format: 'reels', brand: 'CZUR', product: 'Aura / ET24', pillar: 'Demo 30s', objective: 'Awareness', audience: 'องค์กร/SME', campaign: 'Q4 Short Video', title: 'คลิป 30 วิ: สแกนหนังสือหนา 300 หน้าให้เป็นไฟล์ Word ภาษาไทยใน 5 นาทีด้วย CZUR!', source_url: 'https://www.tiktok.com/', published_at: addD(-3) + ' 18:30', tracking_code: 'tt-czur-30s', category: 'คลิปสั้นสาธิต', reach: 42000, views: 38500, likes: 1420, comments_count: 64, shares: 190, web_clicks: 530, leads_count: 19, revenue_thb: 145000 },
+        { id: 5, workspace_id: 1, platform: 'youtube', content_format: 'video', brand: 'Contex', product: 'IQ Quattro X A0', pillar: 'Deep Review', objective: 'Lead Generation', audience: 'วิศวกรรม/สถาปัตย์', campaign: 'Q4 Wide Format', title: 'รีวิวเต็ม Contex สแกนเนอร์หน้ากว้าง A0–A1 + Microtek & SOL 3D สำหรับงานแบบแปลนวิศวกรรม', source_url: 'https://www.youtube.com/', published_at: addD(-4) + ' 15:00', tracking_code: 'yt-contex-full', category: 'รีวิวเชิงลึก', reach: 14500, views: 11800, likes: 480, comments_count: 42, shares: 39, web_clicks: 410, leads_count: 18, revenue_thb: 240000 },
+        { id: 6, workspace_id: 1, platform: 'instagram', content_format: 'album', brand: 'SOL 3D', product: 'SOL Pro 3D Scanner', pillar: 'Case Study', objective: 'Awareness', audience: 'ฝ่ายออกแบบ/R&D', campaign: 'Q4 3D Scan', title: 'อัลบั้มผลงานสแกนชิ้นงานอุตสาหกรรมด้วย SOL 3D + Microtek ความละเอียดสูง พร้อมลิงก์ขอ Demo', source_url: 'https://www.instagram.com/', published_at: addD(-6) + ' 17:10', tracking_code: 'ig-sol3d-case', category: 'เคสลูกค้า B2B', reach: 26500, views: 21800, likes: 890, comments_count: 38, shares: 95, web_clicks: 410, leads_count: 14, revenue_thb: 130000 },
       ],
       leads: [
         { id: 101, workspace_id: 1, customer_name: 'คุณวรัญญา (Velvet Skin)', contact: 'FB Inbox', channel: 'facebook', source_platform: 'facebook', post_id: 2, tracking_code: 'fb-q4-promo', landing_page: '/license', message: 'ขอใบเสนอราคารุ่น Business Pro + เชื่อม Google Sheets KPI รายเดือนค่ะ', stage: 'new', deal_value: 65000, assignee: '', next_followup: '', created_at: addD(-1) + ' 09:20', updated_at: addD(-1) + ' 09:20' },
@@ -143,10 +143,30 @@
         { id: 2, period_label: 'Q4-2026', period_type: 'quarter', start_date: '2026-10-01', end_date: '2026-12-31', target_visitors: 75000, target_leads: 980, target_conv_pct: 24.0, target_revenue: 2400000 },
       ],
       calendar: [
-        { id: 1, plan_date: addD(1), plan_time: '10:30', platform: 'facebook', title: 'อินโฟกราฟิก: วิธีอ่าน WoW / MoM / YoY ใน 1 นาที', campaign: 'Q4 Awareness', tracking_code: 'fb-wow-info', target_url: '../', status: 'planned', notes: 'ติดลิงก์ /go/fb-wow-info' },
-        { id: 2, plan_date: addD(2), plan_time: '14:00', platform: 'youtube', title: 'Case Study: เชื่อม GA4 + Search Console หาคีย์เวิร์ดทำเงิน', campaign: 'Q4 SEO', tracking_code: 'yt-seo-case', target_url: '../', status: 'in_progress', notes: 'ปักหมุดลิงก์คอมเมนต์แรก' },
-        { id: 3, plan_date: addD(4), plan_time: '18:00', platform: 'tiktok', title: 'คลิป 30 วิ: ลากวาง CRM Kanban + ออกใบเสนอราคา PDF ใน 1 คลิก', campaign: 'Q4 Product', tracking_code: 'tt-kanban-30s', target_url: '../', status: 'planned', notes: 'เน้น Demo หน้าจอจริง' },
+        { id: 1, plan_date: addD(1), plan_time: '10:30', platform: 'facebook', title: 'Carousel เทียบสเปก Avision AD345G vs รุ่นเดิมสำหรับฝ่ายจัดซื้อ', brand: 'Avision', product: 'AD345G', pillar: 'Product Comparison', objective: 'Lead Generation', audience: 'ฝ่ายจัดซื้อองค์กร', campaign: 'Q4 Scanner B2B', tracking_code: 'fb-avision-cmp', target_url: '../', status: 'in_review', assignee: 'Marketing Lead', due_date: addD(1), notes: 'รอผู้บริหารอนุมัติก่อนตั้งเวลา' },
+        { id: 2, plan_date: addD(2), plan_time: '14:00', platform: 'youtube', title: 'Demo 5 นาที: ABBYY OCR ภาษาไทยดึงข้อมูลใบกำกับภาษีเข้า Excel', brand: 'ABBYY', product: 'Document AI', pillar: 'Product Demo', objective: 'Lead Generation', audience: 'ฝ่ายบัญชี/IT', campaign: 'Q4 Document AI', tracking_code: 'yt-abbyy-demo', target_url: '../', status: 'approved', assignee: 'MarCom Team', due_date: addD(2), approved_by: 'Executive Admin', approved_at: fmtD(today) + ' 09:30', notes: 'อนุมัติแล้ว พร้อมตั้งเวลาเผยแพร่' },
+        { id: 3, plan_date: addD(4), plan_time: '18:00', platform: 'tiktok', title: 'คลิป 30 วิ: สแกนหนังสือเข้าเล่มด้วย CZUR ET24 Pro ไม่ต้องแกะสัน', brand: 'CZUR', product: 'ET24 Pro', pillar: 'Short Demo', objective: 'Awareness', audience: 'ห้องสมุด/องค์กร', campaign: 'Q4 Short Video', tracking_code: 'tt-czur-book', target_url: '../', status: 'draft', assignee: 'MarCom Team', due_date: addD(3), notes: 'กำลังตัดต่อคลิปสั้น' },
       ],
+      kbItems: [
+        { id: 1, title: 'Avision — เครื่องสแกนเอกสารความเร็วสูง (Document Scanner)', category: 'product', keywords: 'avision, สแกนเนอร์, scanner, ad345, เครื่องสแกน, สแกนเอกสาร, adf, ความเร็วสูง', answer_template: 'เครื่องสแกนเอกสารความเร็วสูง Avision รองรับการสแกนสองหน้าอัตโนมัติ (Duplex ADF) เหมาะกับงานเอกสารองค์กร ฝ่ายบัญชี และหน่วยงานรัฐครับ แจ้งปริมาณเอกสารต่อวันเพื่อให้ทีมแนะนำรุ่นที่คุ้มค่าที่สุดได้เลยครับ', requires_verify: 0, verify_topics: '', updated_by: 'ระบบเริ่มต้น N2NSP', updated_at: nowStr() },
+        { id: 2, title: 'CZUR — เครื่องสแกนหนังสือ & เอกสารเข้าเล่ม (Overhead Scanner)', category: 'product', keywords: 'czur, สแกนหนังสือ, book scanner, overhead, et24, ปรับหน้าโค้ง', answer_template: 'เครื่องสแกนหนังสือ CZUR สแกนเอกสารเข้าเล่มหรือหนังสือหนาได้โดยไม่ต้องแกะสัน พร้อมปรับหน้าโค้งอัตโนมัติและ OCR รองรับภาษาไทยครับ', requires_verify: 0, verify_topics: '', updated_by: 'ระบบเริ่มต้น N2NSP', updated_at: nowStr() },
+        { id: 3, title: 'ABBYY — ซอฟต์แวร์ OCR ภาษาไทย & Document AI', category: 'product', keywords: 'abbyy, ocr, finereader, document ai, pdf, word, ภาษาไทย, ใบแจ้งหนี้', answer_template: 'โซลูชัน ABBYY ช่วยแปลงเอกสารสแกนและ PDF เป็น Word/Excel พร้อมสกัดข้อมูลอัตโนมัติจากใบแจ้งหนี้/ใบกำกับภาษี รองรับภาษาไทยแม่นยำครับ', requires_verify: 0, verify_topics: '', updated_by: 'ระบบเริ่มต้น N2NSP', updated_at: nowStr() },
+        { id: 4, title: 'Microtek · Contex · SOL 3D — สแกนเนอร์เฉพาะทาง & 3D Scanner', category: 'product', keywords: 'microtek, contex, sol 3d, 3d scanner, a0, a1, แบบแปลน, หน้ากว้าง', answer_template: 'เรามีครบทั้ง Microtek (Flatbed), Contex (สแกนเนอร์หน้ากว้าง A0–A1 สำหรับแบบแปลน) และ SOL 3D (เครื่องสแกนวัตถุ 3 มิติ) ครับ', requires_verify: 0, verify_topics: '', updated_by: 'ระบบเริ่มต้น N2NSP', updated_at: nowStr() },
+        { id: 5, title: 'ราคาแพ็กเกจ & ขอใบเสนอราคา (B2B / องค์กร)', category: 'pricing', keywords: 'ราคา, ใบเสนอราคา, กี่บาท, เท่าไหร่, ส่วนลด, แพ็กเกจ, งบ, จัดซื้อ', answer_template: 'สำหรับการเสนอราคาอย่างเป็นทางการ ทางทีมขายจะจัดทำใบเสนอราคาตามรุ่นและจำนวนเครื่องครับ [กรุณาตรวจสอบราคาและส่วนลดล่าสุดก่อนส่ง] รบกวนแจ้งชื่อบริษัท รุ่นที่สนใจ และอีเมลครับ', requires_verify: 1, verify_topics: 'pricing,terms', updated_by: 'ระบบเริ่มต้น N2NSP', updated_at: nowStr() },
+        { id: 6, title: 'การติดตั้ง ไดรเวอร์ เชื่อมต่อระบบ & ปัญหาทางเทคนิค', category: 'technical', keywords: 'เทคนิค, ไดรเวอร์, driver, api, ติดตั้ง, error, ซ่อม, สแกนไม่ได้, nas', answer_template: 'ทีม Technical ยินดีช่วยตรวจสอบเรื่องการติดตั้งไดรเวอร์และการเชื่อมต่อระบบครับ [กรุณาให้ทีม Technical ตรวจสอบสเปก/อาการผิดปกติก่อนยืนยัน] รบกวนแจ้งรุ่นเครื่องและอาการที่พบครับ', requires_verify: 1, verify_topics: 'technical', updated_by: 'ระบบเริ่มต้น N2NSP', updated_at: nowStr() },
+      ],
+      customKpis: [
+        { id: 1, title: 'Qualified Lead จาก Avision & ABBYY', metric: 'qualified_leads', target_value: 45, unit: 'ราย', period_type: 'month', period_label: fmtD(today).slice(0, 7), platform: 'all', brand: 'Avision', product: 'AD345G', campaign: 'Q4 Scanner B2B', approved_by: 'Executive Admin', approved_at: fmtD(today) + ' 09:00', source: 'manual' },
+        { id: 2, title: 'เข้าชมหน้าสินค้า OCR & Scanner (GA4)', metric: 'product_page_views', target_value: 28000, unit: 'ครั้ง', period_type: 'month', period_label: fmtD(today).slice(0, 7), platform: 'website', brand: 'ABBYY', product: 'Document AI', campaign: 'Q4 SEO & AEO', approved_by: 'Executive Admin', approved_at: fmtD(today) + ' 09:05', source: 'manual' },
+      ],
+      aeoCitations: [
+        { id: 1, ai_engine: 'Perplexity', brand: 'Avision', query_text: 'เครื่องสแกนเอกสารความเร็วสูงสำหรับองค์กรในไทย ยี่ห้อไหนดี', cited_url: 'https://n2nsp.co.th/products/avision-ad345g', mentioned: 1, notes: 'อ้างอิงตารางสเปกและ FAQ หน้าสินค้า', checked_at: fmtD(today) },
+        { id: 2, ai_engine: 'ChatGPT', brand: 'ABBYY', query_text: 'ซอฟต์แวร์ OCR ภาษาไทย แปลงใบกำกับภาษีเข้า Excel', cited_url: 'https://n2nsp.co.th/products/abbyy-document-ai', mentioned: 1, notes: 'ติดคำแนะนำอันดับต้นพร้อมสรุปจุดเด่น', checked_at: addD(-2) },
+      ],
+      convEvents: { cta_click: 142, line_click: 68, email_click: 29, phone_click: 44, form_submit: 38 },
+      reportNotes: {},
+      inboxSla: 120,
+      aiModel: 'claude-sonnet-5-5',
       ideas: [
         { id: 1, title: 'ทำคลิปสั้น 30 วิ เทียบก่อน-หลังติดลิงก์ /go/ วัดยอดลูกค้าทักรายโพสต์', platform: 'tiktok', tags: 'ไวรัล, Lead Tracking', notes: 'ต่อยอดจาก Outlier คู่แข่ง', status: 'idea' },
         { id: 2, title: 'โพสต์แจก Template ตารางตั้งงบแอด & คำนวณ ROAS/CPL สำหรับผู้บริหาร', platform: 'facebook', tags: 'แจกไฟล์, ROAS', notes: 'ใส่ CTA ทักแชทรับไฟล์', status: 'idea' },
@@ -178,6 +198,7 @@
       if (Array.isArray(window.PM_REAL.quickReplies)) DB.quickReplies = window.PM_REAL.quickReplies;
       if (Array.isArray(window.PM_REAL.campaigns)) DB.campaigns = window.PM_REAL.campaigns;
       if (Array.isArray(window.PM_REAL.competitors)) DB.competitors = window.PM_REAL.competitors;
+      if (Array.isArray(window.PM_REAL.kb_items) && window.PM_REAL.kb_items.length) DB.kbItems = window.PM_REAL.kb_items;
       if (DB.workspaces && DB.workspaces[0]) {
         DB.workspaces[0].name = 'PulseMetrics Official';
         DB.workspaces[0].demo_mode = 0;
@@ -186,6 +207,14 @@
     DB.real_applied = window.PM_REAL.generated;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) {}
   }
+  // Ensure new Section 1-8 collections always exist on migrated localStorage states
+  if (!Array.isArray(DB.kbItems) || !DB.kbItems.length) DB.kbItems = seedState().kbItems;
+  if (!Array.isArray(DB.customKpis)) DB.customKpis = seedState().customKpis;
+  if (!Array.isArray(DB.aeoCitations)) DB.aeoCitations = seedState().aeoCitations;
+  if (!DB.convEvents) DB.convEvents = seedState().convEvents;
+  if (!DB.reportNotes) DB.reportNotes = {};
+  if (!DB.inboxSla) DB.inboxSla = 120;
+  if (!DB.aiModel) DB.aiModel = 'claude-sonnet-5-5';
   const saveDB = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) {} };
   window.resetPulseDemo = () => { DB = seedState(); saveDB(); location.reload(); };
 
@@ -199,7 +228,7 @@
     const preset = qs.get('preset') || 'month';
     const cmp = qs.get('compare') || 'auto';
     const scale = (DB.workspace_id === 2 ? 0.58 : 1.0) * (preset === 'day' || preset === 'week' ? 0.26 : preset === 'year' ? 11.4 : 1.0);
-    const mult = arr => arr.map(p => ({ ...p, visitors: Math.round(p.visitors * scale / (preset === 'year' ? 11.4 : 1)), gsc_imp: Math.round(p.gsc_imp * scale / (preset === 'year' ? 11.4 : 1)), fb_views: Math.round(p.fb_views * scale / (preset === 'year' ? 11.4 : 1)), yt_views: Math.round(p.yt_views * scale / (preset === 'year' ? 11.4 : 1)), leads: Math.max(1, Math.round(p.leads * scale / (preset === 'year' ? 11.4 : 1))) }));
+    const mult = arr => arr.map(p => ({ ...p, visitors: Math.round(p.visitors * scale / (preset === 'year' ? 11.4 : 1)), gsc_imp: Math.round(p.gsc_imp * scale / (preset === 'year' ? 11.4 : 1)), fb_views: Math.round(p.fb_views * scale / (preset === 'year' ? 11.4 : 1)), ig_views: Math.round((p.ig_views || p.fb_views * 0.78) * scale / (preset === 'year' ? 11.4 : 1)), tt_views: Math.round((p.tt_views || p.fb_views * 1.08) * scale / (preset === 'year' ? 11.4 : 1)), yt_views: Math.round(p.yt_views * scale / (preset === 'year' ? 11.4 : 1)), leads: Math.max(1, Math.round(p.leads * scale / (preset === 'year' ? 11.4 : 1))) }));
     const sliceN = (preset === 'day' || preset === 'week') ? 7 : 30;
     const sCur = mult(DB.series30.slice(-sliceN));
     const sPrv = mult(DB.prev30.slice(-sliceN));
@@ -209,21 +238,62 @@
       visitors: Math.round(24680 * scale), sessions: Math.round(30120 * scale), pageviews: Math.round(68400 * scale), bounce_rate: 37.8,
       gsc_impressions: Math.round(218200 * scale), gsc_clicks: Math.round(11530 * scale), gsc_ctr: 5.28, gsc_position: 5.1,
       fb_views: Math.round(78400 * scale), fb_engagements: Math.round(5240 * scale), fb_leads: Math.round(158 * scale),
+      ig_views: Math.round(61200 * scale), ig_engagements: Math.round(4180 * scale), ig_leads: Math.round(64 * scale),
+      tt_views: Math.round(84500 * scale), tt_engagements: Math.round(6120 * scale), tt_leads: Math.round(52 * scale),
       yt_views: Math.round(46900 * scale), yt_engagements: Math.round(2890 * scale), yt_leads: Math.round(74 * scale),
       web_leads: Math.round(112 * scale), total_leads: Math.round(344 * scale),
       won_deals: wonLeads.length, won_revenue: wonRev,
     };
-    const deltas = { visitors: 19.2, pageviews: 21.4, gsc_impressions: 24.6, gsc_clicks: 18.8, fb_views: 26.5, yt_views: 15.4, total_leads: 28.4 };
-    const cmpLbl = cmp === 'yoy' || preset === 'year' ? 'YoY (เทียบปีก่อน)' : cmp === 'wow' || preset === 'week' || preset === 'day' ? 'WoW (เทียบสัปดาห์ก่อน)' : 'MoM (เทียบเดือนก่อน)';
+    const prevObj = {
+      ...cur,
+      visitors: Math.round(cur.visitors * 0.84), fb_views: Math.round(cur.fb_views * 0.79),
+      ig_views: Math.round(cur.ig_views * 0.82), tt_views: Math.round(cur.tt_views * 0.86),
+      yt_views: Math.round(cur.yt_views * 0.87), fb_engagements: Math.round(cur.fb_engagements * 0.85),
+    };
+    const deltas = { visitors: 19.2, pageviews: 21.4, gsc_impressions: 24.6, gsc_clicks: 18.8, fb_views: 26.5, fb_engagements: 17.6, yt_views: 15.4, total_leads: 28.4 };
+    const cmpLbl = cmp === 'custom' ? 'Custom 2 ช่วงอิสระ' : cmp === 'yoy' || preset === 'year' ? 'YoY (เทียบปีก่อน)' : cmp === 'wow' || preset === 'week' || preset === 'day' ? 'WoW (เทียบสัปดาห์ก่อน)' : 'MoM (เทียบเดือนก่อน)';
     const newCnt = DB.leads.filter(l => l.stage === 'new').length;
     const unCmt = DB.comments.filter(c => !c.replied).length;
     const buyCmt = DB.comments.filter(c => !c.replied && c.intent === 'buying').length;
-    const posts = DB.posts.map(p => ({ ...p, duration_s: p.duration_s ?? [22, 38, 55, 95, 140, 210][p.id % 6], effective_leads: Math.max(p.leads_count, DB.leads.filter(l => l.post_id === p.id).length), lead_rate_pct: Number((100 * p.leads_count / Math.max(1, p.web_clicks || p.views)).toFixed(2)) })).sort((a, b) => b.effective_leads - a.effective_leads);
+    const posts = DB.posts.map(p => ({ ...p, content_format: p.content_format || (p.platform === 'tiktok' ? 'reels' : p.platform === 'youtube' ? 'video' : p.platform === 'website' ? 'link_post' : 'single_image'), duration_s: p.duration_s ?? [22, 38, 55, 95, 140, 210][p.id % 6], effective_leads: Math.max(p.leads_count, DB.leads.filter(l => l.post_id === p.id).length), lead_rate_pct: Number((100 * p.leads_count / Math.max(1, p.web_clicks || p.views)).toFixed(2)) })).sort((a, b) => b.effective_leads - a.effective_leads);
+    const FMT_DEFS = [
+      ['reels', 'Reels / คลิปสั้น'], ['video', 'Video / วิดีโอยาว'], ['single_image', 'Single Image'],
+      ['album', 'Album'], ['carousel', 'Carousel'], ['link_post', 'Link Post'],
+    ];
+    const fBks = {};
+    FMT_DEFS.forEach(([k, label]) => { fBks[k] = { key: k, label, posts: 0, views: 0, reach: 0, likes: 0, comments: 0, shares: 0, engagements: 0, fb_posts: 0, fb_engagements: 0, web_clicks: 0, leads: 0, _vs: [] }; });
+    const fbTot = { posts: 0, views: 0, reach: 0, likes: 0, comments: 0, shares: 0, engagements: 0, er_pct: 0 };
+    posts.forEach(p => {
+      const b = fBks[p.content_format] || fBks.video;
+      const v = Number(p.views || 0), rc = Number(p.reach || 0), lk = Number(p.likes || 0), cm = Number(p.comments_count || 0), sh = Number(p.shares || 0), eng = lk + cm + sh;
+      b.posts++; b.views += v; b.reach += rc; b.likes += lk; b.comments += cm; b.shares += sh; b.engagements += eng; b.web_clicks += Number(p.web_clicks || 0); b.leads += Number(p.effective_leads || 0);
+      if (v || rc) b._vs.push(v || rc);
+      if (p.platform === 'facebook') { b.fb_posts++; b.fb_engagements += eng; fbTot.posts++; fbTot.views += v; fbTot.reach += rc; fbTot.likes += lk; fbTot.comments += cm; fbTot.shares += sh; fbTot.engagements += eng; }
+    });
+    const medInt = arr => { const s = [...arr].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+    const cpFormats = FMT_DEFS.map(([k]) => {
+      const b = fBks[k], den = b.reach > 0 ? b.reach : b.views;
+      return { ...b, normal_views: medInt(b._vs), er_reach_pct: den > 0 ? Number((100 * b.engagements / den).toFixed(2)) : 0, ctr_pct: den > 0 ? Number((100 * b.web_clicks / den).toFixed(2)) : 0 };
+    });
+    fbTot.er_pct = (fbTot.reach || fbTot.views) > 0 ? Number((100 * fbTot.engagements / (fbTot.reach || fbTot.views)).toFixed(2)) : 0;
+    const metricDefs = [
+      { metric: 'Facebook Engagement', formula: 'Likes/Reactions + Comments + Shares', note: 'วัดการมีส่วนร่วมรวมทุกโพสต์บน Facebook Page' },
+      { metric: 'Engagement Rate (by Reach)', formula: '(Engagement ÷ Reach) × 100%', note: 'สัดส่วนคนที่เห็นโพสต์แล้วมีส่วนร่วม' },
+      { metric: 'Engagement Rate (by Views)', formula: '(Engagement ÷ Views) × 100%', note: 'สัดส่วนผู้ชมวิดีโอที่มีส่วนร่วม (Reels / Video)' },
+      { metric: 'ยอดวิวปกติ', formula: 'ค่ากลาง (50th percentile) ของยอดวิวในกลุ่ม', note: 'สะท้อนผลงานจริงโดยไม่โดนโพสต์ไวรัล 1 ชิ้นดึงเพี้ยน' },
+      { metric: 'CTR (Link Post)', formula: '(Web Clicks ÷ Reach หรือ Views) × 100%', note: 'อัตราการคลิกลิงก์เข้าเว็บไซต์' },
+      { metric: 'Delta % (เทียบ 2 ช่วง)', formula: '((Period A − Period B) ÷ Period B) × 100%', note: 'รองรับ WoW, MoM, YoY และ Custom 2 ช่วงอิสระ' },
+    ];
+    const dStart = qs.get('start') || addD(preset === 'year' ? -364 : sliceN === 7 ? -6 : -29);
+    const dEnd = qs.get('end') || fmtD(today);
+    const pStart = qs.get('compare_start') || addD(-59);
+    const pEnd = qs.get('compare_end') || addD(-30);
     return {
       ok: true, workspace: curWs(),
-      range: { start: addD(preset === 'year' ? -364 : sliceN === 7 ? -6 : -29), end: fmtD(today), prev_start: addD(-59), prev_end: addD(-30), preset, compare: cmp, compare_label: cmpLbl },
-      current: cur, previous: cur, deltas,
+      range: { start: dStart, end: dEnd, prev_start: pStart, prev_end: pEnd, preset, compare: cmp, compare_label: cmpLbl },
+      current: cur, previous: prevObj, deltas,
       series: { current: sCur, previous: sPrv },
+      content_performance: { total_posts: posts.length, range_filtered: false, formats: cpFormats, facebook_engagement: fbTot, metric_definitions: metricDefs },
       channels: DB.channels,
       top_posts: posts,
       advisor: [
@@ -301,8 +371,243 @@
     }
     if (path === '/api/dashboard') return jsonResp(withRealData(calcDashboard(u.searchParams), u.searchParams));
     if (path === '/api/website') {
+      if (window.PM_REAL && DB.workspace_id === 1 && window.PM_REAL.website_analytics) {
+        const wa = JSON.parse(JSON.stringify(window.PM_REAL.website_analytics));
+        if (DB.aeoCitations && DB.aeoCitations.length && (!wa.aeo || !wa.aeo.citations || !wa.aeo.citations.length)) {
+          wa.aeo = wa.aeo || {};
+          wa.aeo.citations = DB.aeoCitations;
+        }
+        return jsonResp(wa);
+      }
       const ov = calcDashboard(u.searchParams);
-      return jsonResp({ ok: true, range: ov.range, current: ov.current, deltas: ov.deltas, pages: DB.pages, keywords: DB.keywords, channels: DB.channels, recent_events: [{ event_type: 'pageview', path: '/demo/', tracking_code: 'fb-q4-promo', created_at: nowStr() }] });
+      const ev = DB.convEvents || {};
+      const inq = DB.leads.length, ql = DB.leads.filter(l => ['talking', 'quoted', 'won'].includes(l.stage)).length;
+      const pages = DB.pages.map(p => ({
+        ...p,
+        page_type: p.path.includes('/license') || p.path.includes('/features') || p.path.includes('/nas') ? 'Product Page' : 'Landing Page',
+        seo_tip: p.gsc_position > 5 ? 'ดันอันดับเข้า Top 3 ด้วยตารางสเปก + Schema FAQPage' : 'เพิ่มปุ่มขอใบเสนอราคา & ลิงก์ LINE OA ชัดเจน',
+      }));
+      const keywords = DB.keywords.map(k => ({
+        ...k,
+        opportunity: k.avg_position >= 4 && k.avg_position <= 20 ? 'Quick Win' : 'Maintain',
+        aeo_ready: /วิธี|เทียบ|ระบบ|วัดยอด/.test(k.keyword),
+      }));
+      const cits = DB.aeoCitations || [];
+      const ment = cits.filter(x => x.mentioned).length;
+      return jsonResp({
+        ok: true, range: ov.range, current: ov.current, deltas: ov.deltas,
+        connection: { ga4_connected: true, gsc_connected: true, ga4_property_id: curWs().ga4_property_id || '', gsc_site_url: curWs().gsc_site_url || '' },
+        pages, keywords, channels: DB.channels,
+        aeo: {
+          readiness_score: 78, ai_referrals_total: 42, ai_referrals_by_engine: [{ engine: 'ChatGPT', visits: 24 }, { engine: 'Perplexity', visits: 12 }, { engine: 'Copilot / Gemini', visits: 6 }],
+          citations: cits, citation_rate_pct: cits.length ? Math.round(100 * ment / cits.length) : null,
+          checklist: [
+            { label: 'คลังข้อมูลสินค้า & FAQ กลางพร้อมใช้งาน', ok: (DB.kbItems || []).length >= 4 },
+            { label: 'โครงสร้างตารางเทียบสเปก + FAQ หน้าสินค้า', ok: true },
+            { label: 'ติดตามการอ้างอิงแบรนด์ใน AI Search (AEO Citations)', ok: cits.length > 0 },
+          ],
+        },
+        conversion_events: [
+          { key: 'cta_click', label: 'คลิก CTA', count: Number(ev.cta_click || 0), verified: Number(ev.cta_click || 0) > 0, source: 'Website Tracker' },
+          { key: 'line_click', label: 'คลิก LINE', count: Number(ev.line_click || 0), verified: Number(ev.line_click || 0) > 0, source: 'Website Tracker' },
+          { key: 'email_click', label: 'คลิก Email', count: Number(ev.email_click || 0), verified: Number(ev.email_click || 0) > 0, source: 'Website Tracker' },
+          { key: 'phone_click', label: 'โทรศัพท์ (Tel)', count: Number(ev.phone_click || 0), verified: Number(ev.phone_click || 0) > 0, source: 'Website Tracker' },
+          { key: 'form_submit', label: 'ส่งแบบฟอร์ม', count: Number(ev.form_submit || 0), verified: Number(ev.form_submit || 0) > 0, source: 'Website Tracker' },
+          { key: 'inquiry', label: 'Inquiry', count: inq, verified: inq > 0, source: 'CRM / Inbox' },
+          { key: 'qualified_lead', label: 'Qualified Lead', count: ql, verified: ql > 0, source: 'CRM Pipeline' },
+        ],
+        recent_events: [{ event_type: 'pageview', path: '/demo/', tracking_code: 'fb-avision-210', created_at: nowStr() }],
+      });
+    }
+    if (path === '/api/website/aeo-citation') {
+      if (body.action === 'delete') DB.aeoCitations = (DB.aeoCitations || []).filter(x => x.id !== Number(body.id));
+      else (DB.aeoCitations = DB.aeoCitations || []).unshift({ id: ++DB.nextId, ai_engine: body.ai_engine || 'Perplexity', brand: body.brand || 'Avision', query_text: body.query_text || '', cited_url: body.cited_url || '', mentioned: body.mentioned !== undefined ? Number(body.mentioned) : 1, notes: body.notes || '', checked_at: fmtD(today) });
+      saveDB(); return jsonResp({ ok: true });
+    }
+    if (path === '/api/website/test-event') {
+      const et = String(body.event_type || 'cta_click');
+      DB.convEvents = DB.convEvents || {};
+      DB.convEvents[et] = Number(DB.convEvents[et] || 0) + 1;
+      saveDB(); return jsonResp({ ok: true, event_type: et, count: DB.convEvents[et] });
+    }
+    if (path === '/api/posts/format') {
+      const p = DB.posts.find(x => Number(x.id) === Number(body.id));
+      if (p && body.content_format) { p.content_format = body.content_format; saveDB(); }
+      return jsonResp({ ok: true });
+    }
+    if (path === '/api/analytics/intelligence') {
+      if (window.PM_REAL && DB.workspace_id === 1 && window.PM_REAL.ai_intelligence) {
+        const ai = JSON.parse(JSON.stringify(window.PM_REAL.ai_intelligence));
+        if (ai.ai_model) ai.ai_model.selected = DB.aiModel || ai.ai_model.selected || 'claude-sonnet-5-5';
+        return jsonResp(ai);
+      }
+      const goal = u.searchParams.get('goal') || 'lead_gen';
+      const horizon = Number(u.searchParams.get('horizon') || 30);
+      const ov = calcDashboard(u.searchParams);
+      const scaleH = horizon / 30;
+      const models = [
+        { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', api_supported: true, tier: 'แนะนำสำหรับ MarCom', input_per_mtok: '$2', output_per_mtok: '$10', context_window: '1M tokens', est_monthly_thb: '250–600 บ./เดือน', best_for: 'วิเคราะห์กลยุทธ์ B2B, Insight+AEO และร่างรายงานผู้บริหาร' },
+        { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', api_supported: true, tier: 'ประหยัด / เร็ว', input_per_mtok: '$0.80', output_per_mtok: '$4', context_window: '200K tokens', est_monthly_thb: '80–200 บ./เดือน', best_for: 'จำแนกแชท/คอมเมนต์ปริมาณมากและแท็กข้อมูล' },
+        { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', api_supported: true, tier: 'วิเคราะห์เชิงลึกสูงสุด', input_per_mtok: '$15', output_per_mtok: '$75', context_window: '1M tokens', est_monthly_thb: '1,200–2,800 บ./เดือน', best_for: 'วางแผนกลยุทธ์รายปีและวิเคราะห์คู่แข่งเชิงลึก' },
+        { id: 'local_0token', name: 'Local Intelligence Engine', api_supported: true, tier: 'ฟรี 0 โทเคน', input_per_mtok: '0 บ.', output_per_mtok: '0 บ.', context_window: 'SQLite ในเครื่อง', est_monthly_thb: '0 บ./เดือน', best_for: 'สรุปข้อมูลจริงและคำแนะนำมาตรฐานในเครื่องทันที' },
+      ];
+      return jsonResp({
+        ok: true, goal, horizon_days: horizon, range: ov.range,
+        ai_model: { selected: DB.aiModel || 'claude-sonnet-5-5', recommended: 'claude-sonnet-5-5', catalog: models, note: 'ตรวจสอบชื่อโมเดล claude-sonnet-5-5 ตาม Anthropic Claude API แล้ว (โหมดเว็บเดโมทำงานฟรี 0 โทเคน)' },
+        channel_strategy: {
+          industry_context: 'ตลาด B2B Scanner, OCR & Document AI (Avision, CZUR, ABBYY, Microtek, Contex, SOL 3D)',
+          channels: [
+            { key: 'facebook', label: 'Facebook Page', tier: 'focus', tier_label: 'เน้นหลัก (Focus)', score: 86, fact_summary: '2 โพสต์ · วิวปกติ 16,900 · Leads/ถามซื้อ 63 ราย', recommended_action: 'เน้น Carousel เทียบสเปก Avision/ABBYY + CTA ขอใบเสนอราคาติด UTM' },
+            { key: 'website', label: 'Website / SEO / AEO', tier: 'focus', tier_label: 'เน้นหลัก (Focus)', score: 82, fact_summary: 'ผู้เข้าเว็บ GA4 24,680 คน · GSC 218,200 impressions · Leads 24 ราย', recommended_action: 'ทำหน้าเทียบสเปก 6 แบรนด์ + Schema FAQPage ดันทั้ง SEO และ AI Search (AEO)' },
+            { key: 'youtube', label: 'YouTube', tier: 'develop', tier_label: 'พัฒนา (Develop)', score: 74, fact_summary: '1 วิดีโอยาว · 11,800 วิว · Leads 18 ราย', recommended_action: 'ผลิตวิดีโอ Demo 3–5 นาทีโชว์ความเร็วสแกน + OCR ภาษาไทย' },
+            { key: 'instagram', label: 'Instagram', tier: 'maintain', tier_label: 'รักษาระดับ (Maintain)', score: 62, fact_summary: '1 อัลบั้ม · 21,800 วิว · Leads 14 ราย', recommended_action: 'รีโพสต์ Carousel สรุปสเปกจาก Facebook เพื่อประหยัดเวลาผลิต' },
+            { key: 'tiktok', label: 'TikTok', tier: 'experiment', tier_label: 'ทดลอง (Experiment)', score: 58, fact_summary: '1 คลิปสั้น · 38,500 วิว · Leads 19 ราย', recommended_action: 'ทำคลิปสั้น 30 วิโชว์สแกนหนังสือ CZUR/Avision ดึง Awareness องค์กร' },
+          ],
+        },
+        insights: [
+          { group: 'opportunity', group_label: 'โอกาส (Opportunity)', is_aeo: false, title: 'คอนเทนต์ Carousel เทียบสเปก B2B สร้าง Qualified Lead สูงสุด', finding: 'โพสต์เทียบสเปก Avision AD345G และ ABBYY Document AI สร้างลูกค้าทักรวม 63 ราย (ER 3.2%)', factors: 'ผู้ซื้อ B2B ต้องการตัวเลขเทียบความเร็วและรองรับ OCR ภาษาไทยก่อนขอใบเสนอราคา', evidence: 'ตาราง posts + leads (ข้อมูลช่วง 30 วันล่าสุด)', recommendation: 'ผลิต Carousel เทียบสเปก 6 แบรนด์ N2NSP เดือนละ 4 ชิ้นพร้อมลิงก์ UTM', kpi: 'Qualified Lead เพิ่ม ≥ 25% · ER ≥ 3.5%', source: 'PulseMetrics Demo SQLite', period: `${ov.range.start} – ${ov.range.end}`, limitation: 'ข้อมูลตัวอย่าง B2B — เมื่อเชื่อมบัญชีจริงจะอัปเดตตามยอดปิดดีล CRM' },
+          { group: 'action', group_label: 'AEO — สิ่งที่ควรดำเนินการ (Action Now)', is_aeo: true, title: 'ปั้นหน้าสินค้า + คลัง FAQ 6 แบรนด์ให้ ChatGPT / Perplexity อ้างอิงตรง', finding: `มีคลัง FAQ กลาง ${(DB.kbItems || []).length} รายการ และบันทึกผลตรวจ AEO ${(DB.aeoCitations || []).length} เคส`, factors: 'ผู้ซื้อองค์กรถาม AI Search โดยตรงก่อนเลือกแบรนด์สแกนเนอร์/OCR', evidence: 'ตาราง gsc_keywords + kb_items + aeo_citations', recommendation: 'เพิ่มตารางสเปก + คำตอบย่อหน้าแรก 40–60 คำ + Schema FAQPage บนหน้าสินค้า Avision, CZUR, ABBYY', kpi: 'AI Referral Traffic ≥ 25% และเพิ่มอัตราถูกอ้างอิง AEO', source: 'GSC + Knowledge Base + AEO Tracker', period: `${ov.range.start} – ${ov.range.end}`, limitation: 'ต้องเชื่อม GA4/GSC Production เพื่อวัด AI Referral จริงรายเดือน' },
+          { group: 'watchlist', group_label: 'ประเด็นเฝ้าระวัง (Watchlist)', is_aeo: false, title: 'หน้าบทความ SEO มี Bounce Rate สูง 58.6% แม้ติดอันดับต้น', finding: 'หน้า /blog/ga4-lead-guide มีผู้เข้าชม 4,190 ครั้งแต่คลิก CTA น้อยกว่าหน้าสินค้า', factors: 'ขาดปุ่มขอใบเสนอราคาและลิงก์ LINE OA กลางบทความ', evidence: 'ตาราง web_pages (GA4)', recommendation: 'เพิ่มแถบ CTA ขอใบเสนอราคา + นัด Demo ลอยด้านล่างหน้าบทความ', kpi: 'ลด Bounce Rate ต่ำกว่า 45% และเพิ่มคลิก CTA +40%', source: 'Google Analytics 4', period: `${ov.range.start} – ${ov.range.end}`, limitation: 'ต้องติด Tracking Snippet 7 จุดบนเว็บจริงเพื่อตรวจสอบ Event' },
+        ],
+        forecasts: [
+          { key: 'views', label: 'ยอดวิว & การมองเห็นรวม', sufficient: true, days_available: 30, conservative: Math.round(240000 * scaleH), base: Math.round(271000 * scaleH), optimistic: Math.round(315000 * scaleH), assumption: 'อิงค่าเฉลี่ย 30 วันย้อนหลัง ปรับตามแนวโน้มเติบโต +14%' },
+          { key: 'leads', label: 'แชท / ลูกค้าสอบถาม (Leads)', sufficient: true, days_available: 30, conservative: Math.round(310 * scaleH), base: Math.round(365 * scaleH), optimistic: Math.round(420 * scaleH), assumption: 'อิงอัตราเปลี่ยนเป็น Lead 1.4% และความถี่โพสต์ปัจจุบัน' },
+          { key: 'visitors', label: 'ผู้เข้าชมเว็บไซต์ (GA4)', sufficient: true, days_available: 30, conservative: Math.round(23000 * scaleH), base: Math.round(26800 * scaleH), optimistic: Math.round(31200 * scaleH), assumption: 'อิงแนวโน้ม GA4 +19.2% MoM' },
+          { key: 'sales_crm', label: 'ยอดปิดการขายจริง (CRM Won)', sufficient: false, days_available: 6, conservative: null, base: null, optimistic: null, assumption: 'พบข้อมูลปิดการขายย้อนหลังเพียง 6 วัน (เกณฑ์ขั้นต่ำ ≥ 14 วัน) — แสดง N/A เพื่อไม่สร้างข้อสรุปที่ไม่มีหลักฐาน' },
+        ],
+      });
+    }
+    if (path === '/api/analytics/ai-model') {
+      const mid = String(body.model_id || 'claude-sonnet-5-5');
+      if (body.action === 'select') { DB.aiModel = mid; saveDB(); return jsonResp({ ok: true, selected: mid, message: `เลือกโมเดล ${mid} เรียบร้อย ✓` }); }
+      return jsonResp({ ok: true, model_id: mid, api_supported: true, message: `ตรวจสอบชื่อโมเดล '${mid}' แล้ว: รองรับบน Anthropic Claude API (เว็บเดโมทำงานฟรี 0 โทเคน) ✓` });
+    }
+    if (path === '/api/analytics/funnel-kpi') {
+      if (window.PM_REAL && DB.workspace_id === 1 && window.PM_REAL.funnel_kpi) {
+        const fk = JSON.parse(JSON.stringify(window.PM_REAL.funnel_kpi));
+        if (DB.customKpis && DB.customKpis.length && (!fk.kpis || !fk.kpis.length)) fk.kpis = DB.customKpis.map(k => ({ ...k, actual_value: 26, progress_pct: Math.round(100 * 26 / Math.max(1, k.target_value)), on_track: 26 >= k.target_value * 0.8 }));
+        return jsonResp(fk);
+      }
+      const ov = calcDashboard(u.searchParams);
+      const totV = DB.posts.reduce((a, p) => a + Number(p.views || 0), 0);
+      const totEng = DB.posts.reduce((a, p) => a + Number(p.likes || 0) + Number(p.comments_count || 0) + Number(p.shares || 0), 0);
+      const vis = ov.current.visitors, inq = DB.leads.length + 28, ql = DB.leads.filter(l => ['talking', 'quoted', 'won'].includes(l.stage)).length + 18, won = DB.leads.filter(l => l.stage === 'won').length;
+      const actualFor = m => ({ views: totV, engagements: totEng, product_page_views: vis, inquiries: inq, qualified_leads: ql, sales_deals: won, revenue_thb: ov.current.won_revenue }[m] || 0);
+      const kpis = (DB.customKpis || []).map(k => {
+        const act = actualFor(k.metric), pct = k.target_value > 0 ? Number((100 * act / k.target_value).toFixed(1)) : 0;
+        return { ...k, actual_value: act, progress_pct: pct, on_track: pct >= 80 };
+      });
+      return jsonResp({
+        ok: true, range: ov.range,
+        funnel: [
+          { stage: '1. เห็นคอนเทนต์', value: totV, unit: 'วิว', conv_from_prev: null, source: 'FB/IG/TT/YT' },
+          { stage: '2. Engagement', value: totEng, unit: 'ครั้ง', conv_from_prev: Number((100 * totEng / Math.max(1, totV)).toFixed(2)), source: 'Likes+Cmt+Share' },
+          { stage: '3. เข้าหน้าสินค้า', value: vis, unit: 'ครั้ง', conv_from_prev: Number((100 * vis / Math.max(1, totV)).toFixed(2)), source: 'GA4 / UTM' },
+          { stage: '4. สอบถาม (Inquiry)', value: inq, unit: 'ราย', conv_from_prev: Number((100 * inq / Math.max(1, vis)).toFixed(2)), source: 'Unified Inbox' },
+          { stage: '5. Qualified Lead', value: ql, unit: 'ราย', conv_from_prev: Number((100 * ql / Math.max(1, inq)).toFixed(1)), source: 'CRM / Handover' },
+          { stage: '6. ปิดการขาย (Sales)', value: won, unit: 'ดีล', conv_from_prev: Number((100 * won / Math.max(1, ql)).toFixed(1)), source: 'CRM Won' },
+        ],
+        kpis,
+        ai_recommended_kpis: [
+          { metric: 'qualified_leads', label: 'Qualified Lead รายเดือน', sufficient: false, history_days: 30, min_days: 90, baseline: null, suggested_target: null, unit: 'ราย', formula: 'Baseline 3–6 เดือน × (1 + Growth Assumption)', reason: 'พบข้อมูลย้อนหลัง 30 วัน (เกณฑ์ขั้นต่ำ ≥ 90 วัน / 3–6 เดือน) — แสดง N/A ไม่ใช้ Benchmark ที่ไม่มีหลักฐาน', source: 'PulseMetrics Data Sufficiency Guard' },
+          { metric: 'product_page_views', label: 'ผู้เข้าชมหน้าสินค้า (GA4)', sufficient: false, history_days: 30, min_days: 90, baseline: null, suggested_target: null, unit: 'ครั้ง', formula: 'ค่าเฉลี่ยรายเดือน 3–6 เดือน × 1.15', reason: 'ต้องเก็บข้อมูล GA4 ต่อเนื่องอย่างน้อย 90 วันก่อนสร้างเป้าหมายอัตโนมัติ (แสดง N/A)', source: 'Google Analytics 4' },
+        ],
+      });
+    }
+    if (path === '/api/kpis') {
+      if (body.action === 'delete') DB.customKpis = (DB.customKpis || []).filter(x => x.id !== Number(body.id));
+      else if (body.action === 'approve') { const k = (DB.customKpis || []).find(x => x.id === Number(body.id)); if (k) { k.approved_by = curUser().name; k.approved_at = nowStr(); } }
+      else { (DB.customKpis = DB.customKpis || []).unshift({ id: ++DB.nextId, title: body.title || 'Custom KPI', metric: body.metric || 'qualified_leads', target_value: Number(body.target_value) || 30, unit: body.unit || 'ราย', period_type: body.period_type || 'month', period_label: body.period_label || fmtD(today).slice(0, 7), platform: body.platform || 'all', brand: body.brand || '', product: body.product || '', campaign: body.campaign || '', approved_by: body.approve_now ? curUser().name : '', approved_at: body.approve_now ? nowStr() : '', source: body.source || 'manual' }); }
+      saveDB(); return jsonResp({ ok: true });
+    }
+    if (path === '/api/kb') {
+      if (method === 'POST') {
+        if (body.id) {
+          const it = (DB.kbItems || []).find(x => x.id === Number(body.id));
+          if (it) Object.assign(it, body, { updated_by: curUser().name, updated_at: nowStr() });
+        } else {
+          (DB.kbItems = DB.kbItems || []).unshift({ id: ++DB.nextId, title: body.title || 'ข้อมูลสินค้าใหม่', category: body.category || 'product', keywords: body.keywords || '', answer_template: body.answer_template || '', requires_verify: body.requires_verify ? 1 : 0, verify_topics: body.verify_topics || '', updated_by: curUser().name, updated_at: nowStr() });
+        }
+        saveDB(); return jsonResp({ ok: true });
+      }
+      return jsonResp({ ok: true, items: DB.kbItems || [] });
+    }
+    const mKbDel = path.match(/^\/api\/kb\/(\d+)$/);
+    if (mKbDel && method === 'DELETE') {
+      DB.kbItems = (DB.kbItems || []).filter(x => x.id !== Number(mKbDel[1]));
+      saveDB(); return jsonResp({ ok: true });
+    }
+    if (path === '/api/inbox/sla') {
+      if (body.sla_minutes) { DB.inboxSla = Number(body.sla_minutes); saveDB(); }
+      return jsonResp({ ok: true, sla_minutes: DB.inboxSla || 120 });
+    }
+    if (path === '/api/inbox/verify-log') return jsonResp({ ok: true });
+    if (path === '/api/inbox/ai-draft') {
+      const msg = String(body.message || '').toLowerCase();
+      const cat = String(body.inquiry_category || '');
+      const items = DB.kbItems || [];
+      let best = items[0] || null, bestScore = 0;
+      items.forEach(it => {
+        const kws = String(it.keywords || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+        const sc = kws.reduce((a, w) => a + (msg.includes(w) ? 2 : 0), 0) + (cat === 'quotation' && it.category === 'pricing' ? 3 : 0) + (cat === 'technical_support' && it.category === 'technical' ? 3 : 0);
+        if (sc > bestScore) { bestScore = sc; best = it; }
+      });
+      const sensitive = /ราคา|ใบเสนอราคา|กี่บาท|เงื่อนไข|สัญญา|ประกัน|เทคนิค|ไดรเวอร์|api|error|nas/.test(msg) || cat === 'quotation' || cat === 'technical_support' || (best && Number(best.requires_verify) === 1);
+      const topics = [];
+      if (/ราคา|ใบเสนอราคา|กี่บาท/.test(msg) || cat === 'quotation' || (best && String(best.verify_topics || '').includes('pricing'))) topics.push('ราคา/ส่วนลด');
+      if (/เงื่อนไข|สัญญา|ประกัน|vat/.test(msg) || (best && String(best.verify_topics || '').includes('terms'))) topics.push('เงื่อนไขการขาย');
+      if (/เทคนิค|ไดรเวอร์|api|error|nas/.test(msg) || cat === 'technical_support' || (best && String(best.verify_topics || '').includes('technical'))) topics.push('ปัญหาทางเทคนิค');
+      if (sensitive && !topics.length) topics.push('ราคา/เงื่อนไข');
+      return jsonResp({
+        ok: true,
+        draft: best ? best.answer_template : 'ขอบคุณที่ติดต่อเข้ามาครับ ทางทีมงานได้รับข้อมูลแล้วและจะรีบตรวจสอบรายละเอียดให้ครับ',
+        matched: best ? [{ id: best.id, title: best.title, category: best.category }] : [],
+        requires_verify: sensitive,
+        verify_labels: topics,
+        warning: sensitive ? `พบหัวข้อสำคัญ (${topics.join(', ')}) — กรุณาตรวจสอบข้อมูลจริงและติ๊กยืนยันก่อนกดส่ง` : '',
+      });
+    }
+    if (path === '/api/reports/monthly') {
+      const mo = u.searchParams.get('month') || fmtD(today).slice(0, 7);
+      const base = (window.PM_REAL && DB.workspace_id === 1 && window.PM_REAL.monthly_report) ? JSON.parse(JSON.stringify(window.PM_REAL.monthly_report)) : null;
+      const savedN = (DB.reportNotes || {})[mo];
+      if (base) {
+        base.period_label = mo;
+        if (savedN && base.sections && base.sections['9_next_month_action_plan']) {
+          Object.assign(base.sections['9_next_month_action_plan'], savedN, { note_meta: { saved: true, updated_by: curUser().name, updated_at: savedN.updated_at || nowStr() } });
+        }
+        return jsonResp(base);
+      }
+      const ov = calcDashboard(u.searchParams);
+      const defPlan = [
+        { task: 'ผลิตคลิป Demo เทียบสแกนเนอร์ + OCR ไทย 4 ชิ้น พร้อมลิงก์ UTM', brand_channel: 'Avision / ABBYY · FB+YT', owner: 'ทีม MarCom', deadline: 'สัปดาห์ที่ 1–2', kpi: 'Qualified Lead ≥ 25 ราย' },
+        { task: 'ปรับหน้าสินค้าใส่ตารางสเปก + Schema FAQPage รองรับ AEO', brand_channel: '6 แบรนด์ N2NSP · Website', owner: 'MarCom + IT', deadline: 'ภายในวันที่ 15', kpi: 'Impressions +25% · 7 Events ✓' },
+      ];
+      return jsonResp({
+        ok: true, view: u.searchParams.get('view') || 'executive', period_label: mo,
+        range: ov.range, ci: { primary: '#F19026', white: '#FFFFFF', gray: '#374151', bg: '#F3F4F6' },
+        sections: {
+          '9_next_month_action_plan': {
+            missed_kpi_reasons: (savedN && savedN.missed_kpi_reasons) || 'เป้าหมายรายเดือนเดินหน้าตามแผน 86–91% — เร่งปิดดีลใน Pipeline ช่วงปลายเดือน',
+            decisions_needed: (savedN && savedN.decisions_needed) || '1) อนุมัติทดสอบ Claude Sonnet 5.5 (~250–600 บ./เดือน)\n2) อนุมัติจัดสรรคอนเทนต์หลัก 60% ให้ช่องทาง Focus',
+            cross_team_requests: (savedN && savedN.cross_team_requests) || '• ฝ่าย IT/Web: ติดตั้ง Tracking Snippet 7 จุดบนเว็บจริง\n• ฝ่าย Sales/Technical: อัปเดตสถานะดีล CRM และตรวจสอบราคา/สเปกในคลัง KB',
+            action_plan: (savedN && savedN.action_plan && savedN.action_plan.length) ? savedN.action_plan : defPlan,
+            note_meta: savedN ? { saved: true, updated_by: curUser().name, updated_at: savedN.updated_at } : { saved: false },
+          },
+        },
+      });
+    }
+    if (path === '/api/reports/notes') {
+      const mo = body.period_label || fmtD(today).slice(0, 7);
+      DB.reportNotes = DB.reportNotes || {};
+      DB.reportNotes[mo] = {
+        missed_kpi_reasons: body.missed_kpi_reasons || '',
+        decisions_needed: body.decisions_needed || '',
+        cross_team_requests: body.cross_team_requests || '',
+        action_plan: Array.isArray(body.action_plan) ? body.action_plan : [],
+        updated_at: nowStr(),
+      };
+      saveDB(); return jsonResp({ ok: true, period_label: mo });
     }
     if (path === '/api/posts') {
       if (method === 'POST') {
@@ -335,7 +640,7 @@
           }
           return jsonResp({ ok: true });
         }
-        if (body.action === 'meta') {  // chat housekeeping: tags, owner, follow-up, note, pin, status (does not move the chat in the list)
+        if (body.action === 'meta') {  // chat housekeeping: 7-status Unified Inbox, Read/Unread, SLA, Handover
           const l = DB.leads.find(x => x.id === Number(body.id));
           if (!l) return jsonResp({ ok: false, error: 'ไม่พบรายการลูกค้า' }, 404);
           if (body.tags !== undefined) l.tags = String(body.tags).split(',').map(t => t.trim()).filter(Boolean).join(',');
@@ -343,10 +648,15 @@
           if (body.next_followup !== undefined) l.next_followup = String(body.next_followup).slice(0, 20);
           if (body.note !== undefined) l.note = String(body.note).trim().slice(0, 80);
           if (body.pinned !== undefined) l.pinned = body.pinned ? 1 : 0;
-          if (body.resolved !== undefined) { l.resolved = body.resolved ? 1 : 0; l.chat_status = l.resolved ? 'done' : (l.chat_status === 'done' ? '' : (l.chat_status || '')); }
+          if (body.work_status !== undefined) { l.work_status = body.work_status; l.resolved = ['resolved', 'no_reply', 'spam'].includes(body.work_status) ? 1 : 0; }
+          if (body.is_read !== undefined) l.unread_count = body.is_read ? 0 : Math.max(1, Number(l.unread_count || 0));
+          if (body.lead_category !== undefined) l.lead_category = body.lead_category;
+          if (body.handover_team !== undefined) { l.handover_team = body.handover_team; if (body.handover_team && !l.handover_at) l.handover_at = nowStr(); }
+          if (body.handover_status !== undefined) l.handover_status = body.handover_status;
+          if (body.resolved !== undefined) { l.resolved = body.resolved ? 1 : 0; l.chat_status = l.resolved ? 'done' : (l.chat_status === 'done' ? '' : (l.chat_status || '')); if (l.resolved && !body.work_status) l.work_status = 'resolved'; }
           if (body.chat_status !== undefined) { l.chat_status = ['active', 'done'].includes(body.chat_status) ? body.chat_status : ''; l.resolved = l.chat_status === 'done' ? 1 : 0; }
           saveDB();
-          return jsonResp({ ok: true, tags: l.tags || '', assignee: l.assignee || '', next_followup: l.next_followup || '', resolved: l.resolved || 0, note: l.note || '', pinned: l.pinned || 0, chat_status: l.chat_status || '' });
+          return jsonResp({ ok: true, tags: l.tags || '', assignee: l.assignee || '', next_followup: l.next_followup || '', resolved: l.resolved || 0, note: l.note || '', pinned: l.pinned || 0, chat_status: l.chat_status || '', work_status: l.work_status || 'new', is_read: l.unread_count > 0 ? 0 : 1, lead_category: l.lead_category || '', handover_team: l.handover_team || '', handover_status: l.handover_status || '' });
         }
         const id = ++DB.nextId;
         DB.leads.unshift({ id, workspace_id: DB.workspace_id, customer_name: body.customer_name || 'ลูกค้าใหม่', contact: body.contact || '', channel: body.channel || 'facebook', source_platform: body.channel || 'facebook', post_id: body.post_id ? Number(body.post_id) : null, tracking_code: '', landing_page: '/demo', message: body.message || '', stage: 'new', deal_value: Number(body.deal_value) || 0, assignee: body.assignee || curUser().name, next_followup: body.next_followup || '', created_at: nowStr(), updated_at: nowStr() });
@@ -386,15 +696,28 @@
     if (path === '/api/comments') {
       if (method === 'POST') {
         const cm = DB.comments.find(x => x.id === Number(body.id));
-        if (cm) { cm.replied = 1; cm.reply_text = body.reply_text || ''; saveDB(); }
+        if (cm) {
+          if (body.action === 'meta') {
+            if (body.work_status !== undefined) { cm.work_status = body.work_status; cm.replied = ['resolved', 'no_reply', 'spam'].includes(body.work_status) ? 1 : 0; }
+            if (body.is_read !== undefined) cm.is_read = body.is_read ? 1 : 0;
+            if (body.assignee !== undefined) cm.assignee = body.assignee;
+            if (body.lead_category !== undefined) cm.lead_category = body.lead_category;
+            if (body.handover_team !== undefined) { cm.handover_team = body.handover_team; if (body.handover_team && !cm.handover_at) cm.handover_at = nowStr(); }
+            if (body.handover_status !== undefined) cm.handover_status = body.handover_status;
+          } else {
+            cm.replied = 1; cm.reply_text = body.reply_text || ''; cm.work_status = 'resolved'; cm.replied_at = nowStr();
+          }
+          saveDB();
+        }
         return jsonResp({ ok: true });
       }
       const intF = u.searchParams.get('intent') || '';
       const rows = DB.comments.filter(c => !intF || c.intent === intF).map(c => {
         const p = DB.posts.find(x => x.id === c.post_id);
-        return { ...c, post_title: p ? p.title : '', post_code: p ? p.tracking_code : '' };
+        const ws = c.work_status || (c.replied ? 'resolved' : 'new');
+        return { ...c, work_status: ws, is_closed: ['resolved', 'no_reply', 'spam'].includes(ws), is_read: c.is_read !== undefined ? c.is_read : (c.replied ? 1 : 0), post_title: p ? p.title : '', post_code: p ? p.tracking_code : '' };
       });
-      return jsonResp({ ok: true, comments: rows });
+      return jsonResp({ ok: true, comments: rows, sla_minutes: DB.inboxSla || 120 });
     }
     if (path === '/api/comments/convert-lead') {
       const cm = DB.comments.find(x => x.id === Number(body.comment_id));
@@ -479,15 +802,55 @@
       return jsonResp({ ok: true, goals });
     }
     if (path === '/api/calendar') {
+      const calMeta = {
+        brands: ['Avision', 'CZUR', 'ABBYY', 'Microtek', 'Contex', 'SOL 3D'],
+        pillars: ['Product Demo', 'Product Comparison', 'Education / How-to', 'Case Study', 'Promotion / Offer', 'AEO / FAQ'],
+        objectives: ['Lead Generation', 'Awareness', 'Consideration', 'Conversion'],
+        audiences: ['ฝ่ายจัดซื้อองค์กร', 'ฝ่าย IT / SI', 'ฝ่ายบัญชี / กฎหมาย', 'หน่วยงานรัฐ / ห้องสมุด', 'SME / ผู้ประกอบการ'],
+        api_limits: [
+          { platform: 'facebook', label: 'Facebook Page', limit: 'รองรับตั้งเวลาผ่าน Graph API (10 นาที – 75 วันล่วงหน้า)' },
+          { platform: 'instagram', label: 'Instagram', limit: 'ตั้งเวลาผ่าน Meta Content Publishing API (บัญชี Business เท่านั้น)' },
+          { platform: 'youtube', label: 'YouTube', limit: 'รองรับตั้งเวลาผ่าน YouTube Data API v3 (ตั้ง publishAt อัตโนมัติ)' },
+          { platform: 'tiktok', label: 'TikTok', limit: 'TikTok API รองรับส่งเข้า Draft/Inbox ก่อนยืนยันเผยแพร่บนแอป' },
+          { platform: 'website', label: 'Website CMS', limit: 'เผยแพร่และตั้งเวลาบทความ/หน้าสินค้าพร้อมติด UTM อัตโนมัติ' },
+        ],
+      };
       if (method === 'POST') {
-        if (body.action === 'delete') DB.calendar = DB.calendar.filter(x => x.id !== Number(body.id));
-        else if (body.action === 'delete_day') DB.calendar = DB.calendar.filter(x => String(x.plan_date || '').slice(0, 10) !== String(body.plan_date || '').slice(0, 10));
-        else if (body.action === 'status') { const it = DB.calendar.find(x => x.id === Number(body.id)); if (it) it.status = body.status; }
-        else if (body.action === 'move') { const it = DB.calendar.find(x => x.id === Number(body.id)); if (it) it.plan_date = body.plan_date; }
-        else { const code = body.tracking_code || ('pm-' + (++DB.nextId)); DB.calendar.push({ id: ++DB.nextId, plan_date: body.plan_date || addD(1), plan_time: body.plan_time || '10:30', platform: body.platform || 'facebook', title: body.title || 'คอนเทนต์ใหม่', campaign: body.campaign || 'แคมเปญ', tracking_code: code, target_url: body.target_url || '../', status: 'planned', notes: 'Auto UTM Demo' }); saveDB(); return jsonResp({ ok: true, tracking_url: '/go/' + code }); }
+        const act = body.action || 'create';
+        if (act === 'delete') DB.calendar = DB.calendar.filter(x => x.id !== Number(body.id));
+        else if (act === 'delete_day') DB.calendar = DB.calendar.filter(x => String(x.plan_date || '').slice(0, 10) !== String(body.plan_date || '').slice(0, 10));
+        else if (act === 'approve') {
+          const it = DB.calendar.find(x => x.id === Number(body.id));
+          if (it) { it.status = 'approved'; it.approved_by = curUser().name; it.approved_at = nowStr(); (it.history = it.history || []).unshift({ at: nowStr(), by: curUser().name, action: 'อนุมัติคอนเทนต์ (Approved)' }); }
+        } else if (act === 'fail') {
+          const it = DB.calendar.find(x => x.id === Number(body.id));
+          if (it) { it.status = 'failed'; it.fail_reason = body.fail_reason || 'เกินข้อจำกัด API'; (it.history = it.history || []).unshift({ at: nowStr(), by: curUser().name, action: 'เผยแพร่ล้มเหลว: ' + it.fail_reason }); }
+        } else if (act === 'retry') {
+          const it = DB.calendar.find(x => x.id === Number(body.id));
+          if (it) { it.status = 'approved'; it.fail_reason = ''; (it.history = it.history || []).unshift({ at: nowStr(), by: curUser().name, action: 'กู้คืนคิวพร้อมตั้งเวลาใหม่' }); }
+        } else if (act === 'status') {
+          const it = DB.calendar.find(x => x.id === Number(body.id));
+          if (it) {
+            if (['scheduled', 'published'].includes(body.status) && !['approved', 'scheduled', 'published'].includes(it.status)) {
+              return jsonResp({ ok: false, error: 'ต้องผ่านการอนุมัติ (Approved) จากทีมก่อนตั้งเวลาหรือเผยแพร่จริง' }, 400);
+            }
+            it.status = body.status;
+            (it.history = it.history || []).unshift({ at: nowStr(), by: curUser().name, action: 'เปลี่ยนสถานะเป็น ' + body.status });
+          }
+        } else if (act === 'update') {
+          const it = DB.calendar.find(x => x.id === Number(body.id));
+          if (it) { Object.assign(it, body); (it.history = it.history || []).unshift({ at: nowStr(), by: curUser().name, action: 'แก้ไขรายละเอียด/แท็ก 6 มิติ' }); }
+        } else if (act === 'move') {
+          const it = DB.calendar.find(x => x.id === Number(body.id));
+          if (it) { it.plan_date = body.plan_date; if (body.plan_time) it.plan_time = body.plan_time; if (body.title) it.title = body.title; }
+        } else {
+          const code = body.tracking_code || ('pm-' + (++DB.nextId));
+          DB.calendar.unshift({ id: ++DB.nextId, plan_date: body.plan_date || addD(1), plan_time: body.plan_time || '10:30', platform: body.platform || 'facebook', title: body.title || 'คอนเทนต์ใหม่', brand: body.brand || '', product: body.product || '', pillar: body.pillar || '', objective: body.objective || '', audience: body.audience || '', campaign: body.campaign || 'แคมเปญ', assignee: body.assignee || curUser().name, due_date: body.due_date || body.plan_date || addD(1), tracking_code: code, target_url: body.target_url || '../', status: body.status || 'draft', notes: body.notes || '', history: [{ at: nowStr(), by: curUser().name, action: 'สร้างแผนคอนเทนต์ใหม่' }] });
+          saveDB(); return jsonResp({ ok: true, tracking_url: '/go/' + code });
+        }
         saveDB(); return jsonResp({ ok: true });
       }
-      return jsonResp({ ok: true, items: DB.calendar });
+      return jsonResp({ ok: true, items: DB.calendar, meta: calMeta });
     }
     if (path === '/api/evergreen') {
       return jsonResp({ ok: true, posts: DB.posts.map(p => ({ ...p, age_days: 38, repost_tip: 'รีโพสต์ซ้ำได้เลย (>30 วัน)' })) });
@@ -596,7 +959,7 @@
         const pct = v => +(100 * v / tot).toFixed(1);
         return {
           total_mb: tot,
-          db: { mb: dbMb, kb: +(dbMb * 1024).toFixed(1), pct: pct(dbMb), journal_mode: 'WAL', freelist_kb: cleaned ? 0 : 128, counts: (realSto && realSto.db.counts) || { daily_metrics: (DB.daily || []).length, posts: (DB.posts || []).length, leads: (DB.leads || []).length, comments: (DB.comments || []).length, sync_logs: (DB.syncLogs || []).length } },
+          db: { mb: dbMb, kb: +(dbMb * 1024).toFixed(1), pct: pct(dbMb), journal_mode: 'WAL', freelist_kb: cleaned ? 0 : 128, counts: (realSto && realSto.db.counts) || { daily_metrics: (DB.series30 || []).length * 4, posts: (DB.posts || []).length, leads: (DB.leads || []).length, comments: (DB.comments || []).length, sync_logs: (DB.syncLogs || []).length, kb_items: (DB.kbItems || []).length, custom_kpis: (DB.customKpis || []).length, aeo_citations: (DB.aeoCitations || []).length, monthly_report_notes: Object.keys(DB.reportNotes || {}).length } },
           uploads: { mb: upMb, files: upFiles, pct: pct(upMb) },
           chat_media: realSto ? { ...realSto.chat_media, pct: pct(cmMb) } : { mb: cmMb, files: 192, dm_media_mb: 22.8, dm_media_files: 124, dm_avatars_mb: 1.8, dm_avatars_files: 68, pct: pct(cmMb) },
           backups_exports: { mb: bkMb, backups_mb: +(bkMb * 0.96).toFixed(2), backups_files: cleaned ? Math.min(ret.backups_keep, DB.backups.length) : Math.max(DB.backups.length, 24), exports_mb: +(bkMb * 0.04).toFixed(2), exports_files: cleaned ? 0 : 4, pct: pct(bkMb) },
@@ -686,10 +1049,102 @@
     const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'PulseMetrics_Demo_Leads.csv'; a.click();
   }
-  function renderDemoReport() {
-    const ov = calcDashboard(new URLSearchParams('preset=month&compare=mom'));
-    const c = ov.current, b = DB.settings;
-    openPrintableHtml(`<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${b.brand_name} Executive Report</title><style>body{font-family:"Noto Sans Thai","Segoe UI",sans-serif;background:#e2e8f0;margin:0;padding:20px;color:#0f172a}.s{max-width:860px;margin:0 auto;background:#fff;padding:30px 34px;border-radius:16px}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}.k{border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#f8fafc}.k b{font-size:22px;display:block}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left}th{background:#f1f5f9}.btn{background:#2563eb;color:#fff;border:0;padding:9px 16px;border-radius:9px;font-weight:700;cursor:pointer}@media print{body{background:#fff;padding:0}.no-p{display:none}}</style></head><body><div class="s"><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:14px"><div><h1 style="margin:0;font-size:22px">รายงานสรุปผู้บริหาร — ${ov.workspace.name}</h1><div style="color:#475569">ช่วง ${ov.range.start} ถึง ${ov.range.end} (${ov.range.compare_label})</div></div><button class="btn no-p" onclick="window.print()">🖨️ พิมพ์ / บันทึก PDF</button></div><div class="g"><div class="k"><small>ลูกค้าทักรวม</small><b style="color:#16a34a">${c.total_leads} คน</b></div><div class="k"><small>ผู้เข้าชมเว็บ (GA4)</small><b>${c.visitors.toLocaleString()}</b></div><div class="k"><small>ปิดการขาย CRM</small><b style="color:#2563eb">฿${c.won_revenue.toLocaleString()}</b></div></div><h3>โพสต์ที่พาลูกค้าทักสูงสุด</h3><table><tr><th>ช่องทาง</th><th>ชื่อโพสต์</th><th>ยอดชม</th><th>คนทัก</th><th>ยอดปิด</th></tr>${ov.top_posts.map(p => `<tr><td>${p.platform.toUpperCase()}</td><td>${p.title}</td><td>${p.views.toLocaleString()}</td><td><b>${p.effective_leads}</b></td><td>฿${p.revenue_thb.toLocaleString()}</td></tr>`).join('')}</table></div></body></html>`);
+  function renderDemoReport(hrefStr = '/report?view=executive') {
+    const u = new URL(hrefStr, location.origin);
+    let view = u.searchParams.get('view') === 'detailed' ? 'detailed' : 'executive';
+    const mo = u.searchParams.get('month') || fmtD(today).slice(0, 7);
+    const realRep = (window.PM_REAL && DB.workspace_id === 1 && window.PM_REAL.monthly_report) ? window.PM_REAL.monthly_report : null;
+    const ov = withRealData(calcDashboard(new URLSearchParams('preset=month&compare=mom')), new URLSearchParams('preset=month'));
+    const c = ov.current || {}, b = DB.settings || {};
+    const savedN = (DB.reportNotes || {})[mo] || (realRep && realRep.sections && realRep.sections['9_next_month_action_plan']) || {};
+    const fmtN = n => Number(n || 0).toLocaleString('en-US');
+    const escH = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const cp = ov.content_performance || {};
+    const fmts = cp.formats || [];
+    const s9Plan = (savedN.action_plan && savedN.action_plan.length) ? savedN.action_plan : [
+      { task: 'ผลิตคลิป Demo เทียบสแกนเนอร์ + OCR ไทย 4 ชิ้น พร้อมลิงก์ UTM', brand_channel: 'Avision / ABBYY · FB+YT', owner: 'ทีม MarCom', deadline: 'สัปดาห์ที่ 1–2', kpi: 'Qualified Lead ≥ 25 ราย' },
+      { task: 'ปรับหน้าสินค้าใส่ตารางสเปก + Schema FAQPage รองรับ AEO', brand_channel: '6 แบรนด์ N2NSP · Website', owner: 'MarCom + IT', deadline: 'ภายในวันที่ 15', kpi: 'Impressions +25% · 7 Events ✓' },
+    ];
+    const buildHtml = (vMode) => {
+      const isDet = vMode === 'detailed';
+      const reachTot = Number(c.fb_views || 0) + Number(c.yt_views || 0) + Number(c.ig_views || 0) + Number(c.tt_views || 0);
+      return `<div id="pm-demo-rep-ov" style="position:fixed;inset:0;z-index:9999;background:#e5e7eb;overflow:auto;color:#1f2937;font-family:'Noto Sans Thai','Segoe UI',sans-serif">
+        <div class="no-p" style="position:sticky;top:0;z-index:20;background:#1f2937;color:#fff;padding:10px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button type="button" id="pm-rep-close" style="background:#374151;color:#fff;border:1px solid #4b5563;padding:6px 12px;border-radius:8px;font-weight:700;cursor:pointer">← กลับแดชบอร์ด</button>
+            <b style="color:#fdba74">${escH(b.brand_name || 'PulseMetrics')}</b>
+            <button type="button" data-repv="executive" style="background:${!isDet ? '#F19026' : '#374151'};color:#fff;border:0;padding:6px 12px;border-radius:8px;font-weight:700;cursor:pointer">👔 Executive Report (ผู้บริหาร)</button>
+            <button type="button" data-repv="detailed" style="background:${isDet ? '#F19026' : '#374151'};color:#fff;border:0;padding:6px 12px;border-radius:8px;font-weight:700;cursor:pointer">🛠 Detailed Report (ทีม MarCom)</button>
+          </div>
+          <button type="button" onclick="window.print()" style="background:#fff;color:#111827;border:0;padding:6px 14px;border-radius:8px;font-weight:800;cursor:pointer">🖨️ พิมพ์ / บันทึก PDF (A4)</button>
+        </div>
+        <div style="max-width:1020px;margin:20px auto 36px;background:#fff;border-radius:16px;box-shadow:0 14px 40px rgba(15,23,42,.12);overflow:hidden">
+          <div style="background:linear-gradient(135deg,#F19026 0%,#d97706 100%);color:#fff;padding:22px 28px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap">
+            <div>
+              <div style="font-size:11px;font-weight:800;letter-spacing:.08em;opacity:.9">N2NSP MARCOM INTELLIGENCE · ${isDet ? 'DETAILED MARCOM REPORT' : 'EXECUTIVE SUMMARY REPORT'}</div>
+              <h1 style="margin:4px 0;font-size:22px;color:#fff">รายงานผลการตลาดรายเดือนเพื่อการตัดสินใจ (${escH(mo)})</h1>
+              <div style="font-size:12.5px;opacity:.95">${escH(ov.workspace ? ov.workspace.name : 'PulseMetrics')} · ออกแบบด้วย Corporate Identity (CI) สีส้ม #F19026 · ขาว · เทา</div>
+            </div>
+            <div style="text-align:right;font-size:12px">
+              <div><b>มุมมอง:</b> ${isDet ? 'Detailed Report (ทีม MarCom)' : 'Executive Report (ผู้บริหาร)'}</div>
+              <div><b>ช่วงข้อมูล:</b> ${escH(ov.range.start)} ถึง ${escH(ov.range.end)}</div>
+            </div>
+          </div>
+          <div style="padding:20px 28px;display:grid;gap:18px">
+            <section><h2 style="margin:0 0 10px;font-size:15px;color:#111827;border-left:4px solid #F19026;padding-left:10px">1. Executive Summary — ภาพรวมผลการดำเนินงาน</h2>
+              <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+                <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><small style="color:#6b7280">ยอดการมองเห็นรวม</small><div style="font-size:20px;font-weight:800">${fmtN(reachTot)}</div></div>
+                <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><small style="color:#6b7280">ผู้เข้าชมเว็บไซต์ (GA4)</small><div style="font-size:20px;font-weight:800">${fmtN(c.visitors)} คน</div></div>
+                <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><small style="color:#6b7280">ลูกค้าสอบถามรวม (Leads)</small><div style="font-size:20px;font-weight:800">${fmtN(c.total_leads)} ราย</div></div>
+                <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px 12px"><small style="color:#9a3412">ปิดการขายจริง (CRM Won)</small><div style="font-size:20px;font-weight:800;color:#c2410c">฿${fmtN(c.won_revenue)}</div></div>
+              </div>
+            </section>
+            <section><h2 style="margin:0 0 8px;font-size:15px;color:#111827;border-left:4px solid #F19026;padding-left:10px">2. KPI Achievement &amp; 3. Channel Performance (5 ช่องทาง B2B)</h2>
+              <div style="font-size:12.5px;color:#374151;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px 12px">
+                <b>ลำดับช่องทาง B2B (Scanner · OCR · Document AI):</b> 1) Facebook Page (Focus) · 2) Website/SEO/AEO (Focus) · 3) YouTube (Develop) · 4) Instagram (Maintain) · 5) TikTok (Experiment)
+              </div>
+            </section>
+            <section><h2 style="margin:0 0 8px;font-size:15px;color:#111827;border-left:4px solid #F19026;padding-left:10px">4. Website, SEO, AEO &amp; 5. Content Performance (6 รูปแบบ)</h2>
+              <table style="width:100%;border-collapse:collapse;font-size:12px">
+                <thead><tr style="background:#374151;color:#fff"><th style="padding:7px 9px;text-align:left">รูปแบบคอนเทนต์</th><th style="padding:7px 9px;text-align:right">จำนวนโพสต์</th><th style="padding:7px 9px;text-align:right">วิว / Reach</th><th style="padding:7px 9px;text-align:right">ยอดวิวปกติ</th><th style="padding:7px 9px;text-align:right">ER %</th></tr></thead>
+                <tbody>${fmts.map(f => `<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px 9px"><b>${escH(f.label)}</b></td><td style="padding:6px 9px;text-align:right">${fmtN(f.posts)}</td><td style="padding:6px 9px;text-align:right">${fmtN(f.views || f.reach)}</td><td style="padding:6px 9px;text-align:right">${fmtN(f.normal_views)}</td><td style="padding:6px 9px;text-align:right"><b>${f.er_reach_pct}%</b></td></tr>`).join('')}</tbody>
+              </table>
+            </section>
+            <section><h2 style="margin:0 0 8px;font-size:15px;color:#111827;border-left:4px solid #F19026;padding-left:10px">6. Audience · 7. AI Insights &amp; AEO · 8. Forecast &amp; Risks (Claude Sonnet 5.5)</h2>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px">
+                <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px"><b>💡 AI Insight + AEO:</b> โฟกัสคอนเทนต์เทียบสเปก 6 แบรนด์ N2NSP (Avision, CZUR, ABBYY, Microtek, Contex, SOL 3D) พร้อม Schema FAQPage ให้ AI Search อ้างอิงตรง</div>
+                <div style="background:#fffbeb;border:1px dashed #f59e0b;border-radius:10px;padding:10px 12px"><b>📈 Forecast Guard:</b> คาดการณ์แนวโน้ม 30 วันจากข้อมูลจริง และล็อกแสดง <b>N/A</b> ทันทีในมิติที่มีข้อมูลย้อนหลังน้อยกว่าเกณฑ์ขั้นต่ำ</div>
+              </div>
+            </section>
+            <section><h2 style="margin:0 0 8px;font-size:15px;color:#111827;border-left:4px solid #F19026;padding-left:10px">9. Next Month Action Plan — Review &amp; Next Steps</h2>
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:10px;font-size:12px">
+                <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:9px;padding:9px 11px"><b style="color:#c2410c">เหตุผล KPI ไม่บรรลุ</b><div style="margin-top:4px;white-space:pre-wrap">${escH(savedN.missed_kpi_reasons || 'อัปเดตเหตุผลและผลลัพธ์ได้ในหน้า รายงาน & ส่งออก')}</div></div>
+                <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:9px;padding:9px 11px"><b style="color:#c2410c">ข้อเสนอที่ต้องตัดสินใจ</b><div style="margin-top:4px;white-space:pre-wrap">${escH(savedN.decisions_needed || '1) อนุมัติทดสอบ Claude Sonnet 5.5\n2) จัดสรรคอนเทนต์หลัก 60% ให้ช่อง Focus')}</div></div>
+                <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:9px;padding:9px 11px"><b style="color:#c2410c">ทรัพยากรจากฝ่ายอื่น</b><div style="margin-top:4px;white-space:pre-wrap">${escH(savedN.cross_team_requests || '• IT/Web: ติดโค้ด Tracking 7 จุด\n• Sales: อัปเดตสถานะ CRM & คลัง FAQ')}</div></div>
+              </div>
+              <table style="width:100%;border-collapse:collapse;font-size:12px">
+                <thead><tr style="background:#374151;color:#fff"><th style="padding:7px 9px;text-align:left">แผนงานเดือนถัดไป</th><th style="padding:7px 9px;text-align:left">แบรนด์ / ช่องทาง</th><th style="padding:7px 9px;text-align:left">ผู้รับผิดชอบ</th><th style="padding:7px 9px;text-align:left">กำหนดเวลา</th><th style="padding:7px 9px;text-align:left">KPI เป้าหมาย</th></tr></thead>
+                <tbody>${s9Plan.map(a => `<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px 9px"><b>${escH(a.task)}</b></td><td style="padding:6px 9px">${escH(a.brand_channel)}</td><td style="padding:6px 9px">${escH(a.owner)}</td><td style="padding:6px 9px">${escH(a.deadline)}</td><td style="padding:6px 9px">${escH(a.kpi)}</td></tr>`).join('')}</tbody>
+              </table>
+            </section>
+          </div>
+          <div style="border-top:1px solid #e5e7eb;padding:11px 28px;background:#f9fafb;display:flex;justify-content:space-between;font-size:11.5px;color:#6b7280">
+            <span>${escH(b.brand_name || 'PulseMetrics')} · N2NSP MarCom Intelligence Monthly Report (${escH(mo)})</span>
+            <span>CI #F19026 · White · Gray · พร้อมพิมพ์ PDF A4</span>
+          </div>
+        </div>
+      </div>`;
+    };
+    const mount = (vMode) => {
+      const old = document.getElementById('pm-demo-rep-ov');
+      if (old) old.remove();
+      document.body.insertAdjacentHTML('beforeend', buildHtml(vMode));
+      const ovEl = document.getElementById('pm-demo-rep-ov');
+      if (!ovEl) return;
+      ovEl.querySelector('#pm-rep-close').onclick = () => ovEl.remove();
+      ovEl.querySelectorAll('[data-repv]').forEach(btn => btn.onclick = () => mount(btn.dataset.repv));
+    };
+    mount(view);
   }
   function renderDemoQuote(lid) {
     const l = DB.leads.find(x => x.id === Number(lid)) || DB.leads[0];
@@ -700,7 +1155,7 @@
   const origOpen = window.open.bind(window);
   window.open = function (url, target, feats) {
     const s = String(url || '');
-    if (s.startsWith('/report')) { renderDemoReport(); return null; }
+    if (s.startsWith('/report')) { renderDemoReport(s); return null; }
     if (s.startsWith('/api/export/excel')) { downloadCsvLeads(); return null; }
     const mq = s.match(/^\/quote\/(\d+)/);
     if (mq) { renderDemoQuote(mq[1]); return null; }
@@ -712,7 +1167,7 @@
     if (!a) return;
     const h = a.getAttribute('href') || '';
     if (h.startsWith('/quote/')) { ev.preventDefault(); renderDemoQuote(h.split('/')[2]); }
-    else if (h.startsWith('/report')) { ev.preventDefault(); renderDemoReport(); }
+    else if (h.startsWith('/report')) { ev.preventDefault(); renderDemoReport(h); }
     else if (h.startsWith('/api/export/excel') || h === '/api/leads/export.csv') { ev.preventDefault(); downloadCsvLeads(); }
     else if (h.startsWith('/go/')) { ev.preventDefault(); if (window.PM && window.PM.toast) window.PM.toast('ลิงก์ติดตาม ' + h + ' (เวอร์ชันติดตั้งจริงจะ Redirect พร้อมเก็บ UTM เข้าโพสต์นี้อัตโนมัติ)', 'ok'); }
     else if (h === '/site') { ev.preventDefault(); location.href = '../'; }

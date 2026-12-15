@@ -142,7 +142,6 @@ const GROUPS = [
   ['ภาพรวม & วิเคราะห์', [
     ['home', 'home', 'แดชบอร์ดหลัก', 'dashboard'],
     ['stats', 'chart', 'สถิติ & วิเคราะห์', 'dashboard'],
-    ['reports', 'file', 'รายงาน & ส่งออก', 'exports'],
   ]],
   ['คอนเทนต์ & แคมเปญ', [
     ['marketing', 'megaphone', 'การตลาด & กลยุทธ์', 'strategy'],
@@ -165,7 +164,7 @@ let prefs = {
   theme:'dark', font:'noto', size:'md', density:'normal', accent:'',
   mini:false, rail_pin:false, sub_open:true, focus:false, dock_mini:true, nav_pill:true, theme_ripple:true, card_land:true, fx_mouse:true,
   brandTitle:'PulseMetrics', sb_v1:1,
-  rangePreset:'month', rangeCompare:'auto', rangeStart:'', rangeEnd:'',
+  rangePreset:'month', rangeCompare:'auto', rangeStart:'', rangeEnd:'', rangeCmpStart:'', rangeCmpEnd:'',
   postSub:'cal', postFold:false, calView:'week', stTab:'overview', stPf:'', mkPlat:'', mkSub:'captions',
   setSub:'hub', webSub:'overview', webMetric:'visitors',
   crmView:'kanban', homeSub:'overview', homeHide:{},
@@ -195,7 +194,8 @@ const APP = {
   web: null, webKey: '', webQuery: '',
   ws: null, syncLogs: [], dataDir: '',
   posts: [], calendar: [], evergreen: [],
-  leads: [], leadPosts: [], leadSummary: {total:0,new:0,talking:0,won:0,won_thb:0,pipeline_thb:0},
+  leads: [], leadPosts: [], leadSummary: {total:0,new:0,open:0,unread:0,overdue:0,talking:0,won:0,won_thb:0,pipeline_thb:0},
+  inboxSla: 120,
   leadQ: '', leadStage: '', leadCh: '',
   dmSelId: 0, dmNotes: {}, dmCh: '', dmQ: '',
   comments: [], quickReplies: [], commentIntent: '', commentSelId: 0,
@@ -251,6 +251,9 @@ function rangeQuery(){
   const p = new URLSearchParams({preset: prefs.rangePreset || 'month', compare: prefs.rangeCompare || 'auto'});
   if (prefs.rangePreset === 'custom' && prefs.rangeStart && prefs.rangeEnd) {
     p.set('start', prefs.rangeStart); p.set('end', prefs.rangeEnd);
+  }
+  if (prefs.rangeCompare === 'custom' && prefs.rangeCmpStart && prefs.rangeCmpEnd) {
+    p.set('cmp_start', prefs.rangeCmpStart); p.set('cmp_end', prefs.rangeCmpEnd);
   }
   return p.toString();
 }
@@ -664,10 +667,22 @@ function navFavorites(map){
   return fav.concat(learned.slice(0, Math.max(0, NAV_MAX - fav.length)));
 }
 
+const _CLOSED_WS = new Set(['resolved', 'no_reply', 'spam']);
+function _isOpenCmt(c){
+  if (!c) return false;
+  if (c.is_closed !== undefined) return !c.is_closed;
+  if (c.work_status) return !_CLOSED_WS.has(String(c.work_status));
+  return !c.replied;
+}
+function _openDmCnt(){
+  if (APP.leadSummary && APP.leadSummary.open !== undefined) return Number(APP.leadSummary.open || 0);
+  if (APP.leads && APP.leads.length) return APP.leads.filter(l => !(l.is_closed || _CLOSED_WS.has(String(l.work_status||'')) || l.resolved)).length;
+  return Number((APP.leadSummary && APP.leadSummary.new) || 0);
+}
 function badgeOf(k){
-  if (k === 'dm') { const n = Number((APP.leadSummary && APP.leadSummary.new) || 0); return n ? String(n) : ''; }
-  if (k === 'inbox') { const n = APP.comments.filter(c => !c.replied).length; return n ? String(n) : ''; }
-  if (k === 'crm') { const n = Number((APP.leadSummary && APP.leadSummary.new) || 0); return n ? String(n) : ''; }
+  if (k === 'dm') { const n = _openDmCnt(); return n ? String(n) : ''; }
+  if (k === 'inbox') { const n = APP.comments.filter(_isOpenCmt).length; return n ? String(n) : ''; }
+  if (k === 'crm') { const n = _openDmCnt(); return n ? String(n) : ''; }
   if (k === 'feedback') { const n = Number((APP.fbSummary && APP.fbSummary.new) || 0); return n ? String(n) : ''; }
   return '';
 }
@@ -683,10 +698,10 @@ function navGrpState(){ try { return JSON.parse(localStorage.getItem(NAV_GRP) ||
 const PAGE_SUB = {
   home:'สรุปช่อง สิ่งที่ต้องทำ และโพสต์ถัดไป ในหน้าเดียว',
   stats:'เทียบยอดวิวปกติ · แนวโน้ม · ทดลอง A/B',
-  marketing:'แคปชันได้ผล · คลังฮุกปัง',
+  marketing:'Funnel 6 ขั้น · Custom KPI · AI แนะนำเป้า · คลังฮุกปัง',
   goal:'เกณฑ์เปิดสร้างรายได้ · เป้ารายเดือน',
   post:'TikTok + FB + YT + IG & ตารางคิว',
-  dm:'DM สปอนเซอร์ · เรทการ์ด · ใบเสนอราคา',
+  dm:'แชทลูกค้า B2B · ส่งต่อ Sales/Technical · ใบเสนอราคา',
   inbox:'ทุกแพลตฟอร์ม · ขุดไอเดีย · แฟนคลับ VIP',
 };
 const CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
@@ -848,18 +863,27 @@ function renderNav(){
 }
 
 function getSubNavModel(tabKey = curTab){
-  const openCm = APP.comments.filter(c => !c.replied).length;
-  const newDm = Number((APP.leadSummary && APP.leadSummary.new) || 0);
+  const openCm = APP.comments.filter(_isOpenCmt).length;
+  const newDm = _openDmCnt();
   const allDm = (APP.leads || []).length;
   const st = window.PM_SUB_STATE || {};
   const one = (title, items) => ({title, sub:'', sections:[{label:'', items}]});
-  if (tabKey === 'stats') { const t = ['overview','report','clips'].includes(prefs.stTab) ? prefs.stTab : 'overview'; return one('สถิติ & วิเคราะห์', [
-    ['overview','chart','ภาพรวมช่อง'],
-    ['report','sparkles','แผนจาก Claude'], ['clips','file','รายชื่อคลิปทั้งหมด'],
-  ].map(([id, ic, label]) => ({id:'stats:' + id, ic, label, on:t === id}))); }
-  if (tabKey === 'marketing') { const t = (prefs.mkView === 'tool' && prefs.mkSub === 'swipe') ? 'swipe' : '', plat = !t; return one('การตลาด & กลยุทธ์', [
+  if (tabKey === 'stats') {
+    const valid = ['overview','formats','website','report','clips','export'];
+    const t = valid.includes(prefs.stTab) ? prefs.stTab : 'overview';
+    const items = [
+      ['overview','chart','ภาพรวม & เทียบช่วง'],
+      ['formats','grid','รูปแบบคอนเทนต์ (6 แบบ)'],
+      ['website','globe','เว็บไซต์, SEO & AEO'],
+      ['report','sparkles','แผนกลยุทธ์'],
+      ['clips','file','รายชื่อโพสต์ทั้งหมด'],
+    ];
+    return one('สถิติ & วิเคราะห์', items.map(([id, ic, label]) => ({id:'stats:' + id, ic, label, on:t === id})));
+  }
+  if (tabKey === 'marketing') { const t = (prefs.mkView === 'tool' && (prefs.mkSub === 'swipe' || prefs.mkSub === 'funnel')) ? prefs.mkSub : '', plat = !t; return one('การตลาด & กลยุทธ์', [
     ['mkp:','globe','ภาพรวมแพลตฟอร์ม', plat],
-    ['mk:swipe','flame','คลังฮุก & ชื่อปัง', !plat && t === 'swipe'],
+    ['mk:funnel','target','Funnel & เป้าหมาย KPI', t === 'funnel'],
+    ['mk:swipe','flame','คลังฮุก & ชื่อปัง', t === 'swipe'],
   ].map(([id, ic, label, on]) => ({id, ic, label, on}))); }
   // settings: no side sub-menu; the card hub (suite_ops.js HUB) is the menu, 'ตั้งค่า' in the rail returns to it
   if (false) return {
@@ -912,6 +936,7 @@ function renderWsTabs(map){
 }
 
 function nav(tab, pushHist=true){
+  if (tab === 'reports') { prefs.stTab = 'export'; savePrefs(); tab = 'stats'; }
   const map = getItemsMap();
   if (!map[tab]) tab = defaultTab(map);
   const changed = curTab !== tab;
@@ -929,14 +954,16 @@ function nav(tab, pushHist=true){
 
 function renderBell(map){
   const items = [];
-  const ic = APP.comments.filter(c => !c.replied).length;
-  const nl = Number((APP.leadSummary && APP.leadSummary.new) || 0);
+  const ic = APP.comments.filter(_isOpenCmt).length;
+  const nl = _openDmCnt();
   const nf = Number((APP.fbSummary && APP.fbSummary.new) || 0);
-  const sla = APP.leads.filter(l => l.sla_overdue).length;
+  const slaDm = APP.leads.filter(l => l.sla_overdue).length;
+  const slaCm = APP.comments.filter(c => c.sla_overdue).length;
   const dmKey = map.dm ? 'dm' : (map.crm ? 'crm' : '');
-  if (sla && dmKey) items.push([dmKey,'bad',`มีลูกค้าทักใหม่เกิน 4 ชม. ยังไม่ได้ตอบ ${sla} ราย (SLA)`]);
-  if (nl && dmKey) items.push([dmKey,'warn',`แชท & ติดต่องานใหม่รอตอบ ${nl} ราย`]);
-  if (ic && map.inbox) items.push(['inbox','ac',`คอมเมนต์ที่ยังไม่ได้ตอบ ${ic} รายการ`]);
+  if (slaDm && dmKey) items.push([dmKey,'bad',`แชทเกิน SLA ยังไม่ได้ตอบ ${slaDm} ราย`]);
+  if (slaCm && map.inbox) items.push(['inbox','bad',`คอมเมนต์เกิน SLA ยังไม่ได้ตอบ ${slaCm} รายการ`]);
+  if (nl && dmKey) items.push([dmKey,'warn',`แชท & งานค้างรอจัดการ ${nl} ราย`]);
+  if (ic && map.inbox) items.push(['inbox','ac',`คอมเมนต์งานค้างรอจัดการ ${ic} รายการ`]);
   if (nf && map.feedback) items.push(['feedback','ac',`ฟีดแบคลูกค้าใหม่ ${nf} รายการ`]);
   if (!APP.requireLogin && map.settings) items.push(['settings','warn','Login Gate ยังปิดอยู่ — แนะนำเปิดก่อนใช้งานจริง']);
   $('bell-n').textContent = items.length;
@@ -1109,8 +1136,8 @@ function renderStatusBar(){
   const licStatus = (APP.license && APP.license.status === 'verified') ? 'ลิขสิทธิ์แท้ ✓' : 'โหมดทดลอง';
   const map = getItemsMap();
   const quickBtns = [
-    map.dm ? `<button type="button" class="sb-it" data-nav="dm">แชท &amp; ติดต่องาน ${Number((APP.leadSummary && APP.leadSummary.new) || 0)}</button>` : '',
-    map.inbox ? `<button type="button" class="sb-it" data-nav="inbox">คอมเมนต์รอตอบ ${APP.comments.filter(c=>!c.replied).length}</button>` : '',
+    map.dm ? `<button type="button" class="sb-it" data-nav="dm">แชท &amp; CRM งานค้าง ${_openDmCnt()}</button>` : '',
+    map.inbox ? `<button type="button" class="sb-it" data-nav="inbox">คอมเมนต์งานค้าง ${APP.comments.filter(_isOpenCmt).length}</button>` : '',
     map.reports ? `<button type="button" class="sb-it" data-nav="reports">รายงาน &amp; ส่งออก</button>` : '',
   ].filter(Boolean).join('');
   $('mailStatusBar').innerHTML = `
@@ -1135,10 +1162,27 @@ function renderProfBtn(){
 }
 function renderProfile(){
   const me = APP.me || {}, ws = (APP.workspaces || []).find(w => w.id === me.workspace_id);
+  const focOn = !!prefs.focus;
+  const focTip = focOn
+    ? 'โหมดโฟกัสเปิดอยู่ (ซ่อนจุดแจ้งเตือนบนแถบเมนูซ้ายแล้ว) — คลิกเพื่อกลับมาแสดงป้ายแจ้งเตือน'
+    : 'โหมดโฟกัสปิดอยู่ (กำลังแสดงป้ายแจ้งเตือนบนแถบเมนูซ้าย) — คลิกเพื่อซ่อนป้ายแจ้งเตือน';
   $('profpanel').innerHTML = `<div class="pf-hd"><b>${E(me.name || '—')}</b><small>${E(me.email || '')}</small>
       <div class="pf-chips"><span class="chip ac">${E(ROLE_TH[me.role] || me.role || '')}</span>${ws ? `<span class="chip">${E(ws.name)}</span>` : ''}</div></div>
     <button type="button" class="pf-it" id="pf-me">${svg('users')} ข้อมูลของฉัน</button>
+    <button type="button" class="pf-it" id="pf-th">${svg('palette')} ธีมมืด / สว่าง (Alt+T)</button>
+    <button type="button" class="pf-it" id="pf-focus" title="${E(focTip)}" aria-pressed="${focOn?'true':'false'}" style="justify-content:space-between;gap:8px">
+      <span style="display:inline-flex;align-items:center;gap:8px">${svg(focOn ? 'eye-off' : 'eye')} <span>ป้ายแจ้งเตือน (Focus Mode)</span></span>
+      <span class="chip ${focOn?'warn':'ok'}" style="font-size:11px;padding:2px 8px">${focOn ? 'ซ่อนอยู่' : 'แสดงอยู่'}</span>
+    </button>
     ${(APP.requireLogin || window.lockPulsePrivate) ? `<button type="button" class="pf-it out" id="pf-out">${svg('logout')} ออกจากระบบ</button>` : ''}`;
+  $('pf-th').onclick = () => togglePop('thpanel', renderThemePanel);
+  $('pf-focus').onclick = e => {
+    e.stopPropagation();
+    prefs.focus = !prefs.focus;
+    applyPrefs();
+    renderProfile();
+    toast(prefs.focus ? 'ซ่อนป้ายแจ้งเตือนบนเมนูซ้ายแล้ว (Eye Off)' : 'กลับมาแสดงป้ายแจ้งเตือนบนเมนูซ้ายแล้ว (Eye)', 'ok');
+  };
   $('pf-me').onclick = () => {
     closePops();
     openModal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">ข้อมูลของฉัน</b><button type="button" class="ghost" id="pf-x" style="padding:3px 10px">ปิด</button></div>
