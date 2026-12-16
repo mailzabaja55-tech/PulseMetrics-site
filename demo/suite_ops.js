@@ -28,12 +28,22 @@ async function loadLeads(force=false){
       APP.leadPosts = r.posts || [];
       APP.leadSummary = r.summary || APP.leadSummary;
       if (r.sla_minutes) APP.inboxSla = Number(r.sla_minutes);
+      if (typeof r.courtesy_guard === 'boolean') APP.courtesyGuard = r.courtesy_guard;
     }
     APP.loaded.leads = true;
   } finally {
     APP.loading.leads = false;
     if (getCurTab() === 'crm' || getCurTab() === 'dm') { renderNav(); renderPage(); }
   }
+}
+
+function _leadsStableSig(arr){
+  return JSON.stringify((arr || []).map(x => [
+    x.id, x.customer_name, x.channel, x.message, x.updated_at, x.work_status, x.resolved,
+    x.unread_count, x.is_read, x.sla_overdue, x.assignee, x.lead_category, x.handover_team,
+    x.handover_status, x.pinned, x.note, x.stage, x.deal_value, x.notes_count,
+    (x.thread_msgs_json || '').length, x.read_ts,
+  ]));
 }
 
 async function loadDmNotes(leadId, force=false){
@@ -47,17 +57,26 @@ async function loadDmNotes(leadId, force=false){
     const r = await api('/api/leads/' + leadId + '/notes');
     if (r && r.ok) {
       const prev = APP.dmNotes[leadId] || [];
-      APP.dmNotes[leadId] = r.notes || [];
-      changed = force || APP.dmNotes[leadId].length > 0 || prev.length > 0;
+      const next = r.notes || [];
+      APP.dmNotes[leadId] = next;
+      changed = force || JSON.stringify(prev) !== JSON.stringify(next);
     }
   } finally {
     APP.loading[key] = false;
-    if (changed && getCurTab() === 'dm') {
-      const ae = document.activeElement;
-      const keepId = (ae && ae.id && ae.id.startsWith('dmta-')) ? ae.id : '';
-      const pos = keepId ? ae.selectionStart : 0;
-      renderPage();
-      if (keepId && $(keepId)) { $(keepId).focus(); try { $(keepId).setSelectionRange(pos, pos); } catch(e){} }
+    if (changed && getCurTab() === 'dm' && Number(leadId) === Number(DM_SEL)) {
+      const msgs = $('ln-msgs');
+      if (msgs) {
+        // Patch only the in-app note bubbles inside #ln-msgs so switching chats never flashes the whole page
+        const atBottom = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 60;
+        msgs.querySelectorAll('.ln-app-note').forEach(el => el.remove());
+        const notes = (APP.dmNotes[leadId] || []).slice().reverse();
+        if (notes.length) {
+          msgs.insertAdjacentHTML('beforeend', notes.map(n =>
+            `<div class="ln-b out ln-app-note">${E(n.note)}<div class="ln-t">โน้ตในแอป · ${E(n.author_name || 'ทีมงาน')} · ${E(n.created_at || '')}</div></div>`
+          ).join(''));
+        }
+        if (atBottom) msgs.scrollTop = msgs.scrollHeight;
+      }
     }
   }
 }
@@ -361,7 +380,7 @@ const UI_STATUSES = [
   {id:'pending',          en:'Pending',              th:'รอตรวจ',           cls:'warn', closed:false},
   {id:'in_progress',      en:'In Progress',          th:'กำลังทำ',          cls:'warn', closed:false},
   {id:'waiting_customer', en:'Waiting for Customer', th:'รอลูกค้าตอบ',      cls:'',     closed:false},
-  {id:'resolved',         en:'Resolved',             th:'ปิดงานแล้ว',       cls:'ok',   closed:true},
+  {id:'resolved',         en:'Resolved',             th:'คุยงานเสร็จแล้ว',  cls:'ok',   closed:true},
   {id:'no_reply',         en:'No Reply Needed',      th:'ไม่ต้องตอบ',       cls:'ok',   closed:true},
   {id:'spam',             en:'Spam',                 th:'สแปม',             cls:'bad',  closed:true},
 ];
@@ -872,12 +891,12 @@ function dmLine(rows, pins, quicks){
     const unread = uiIsUnread(l, false);
     const cat = String(l.lead_category || l.auto_category || '');
     const rightPill = l.sla_overdue
-      ? `<span class="chip bad" style="font-size:10px" title="เกิน SLA (${uiSlaLbl(APP.inboxSla)})">ค้าง ${E(l.pending_label || '')}</span>`
+      ? `<span class="chip bad" style="font-size:10px;white-space:nowrap;flex-shrink:0" title="เกิน SLA (${uiSlaLbl(APP.inboxSla)})">ค้าง ${E(l.pending_label || '')}</span>`
       : (!wm.closed && l.pending_label)
-        ? `<span class="chip warn" style="font-size:10px">ค้าง ${E(l.pending_label)}</span>`
+        ? `<span class="chip warn" style="font-size:10px;white-space:nowrap;flex-shrink:0">ค้าง ${E(l.pending_label)}</span>`
         : wm.closed
-          ? `<span class="chip ok" style="font-size:10px">ไม่นับค้าง</span>`
-          : (l.last_replied_at ? `<span class="chip" style="font-size:10px">ตอบ ${E(dmListTime(l.last_replied_at))}</span>` : '');
+          ? `<span class="chip ${ws==='spam'?'bad':'ok'}" style="font-size:10px;white-space:nowrap;flex-shrink:0">${E(wm.th)}</span>`
+          : (l.last_replied_at ? `<span class="chip" style="font-size:10px;white-space:nowrap;flex-shrink:0">ตอบ ${E(dmListTime(l.last_replied_at))}</span>` : '');
     return `<div class="ln-item ${sel && l.id === sel.id ? 'on' : ''}" data-dmsel="${l.id}" style="${wm.closed ? 'opacity:.72' : ''}">${lnAv(l.customer_name, 0, l.avatar_url)}
       <div class="ln-meta"><div class="ln-nm"><span class="ell">${unread ? '<span class="ui-udot" title="ยังไม่อ่าน"></span>' : ''}${dmIsPin(l, pins) ? '📌 ' : ''}${E(l.customer_name)}</span>${rightPill || `<time title="${E(l.updated_at || l.created_at || '')}">${E(dmListTime(l.updated_at || l.created_at || ''))}</time>`}</div>
       <div class="ln-pv">${plogo(l.channel, 12)}<span class="ell" style="flex:1">${E(l.message || l.contact || '-')}</span>${unread && Number(l.unread_count||0) > 0 ? `<span class="ln-bd">${Number(l.unread_count)}</span>` : ''}</div>
@@ -944,8 +963,9 @@ function dmLine(rows, pins, quicks){
           <div class="dim" style="font-size:11.5px;margin-top:2px">${metaSub}</div>
         </div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
-          <button type="button" class="ghost ui-qbtn" data-dmread="${sel.id}:${unread?1:0}">${unread ? 'ทำเครื่องหมายว่าอ่านแล้ว' : 'ทำเป็นยังไม่อ่าน'}</button>
+          <button type="button" class="ghost ui-qbtn" data-dmquickws="${sel.id}:resolved" style="border-color:var(--ac-bd);background:var(--ac-soft);color:var(--ac-ink)">✓ คุยงานเสร็จแล้ว</button>
           <button type="button" class="ghost ui-qbtn" data-dmquickws="${sel.id}:no_reply" style="border-color:rgba(34,197,94,.42);color:var(--ok)">✓ ไม่ต้องตอบ</button>
+          <button type="button" class="ghost ui-qbtn" data-dmread="${sel.id}:${unread?1:0}">${unread ? 'ทำเครื่องหมายว่าอ่านแล้ว' : 'ทำเป็นยังไม่อ่าน'}</button>
           <button type="button" class="ghost ui-qbtn" data-dmquickws="${sel.id}:spam" style="border-color:rgba(239,68,68,.4);color:var(--bad)">สแปม</button>
           ${['tiktok','instagram','facebook','line'].includes(String(sel.channel||'').toLowerCase()) ? `<button type="button" class="ghost ui-qbtn" data-dmhist="${sel.id}">โหลดแชทย้อนหลัง</button>` : ''}
           ${extUrl ? `<a class="ghost ui-qbtn" href="${E(extUrl)}" target="_blank" rel="noopener" style="border:1px solid var(--bd);text-decoration:none;color:var(--tx)">เปิดแชทจริง ↗</a>` : ''}
@@ -958,9 +978,9 @@ function dmLine(rows, pins, quicks){
       ${DM_SRCH ? `<div class="ln-srch"><input id="ln-q" placeholder="ค้นหาข้อความในแชทนี้…" autocomplete="off"><span class="dim" id="ln-qc" style="font-size:12px"></span></div>` : ''}
       <div class="ln-msgs" id="ln-msgs">
         ${msgBubbles}
-        ${notes.map(n => `<div class="ln-b out">${E(n.note)}<div class="ln-t">โน้ตในแอป · ${E(n.author_name || 'ทีมงาน')} · ${E(n.created_at || '')}</div></div>`).join('')}
+        ${notes.map(n => `<div class="ln-b out ln-app-note">${E(n.note)}<div class="ln-t">โน้ตในแอป · ${E(n.author_name || 'ทีมงาน')} · ${E(n.created_at || '')}</div></div>`).join('')}
       </div>
-      ${uiHandoverBannerHtml(sel, '<span class="chip ok" title="หากลูกค้าทักเข้ามาใหม่ในเคสที่ปิดแล้ว ระบบจะเปิดเคสกลับเป็น New อัตโนมัติ">Auto-Reopen เปิดอยู่</span>')}
+      ${uiHandoverBannerHtml(sel, `<button type="button" class="ghost ui-qbtn" id="dm-cguard-btn" style="padding:2px 9px;font-size:11px;border-color:${APP.courtesyGuard!==false?'rgba(34,197,94,.45)':'var(--bd)'};color:${APP.courtesyGuard!==false?'var(--ok)':'var(--dim)'}" title="เมื่อแชทคุยงานเสร็จแล้ว หากลูกค้าส่งแค่สติกเกอร์หรือคำขอบคุณสั้นๆ จะไม่เด้งกลับเป็นยังไม่อ่าน (แต่ถ้าทักคำถามใหม่จะ Auto-Reopen ทันที)">🛡️ กันสติกเกอร์/คำขอบคุณ: ${APP.courtesyGuard!==false?'เปิดอยู่':'ปิดอยู่'}</button>`)}
       <div class="ln-comp">
         ${DM_POP === 'quick' ? `<div class="ln-pop left"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:12.5px">คำตอบด่วน &amp; แพ็กเกจสินค้า</b><button type="button" class="ghost" data-dmqopen="1" style="padding:2px 8px;font-size:11px">จัดการ</button></div><div class="ln-qkpop">${quicks.map((qk, qi) => `<button type="button" data-dmuse="${sel.id}:${qi}"><span>${E(qk.label)}</span><span class="dim ell" style="max-width:170px;font-weight:400">${E(qk.text)}</span></button>`).join('')}<button type="button" data-dmrate="${sel.id}" style="border-color:var(--ac-bd);color:var(--ac-ink)"><span>ใส่แพ็กเกจสินค้า 1 คลิก</span><span>⚡</span></button></div></div>` : ''}
         ${DM_POP === 'emoji' ? `<div class="ln-pop right"><div class="ln-emogrid">${DM_EMOJIS.map(em => `<button type="button" data-dmepick="${sel.id}:${em}">${em}</button>`).join('')}</div></div>` : ''}
@@ -1134,8 +1154,14 @@ async function dmRefresh(){
   const busy = () => /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName) && !box();   // any other field
   if (getCurTab() !== 'dm' || document.hidden || !APP.loaded.leads || APP.leadQ || APP.leadStage || APP.leadCh || busy()) return;
   const r = await api('/api/leads');   // not loadLeads(): it re-renders every time, which would jump the scroll
-  if (!r || !r.ok || busy() || JSON.stringify(r.leads) === JSON.stringify(APP.leads)) return;
-  APP.leads = r.leads; APP.leadSummary = r.summary || APP.leadSummary;
+  if (!r || !r.ok || busy()) return;
+  const nextLeads = r.leads || [];
+  if (_leadsStableSig(nextLeads) === _leadsStableSig(APP.leads)) {
+    APP.leads = nextLeads;
+    APP.leadSummary = r.summary || APP.leadSummary;
+    return;
+  }
+  APP.leads = nextLeads; APP.leadSummary = r.summary || APP.leadSummary;
   const ta = box(), keep = ta && [ta.id, ta.selectionStart, ta.selectionEnd, ta.style.height];
   const list = () => $('page').querySelector('.ln-list'), listTop = list() ? list().scrollTop : 0;
   const m = $('ln-msgs'), readingUp = m && m.scrollHeight - m.scrollTop - m.clientHeight > 80 ? m.scrollTop : null;
@@ -1168,7 +1194,9 @@ function fitChatPanel(){
   if (!el) return;
   if (window.innerWidth <= 820) { el.style.height = ''; return; }
   const top = el.getBoundingClientRect().top + (window.scrollY || 0);
-  el.style.height = Math.max(380, window.innerHeight - top - 16) + 'px';
+  const hasPullBar = !!(APP.ws && APP.ws.last_ok);
+  const reserveBottom = hasPullBar ? 68 : 20;
+  el.style.height = Math.max(360, Math.floor(window.innerHeight - top - reserveBottom)) + 'px';
 }
 window.addEventListener('resize', fitChatPanel);
 W.dm = function(){
@@ -1198,8 +1226,22 @@ W.dm = function(){
   $('page').querySelectorAll('[data-dmread]').forEach(b => b.onclick = () => { const [id, rd] = b.dataset.dmread.split(':'); dmMeta(+id, {is_read: rd === '1'}); });
   $('page').querySelectorAll('[data-dmquickws]').forEach(b => b.onclick = () => {
     const [id, ws] = b.dataset.dmquickws.split(':');
-    dmMeta(+id, {work_status: ws}).then(ok => { if (ok) toast(ws === 'spam' ? 'ทำเครื่องหมายเป็นสแปมแล้ว (ไม่นับงานค้าง)' : 'ปิดเป็นไม่ต้องตอบแล้ว (ไม่นับงานค้าง)', 'ok'); });
+    dmMeta(+id, {work_status: ws}).then(ok => {
+      if (!ok) return;
+      const msg = ws === 'spam'
+        ? 'ทำเครื่องหมายเป็นสแปมแล้ว (ไม่นับงานค้าง)'
+        : ws === 'resolved'
+          ? 'ปิดแชทเป็น “คุยงานเสร็จแล้ว” แล้ว (ไม่ขึ้นยังไม่อ่าน/ไม่นับงานค้าง)'
+          : 'ปิดเป็นไม่ต้องตอบแล้ว (ไม่นับงานค้าง)';
+      toast(msg, 'ok');
+    });
   });
+  if ($('dm-cguard-btn')) $('dm-cguard-btn').onclick = async () => {
+    const next = !(APP.courtesyGuard !== false);
+    const r = await api('/api/inbox/courtesy-guard', {method:'POST', body:{enabled: next}});
+    if (r && r.ok) { APP.courtesyGuard = !!r.enabled; toast(r.message || 'อัปเดตแล้ว ✓', 'ok'); renderPage(); }
+    else toast((r && r.error) || 'อัปเดตไม่สำเร็จ', 'warn');
+  };
   $('page').querySelectorAll('[data-dmws]').forEach(sel => sel.onchange = () => dmMeta(+sel.dataset.dmws, {work_status: sel.value}));
   $('page').querySelectorAll('[data-dmcat]').forEach(sel => sel.onchange = () => dmMeta(+sel.dataset.dmcat, {lead_category: sel.value}));
   $('page').querySelectorAll('[data-dmasg]').forEach(sel => sel.onchange = () => dmMeta(+sel.dataset.dmasg, {assignee: sel.value}));
@@ -1301,7 +1343,12 @@ W.dm = function(){
     APP.dmQ = e.target.value; renderPage();
     const el = $('dm-q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   };
-  $('page').querySelectorAll('[data-dmsel]').forEach(el => el.onclick = () => { DM_SEL = +el.dataset.dmsel; DM_POP = ''; renderPage(); dmAutoPhotos(DM_SEL); });
+  $('page').querySelectorAll('[data-dmsel]').forEach(el => el.onclick = () => {
+    const lst = $('page').querySelector('.ln-list'), keepTop = lst ? lst.scrollTop : 0;
+    DM_SEL = +el.dataset.dmsel; DM_POP = ''; renderPage();
+    const lst2 = $('page').querySelector('.ln-list'); if (lst2) lst2.scrollTop = keepTop;
+    dmAutoPhotos(DM_SEL);
+  });
   $('page').querySelectorAll('[data-dmsel]').forEach(el => el.oncontextmenu = e => { e.preventDefault(); dmCtxMenu(+el.dataset.dmsel, e.clientX, e.clientY); });
   $('page').querySelectorAll('[data-dmimg]').forEach(b => b.onclick = () => { const fi = $('dm-file-' + b.dataset.dmimg); if (fi) fi.click(); });
   $('page').querySelectorAll('[data-dmfile]').forEach(fi => fi.onchange = () => {
@@ -1619,7 +1666,7 @@ function ibLine(rows, authorCnt, quicks){
       : (!wm.closed && c.pending_label)
         ? `<span class="chip warn" style="font-size:10px">ค้าง ${E(c.pending_label)}</span>`
         : wm.closed
-          ? `<span class="chip ok" style="font-size:10px">ไม่นับค้าง</span>`
+          ? `<span class="chip ${ws==='spam'?'bad':'ok'}" style="font-size:10px">${E(wm.th)}</span>`
           : (c.last_replied_at ? `<span class="chip" style="font-size:10px">ตอบ ${E(dmListTime(c.last_replied_at))}</span>` : '');
     return `<div class="ln-item ${ri === IB_SEL ? 'on' : ''}" data-ibri="${ri}" style="${wm.closed ? 'opacity:.72' : ''}">${lnAv(c.author, 0, c.avatar_url)}
       <div class="ln-meta"><div class="ln-nm"><span class="ell">${unread ? '<span class="ui-udot" title="ยังไม่อ่าน"></span>' : ''}${(authorCnt[(c.author || '').trim()] || 0) >= 2 ? '★ ' : ''}${E(c.author)}</span>${rightPill || `<time title="${E(c.created_at || '')}">${E(dmListTime(c.created_at || ''))}</time>`}</div>
@@ -1884,7 +1931,11 @@ W.inbox = function(){
     IB_SEARCH = e.target.value; renderPage();
     const el = $('ib-srch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   };
-  $('page').querySelectorAll('[data-ibri]').forEach(el => el.onclick = () => { IB_SEL = +el.dataset.ibri; IB_POP = ''; renderPage(); });
+  $('page').querySelectorAll('[data-ibri]').forEach(el => el.onclick = () => {
+    const lst = $('page').querySelector('.ln-list'), keepTop = lst ? lst.scrollTop : 0;
+    IB_SEL = +el.dataset.ibri; IB_POP = ''; renderPage();
+    const lst2 = $('page').querySelector('.ln-list'); if (lst2) lst2.scrollTop = keepTop;
+  });
   const lm = $('ln-msgs'); if (lm) lm.scrollTop = lm.scrollHeight;
   $('page').querySelectorAll('[data-ibwho]').forEach(b => b.onclick = e => {
     e.preventDefault(); e.stopPropagation();

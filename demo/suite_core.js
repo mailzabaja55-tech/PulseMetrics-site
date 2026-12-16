@@ -49,6 +49,8 @@ const ICONS = {
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   'eye-off': '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
 };
 
 const FX = window.PM_THEME_FX || null;
@@ -165,6 +167,7 @@ let prefs = {
   mini:false, rail_pin:false, sub_open:true, focus:false, dock_mini:true, nav_pill:true, theme_ripple:true, card_land:true, fx_mouse:true,
   brandTitle:'PulseMetrics', sb_v1:1,
   rangePreset:'month', rangeCompare:'auto', rangeStart:'', rangeEnd:'', rangeCmpStart:'', rangeCmpEnd:'',
+  homeRange:'day', homeCmp:'forward', homeStart:'', homeEnd:'', homeCmpStart:'', homeCmpEnd:'',
   postSub:'cal', postFold:false, calView:'week', stTab:'overview', stPf:'', mkPlat:'', mkSub:'captions',
   setSub:'hub', webSub:'overview', webMetric:'visitors',
   crmView:'kanban', homeSub:'overview', homeHide:{},
@@ -191,6 +194,7 @@ const APP = {
   brand: {brand_name:'PulseMetrics', brand_tagline:'Business Marketing & Lead Intelligence'},
   requireLogin: false,
   dash: null, dashKey: '',
+  homeDash: null, homeDashKey: '',
   web: null, webKey: '', webQuery: '',
   ws: null, syncLogs: [], dataDir: '',
   posts: [], calendar: [], evergreen: [],
@@ -260,6 +264,7 @@ function rangeQuery(){
 
 function resetWorkspaceCache(){
   APP.dash = null; APP.dashKey = '';
+  APP.homeDash = null; APP.homeDashKey = '';
   APP.web = null; APP.webKey = '';
   APP.ws = null; APP.syncLogs = [];
   APP.posts = []; APP.calendar = []; APP.evergreen = [];
@@ -298,7 +303,12 @@ function applyCustomAc(ac, isDark){
   }
 }
 
+let _activeThemeVT = null;
 function withThemeRipple(ev, fn){
+  if (_activeThemeVT && typeof _activeThemeVT.skipTransition === 'function') {
+    try { _activeThemeVT.skipTransition(); } catch(e){}
+    _activeThemeVT = null;
+  }
   if (!prefs.theme_ripple || typeof document.startViewTransition !== 'function') { fn(); return; }
   const r = ev && ev.currentTarget && ev.currentTarget.getBoundingClientRect ? ev.currentTarget.getBoundingClientRect() : null;
   const x = r ? (r.left + r.width / 2) : ((ev && ev.clientX) || (window.innerWidth / 2));
@@ -306,10 +316,12 @@ function withThemeRipple(ev, fn){
   const end = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
   try {
     const vt = document.startViewTransition(() => fn());
+    _activeThemeVT = vt;
+    vt.finished.finally(() => { if (_activeThemeVT === vt) _activeThemeVT = null; });
     vt.ready.then(() => {
       document.documentElement.animate(
         {clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`]},
-        {duration: 560, easing: 'cubic-bezier(.22,1,.36,1)', pseudoElement: '::view-transition-new(root)'}
+        {duration: 240, easing: 'cubic-bezier(.22,1,.36,1)', pseudoElement: '::view-transition-new(root)'}
       );
     }).catch(() => {});
   } catch (e) { fn(); }
@@ -700,7 +712,7 @@ const PAGE_SUB = {
   stats:'เทียบยอดวิวปกติ · แนวโน้ม · ทดลอง A/B',
   marketing:'Funnel 6 ขั้น · Custom KPI · AI แนะนำเป้า · คลังฮุกปัง',
   goal:'เกณฑ์เปิดสร้างรายได้ · เป้ารายเดือน',
-  post:'TikTok + FB + YT + IG & ตารางคิว',
+  post:'ลงโพสต์ (ภาพ·อัลบั้ม·ลิงก์) / ลงคลิป 4 แพลตฟอร์ม · แผนงาน & ปฏิทินคิว',
   dm:'แชทลูกค้า B2B · ส่งต่อ Sales/Technical · ใบเสนอราคา',
   inbox:'ทุกแพลตฟอร์ม · ขุดไอเดีย · แฟนคลับ VIP',
 };
@@ -713,14 +725,14 @@ function renderFly(){
   const mod = getSubNavModel(curTab), map = getItemsMap();
   const show = !!(window.innerWidth > 900 && mod && mod.sections && mod.sections.length && map[curTab]);
   const hh = document.documentElement, main = document.querySelector('main');
-  const x0 = main ? main.getBoundingClientRect().left : 0;
+  const wasOpen = hh.classList.contains('fly-open');
+  const x0 = (main && show !== wasOpen) ? main.getBoundingClientRect().left : 0;
   hh.classList.toggle('fly-open', show);
   const pin = (!!prefs.rail_pin && !show) || hh.classList.contains('nav-hover');
   hh.classList.toggle('nav-pinned', pin);
   if ($('nav')) $('nav').classList.toggle('is-pinned', pin);
-  // The page jumps to its new place at once (one reflow) and slides there with a transform on the compositor;
-  // animating padding re-flowed the whole page on every frame, which is what made it stutter.
-  if (main) {
+  // Slide main only when the sub-sidebar actually opens or closes (never re-trigger mid-slide or between two non-flyout tabs).
+  if (main && show !== wasOpen) {
     const dx = x0 - main.getBoundingClientRect().left;
     if (Math.abs(dx) > 1) {
       hh.classList.add('no-pad-tr');
@@ -750,21 +762,29 @@ function renderFly(){
   if (!el.classList.contains('on')) { void el.offsetWidth; el.classList.add('on'); }
 }
 
-// Hovering the icon-only rail opens it (over the page, no layout shift); leaving or clicking an item folds it back
+// Hovering the icon-only rail opens it (over the page, no layout shift); leaving or clicking an item folds it back cleanly
 (function(){
   const navEl = $('nav'); if (!navEl) return;
-  let t = 0;
+  let t = 0, clickWaitLeave = false;
   const hh = document.documentElement;
+  window.__cancelNavHover = (fromClick = false) => {
+    if (t) { clearTimeout(t); t = 0; }
+    if (fromClick) clickWaitLeave = true;
+    hh.classList.remove('nav-hover');
+    const pin = !!prefs.rail_pin && !hh.classList.contains('fly-open');
+    hh.classList.toggle('nav-pinned', pin);
+    navEl.classList.toggle('is-pinned', pin);
+  };
   const arm = e => {
-    if (window.innerWidth <= 920 || navEl.offsetWidth > 100 || t) return;
+    if (clickWaitLeave || window.innerWidth <= 920 || navEl.offsetWidth > 100 || t) return;
     const ft = navEl.querySelector('.sb-foot');   // the refresh button area never opens the rail
     if (ft && e && e.clientY >= ft.getBoundingClientRect().top) return;
-    t = setTimeout(() => { t = 0; if (prefs.rail_pin && !hh.classList.contains('fly-open')) return; hh.classList.add('nav-hover', 'nav-pinned'); navEl.classList.add('is-pinned'); setTimeout(() => syncNavPill(false), 220); }, 120);
+    t = setTimeout(() => { t = 0; if (clickWaitLeave || (prefs.rail_pin && !hh.classList.contains('fly-open'))) return; hh.classList.add('nav-hover', 'nav-pinned'); navEl.classList.add('is-pinned'); setTimeout(() => syncNavPill(false), 220); }, 120);
   };
-  navEl.addEventListener('mouseenter', arm);
-  // after a click folds the rail under the pointer there is no new "enter": moving the mouse on it opens it again (not right after the click)
-  navEl.addEventListener('mousemove', e => { if (Date.now() > (window.__navLock || 0)) arm(e); });
+  navEl.addEventListener('mouseenter', e => { clickWaitLeave = false; arm(e); });
+  navEl.addEventListener('mousemove', e => { if (!clickWaitLeave && Date.now() > (window.__navLock || 0)) arm(e); });
   navEl.addEventListener('mouseleave', () => {
+    clickWaitLeave = false;
     clearTimeout(t); t = 0;
     if (!hh.classList.contains('nav-hover')) return;
     hh.classList.remove('nav-hover');
@@ -824,7 +844,8 @@ function renderNavItems(){
   });
   host.querySelectorAll('[data-nav]').forEach(a => a.onclick = () => {
     const k = a.dataset.nav;
-    document.documentElement.classList.remove('nav-hover');
+    if (typeof window.__cancelNavHover === 'function') window.__cancelNavHover(true);
+    else document.documentElement.classList.remove('nav-hover');
     window.__navLock = Date.now() + 450;
     if (k === 'settings') { prefs.setSub = 'hub'; savePrefs(); if (k === curTab) { _navOpen[k] = true; renderNav(); renderPage(); return; } }
     if (k === curTab) {
@@ -885,6 +906,13 @@ function getSubNavModel(tabKey = curTab){
     ['mk:funnel','target','Funnel & เป้าหมาย KPI', t === 'funnel'],
     ['mk:swipe','flame','คลังฮุก & ชื่อปัง', t === 'swipe'],
   ].map(([id, ic, label, on]) => ({id, ic, label, on}))); }
+  if (tabKey === 'post') {
+    const t = prefs.postSub === 'form' ? 'form' : 'cal';
+    return one('ปฏิทิน & ลงคลิป', [
+      {id:'post:form', ic:'upload', label:'ฟอร์มลงโพสต์ / คลิป', on:t === 'form'},
+      {id:'post:cal', ic:'calendar', label:'ปฏิทิน & แผนงาน', on:t === 'cal'},
+    ]);
+  }
   // settings: no side sub-menu; the card hub (suite_ops.js HUB) is the menu, 'ตั้งค่า' in the rail returns to it
   if (false) return {
     title:'ตั้งค่า & ระบบ', sub:'API · แบรนด์ · ทีม · NAS',
@@ -904,7 +932,8 @@ function getSubNavModel(tabKey = curTab){
 }
 
 function renderSubNav(){
-  renderNavItems();
+  if (window.innerWidth <= 900) renderNavItems();
+  else renderFly();
 }
 
 function handleSubAction(act){
@@ -916,9 +945,19 @@ function handleSubAction(act){
   if (ns === 'mk') { prefs.mkView = 'tool'; prefs.mkSub = val; savePrefs(); renderPage(); if (typeof window.scrollTo === 'function') window.scrollTo(0, 0); return; }
   if (ns === 'mkp') { prefs.mkView = 'platform'; prefs.mkPlat = val; savePrefs(); renderPage(); if (typeof window.scrollTo === 'function') window.scrollTo(0, 0); return; }
   if (ns === 'post') {
-    if (val === 'form') { prefs.postFold = !prefs.postFold; savePrefs(); renderPage(); }
-    else if (val === 'week' || val === 'month') { prefs.calView = val; savePrefs(); renderPage(); const c = $('cal-sec'); if (c) c.scrollIntoView({behavior:'smooth'}); }
-    else if (val === 'batch' && $('bt-tog')) $('bt-tog').click();
+    if (val === 'form' || val === 'cal') {
+      prefs.postSub = val;
+      if (val === 'form') prefs.postFold = false;
+      savePrefs();
+      renderPage();
+      if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+    } else if (val === 'week' || val === 'month') {
+      prefs.postSub = 'cal'; prefs.calView = val; savePrefs(); renderPage();
+      const c = $('cal-sec'); if (c) c.scrollIntoView({behavior:'smooth'});
+    } else if (val === 'batch') {
+      prefs.postSub = 'form'; prefs.postFold = false; savePrefs(); renderPage();
+      if ($('bt-tog')) $('bt-tog').click();
+    }
     return;
   }
   if (ns === 'goal') {
@@ -946,10 +985,10 @@ function nav(tab, pushHist=true){
   try { location.hash = '#' + tab; } catch(e){}
   $('nav').classList.remove('open');
   closePops();
+  if (changed && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
   renderNav();
   renderPage();
   if (changed) pmLandCards();
-  if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
 }
 
 function renderBell(map){
@@ -1162,6 +1201,11 @@ function renderProfBtn(){
 }
 function renderProfile(){
   const me = APP.me || {}, ws = (APP.workspaces || []).find(w => w.id === me.workspace_id);
+  const curTh = THEMES.find(t => t.id === effThemeId()) || THEMES[0];
+  const isDark = !!curTh.dark;
+  const thTip = isDark
+    ? 'ตอนนี้ใช้โหมดมืดอยู่ — คลิก 1 ครั้งเพื่อสลับเป็นโหมดสว่าง (หรือกด Alt+T)'
+    : 'ตอนนี้ใช้โหมดสว่างอยู่ — คลิก 1 ครั้งเพื่อสลับเป็นโหมดมืด (หรือกด Alt+T)';
   const focOn = !!prefs.focus;
   const focTip = focOn
     ? 'โหมดโฟกัสเปิดอยู่ (ซ่อนจุดแจ้งเตือนบนแถบเมนูซ้ายแล้ว) — คลิกเพื่อกลับมาแสดงป้ายแจ้งเตือน'
@@ -1169,13 +1213,33 @@ function renderProfile(){
   $('profpanel').innerHTML = `<div class="pf-hd"><b>${E(me.name || '—')}</b><small>${E(me.email || '')}</small>
       <div class="pf-chips"><span class="chip ac">${E(ROLE_TH[me.role] || me.role || '')}</span>${ws ? `<span class="chip">${E(ws.name)}</span>` : ''}</div></div>
     <button type="button" class="pf-it" id="pf-me">${svg('users')} ข้อมูลของฉัน</button>
-    <button type="button" class="pf-it" id="pf-th">${svg('palette')} ธีมมืด / สว่าง (Alt+T)</button>
-    <button type="button" class="pf-it" id="pf-focus" title="${E(focTip)}" aria-pressed="${focOn?'true':'false'}" style="justify-content:space-between;gap:8px">
-      <span style="display:inline-flex;align-items:center;gap:8px">${svg(focOn ? 'eye-off' : 'eye')} <span>ป้ายแจ้งเตือน (Focus Mode)</span></span>
-      <span class="chip ${focOn?'warn':'ok'}" style="font-size:11px;padding:2px 8px">${focOn ? 'ซ่อนอยู่' : 'แสดงอยู่'}</span>
+    <button type="button" class="pf-it" id="pf-th" title="${E(thTip)}" aria-pressed="${isDark?'true':'false'}">
+      <span style="display:inline-flex;align-items:center;gap:10px">${svg(isDark ? 'moon' : 'sun')} <span>ธีมมืด / สว่าง (Alt+T)</span></span>
+      <span class="chip ${isDark?'ac':'warn'}" style="margin-left:auto;font-size:11px;padding:2px 8px${isDark?'':';background:#fef3c7;color:#b45309'}">${isDark ? 'โหมดมืด' : 'โหมดสว่าง'}</span>
+    </button>
+    <button type="button" class="pf-it" id="pf-focus" title="${E(focTip)}" aria-pressed="${focOn?'true':'false'}">
+      <span style="display:inline-flex;align-items:center;gap:10px">${svg(focOn ? 'eye-off' : 'eye')} <span>ป้ายแจ้งเตือน (Focus Mode)</span></span>
+      <span class="chip ${focOn?'warn':'ok'}" style="margin-left:auto;font-size:11px;padding:2px 8px">${focOn ? 'ซ่อนอยู่' : 'แสดงอยู่'}</span>
     </button>
     ${(APP.requireLogin || window.lockPulsePrivate) ? `<button type="button" class="pf-it out" id="pf-out">${svg('logout')} ออกจากระบบ</button>` : ''}`;
-  $('pf-th').onclick = () => togglePop('thpanel', renderThemePanel);
+  $('pf-th').onclick = e => {
+    e.stopPropagation();
+    if (_activeThemeVT && typeof _activeThemeVT.skipTransition === 'function') {
+      try { _activeThemeVT.skipTransition(); } catch(_){}
+      _activeThemeVT = null;
+    }
+    const curObj = THEMES.find(t => t.id === effThemeId()) || THEMES[0];
+    const nextLight = !!curObj.dark;
+    prefs.theme_sys = false;
+    prefs.theme = nextLight ? 'pink' : 'dark';
+    prefs.accent = '';
+    applyPrefs();
+    renderProfile();
+    const box = $('mailToasts');
+    if (box) box.querySelectorAll('.mtoast[data-th-toast="1"]').forEach(t => t.remove());
+    toast(nextLight ? 'สลับเป็นโหมดสว่างแล้ว' : 'สลับเป็นโหมดมืดแล้ว', 'ok');
+    if (box && box.lastElementChild) box.lastElementChild.setAttribute('data-th-toast', '1');
+  };
   $('pf-focus').onclick = e => {
     e.stopPropagation();
     prefs.focus = !prefs.focus;
@@ -1293,8 +1357,17 @@ document.addEventListener('keydown', e => {
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmd(); }
   else if (e.altKey && e.key.toLowerCase() === 't') {
     e.preventDefault();
+    if (_activeThemeVT && typeof _activeThemeVT.skipTransition === 'function') {
+      try { _activeThemeVT.skipTransition(); } catch(_){}
+      _activeThemeVT = null;
+    }
     const curObj = THEMES.find(t => t.id === effThemeId()) || THEMES[0];
-    withThemeRipple(null, () => { prefs.theme_sys = false; prefs.theme = curObj.dark ? 'pink' : 'dark'; prefs.accent = ''; applyPrefs(); });
+    const nextLight = !!curObj.dark;
+    prefs.theme_sys = false;
+    prefs.theme = nextLight ? 'pink' : 'dark';
+    prefs.accent = '';
+    applyPrefs();
+    if ($('profpanel') && $('profpanel').classList.contains('open')) renderProfile();
   }
   else if (e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); togglePop('ideapanel', () => renderIdeas(true)); }
   else if (e.key === 'Escape') { closePops(); $('copDrawer').classList.remove('open'); $('drawerBg').classList.remove('open'); $('cmdov').classList.remove('open'); closeModal(); }
@@ -1372,11 +1445,11 @@ window.PM_BOOT = async function(){
     }
     // Prefetch lightweight badges in parallel (non-blocking)
     Promise.all([
-      hasPerm('leads') ? api('/api/leads').then(r => { if (r && r.ok) { APP.leads = r.leads || []; APP.leadPosts = r.posts || []; APP.leadSummary = r.summary || APP.leadSummary; } }).catch(()=>{}) : null,
-      hasPerm('comments') ? api('/api/comments').then(r => { if (r && r.ok) APP.comments = r.comments || []; }).catch(()=>{}) : null,
+      hasPerm('leads') ? api('/api/leads').then(r => { if (r && r.ok) { APP.leads = r.leads || []; APP.leadPosts = r.posts || []; APP.leadSummary = r.summary || APP.leadSummary; if (r.sla_minutes) APP.inboxSla = Number(r.sla_minutes); if (typeof r.courtesy_guard === 'boolean') APP.courtesyGuard = r.courtesy_guard; APP.loaded.leads = true; } }).catch(()=>{}) : null,
+      hasPerm('comments') ? api('/api/comments').then(r => { if (r && r.ok) { APP.comments = r.comments || []; if (r.sla_minutes) APP.inboxSla = Number(r.sla_minutes); APP.loaded.comments = true; } }).catch(()=>{}) : null,
       hasPerm('feedback') ? api('/api/feedback/summary').then(r => { if (r && r.ok) APP.fbSummary.new = r.new_count || 0; }).catch(()=>{}) : null,
       hasPerm('settings') ? api('/api/admin/settings').then(r => { if (r && r.ok) { APP.adminSettings = r.settings; APP.license = r.license; } }).catch(()=>{}) : null,
-    ]).then(() => renderNav()).catch(()=>{});
+    ]).then(() => { renderNav(); if (curTab === 'dm' || curTab === 'inbox') renderPage(); }).catch(()=>{});
   } catch(e){}
   const startTab = (location.hash || '').replace(/^#/, '') || defaultTab();
   nav(startTab, false);

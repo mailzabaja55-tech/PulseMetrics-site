@@ -93,7 +93,138 @@ function clipTitleHtml(p){
   return `<b>${t}</b>`;
 }
 
+function postMediaUrls(p){
+  if (!p) return [];
+  const out = [];
+  const add = u => { const s = String(u || '').trim(); if (s && !out.includes(s)) out.push(s); };
+  if (Array.isArray(p.media_urls)) p.media_urls.forEach(add);
+  else if (p.media_urls_json) {
+    try { const arr = JSON.parse(p.media_urls_json); if (Array.isArray(arr)) arr.forEach(add); } catch(e){}
+  }
+  add(p.thumbnail_url);
+  if (!out.length && String(p.platform || '').toLowerCase() === 'youtube') {
+    const u = String(p.source_url || '');
+    const m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([A-Za-z0-9_-]{11})/);
+    const vid = (m && m[1]) || (String(p.external_id || '').length === 11 ? String(p.external_id) : '');
+    if (vid && !/^demo/i.test(vid)) add(`https://i.ytimg.com/vi/${vid}/hqdefault.jpg`);
+  }
+  return out;
+}
+
+function postFmtMeta(p){
+  const k = String((p && p.content_format) || 'video').toLowerCase();
+  const pl = String((p && p.platform) || '').toLowerCase();
+  const n = postMediaUrls(p).length;
+  if (k === 'reels') return {k, label: pl === 'youtube' ? '🎬 คลิป · Shorts' : '🎬 คลิป · Reels', cls: 'pf-reel'};
+  if (k === 'video') return {k, label: '🎥 คลิป · วิดีโอยาว', cls: 'pf-vid'};
+  if (k === 'single_image') return {k, label: '🖼️ โพสต์ · ภาพเดี่ยว', cls: 'pf-img'};
+  if (k === 'album') return {k, label: n > 1 ? `📚 โพสต์ · อัลบั้ม (${n} รูป)` : '📚 โพสต์ · อัลบั้ม', cls: 'pf-alb'};
+  if (k === 'carousel') return {k, label: n > 1 ? `🗂️ โพสต์ · Carousel (${n})` : '🗂️ โพสต์ · Carousel', cls: 'pf-car'};
+  if (k === 'link_post') return {k, label: '🔗 โพสต์ · ลิงก์', cls: 'pf-lnk'};
+  return {k: 'video', label: '🎥 คลิป · วิดีโอ', cls: 'pf-vid'};
+}
+
+function postFmtBadgeHtml(p){
+  const fm = postFmtMeta(p);
+  return `<span class="pf-badge ${fm.cls}">${E(fm.label)}</span>`;
+}
+
+function postThumbHtml(p, sz=52){
+  const urls = postMediaUrls(p);
+  const src = urls[0] || '';
+  const n = urls.length;
+  const dur = Number((p && p.duration_s) || 0);
+  let tag = '';
+  if (n > 1) tag = `+${n} รูป`;
+  else if (dur > 0) tag = dur >= 60 ? `${Math.floor(dur/60)}:${String(dur%60).padStart(2,'0')}` : `0:${String(dur).padStart(2,'0')}`;
+  if (src) {
+    return `<button type="button" class="pm-thumb" data-pmedia="${p.id}" style="width:${sz}px;height:${sz}px" title="คลิกดูรูปใหญ่ / สไลด์ทั้งหมด"><img src="${E(src)}" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'"><span class="pm-thumb-fb" style="display:none">${plogo(p.platform, Math.round(sz*0.42))}</span>${tag ? `<span class="pm-thumb-tag">${E(tag)}</span>` : ''}</button>`;
+  }
+  return `<button type="button" class="pm-thumb empty" data-pmedia="${p.id}" style="width:${sz}px;height:${sz}px" title="ยังไม่มีรูปปก — กดปุ่ม “ดึงรูปปก & โพสต์ทั้งหมด” เพื่อดึงรูป">${plogo(p.platform, Math.round(sz*0.42))}${tag ? `<span class="pm-thumb-tag">${E(tag)}</span>` : ''}</button>`;
+}
+
+function openPostMediaModal(pid){
+  const all = APP.posts && APP.posts.length ? APP.posts : ((APP.dash && APP.dash.top_posts) || []);
+  const p = all.find(x => Number(x.id) === Number(pid));
+  if (!p) return;
+  const urls = postMediaUrls(p);
+  const fm = postFmtMeta(p);
+  let idx = 0;
+  const paint = () => {
+    const curU = urls[idx] || '';
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0">
+          ${plogo(p.platform, 18)}
+          <span class="pf-badge ${fm.cls}">${E(fm.label)}</span>
+          ${urls.length > 1 ? `<span class="chip ac">ภาพที่ ${idx + 1} / ${urls.length}</span>` : ''}
+        </div>
+        <div style="display:flex;gap:6px;align-items:center">
+          ${/^https?:\/\//i.test(p.source_url || '') ? `<a class="ghost" href="${E(p.source_url)}" target="_blank" rel="noopener" style="padding:4px 10px;border-radius:8px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:12px">เปิดโพสต์จริง ↗</a>` : ''}
+          <button type="button" class="ghost" id="pmm-cls" style="padding:4px 10px;font-size:12px">ปิด</button>
+        </div>
+      </div>
+      <div style="font-weight:700;font-size:14.5px;margin-bottom:4px;line-height:1.4">${E(p.title || '')}</div>
+      <div class="dim" style="font-size:12px;margin-bottom:10px">${thDate(p.published_at)} · ยอดวิว <b>${fmt(p.views)}</b>${Number(p.likes||0) ? ` · ไลก์ ${fmt(p.likes)}` : ''}${Number(p.comments_count||0) ? ` · เมนต์ ${fmt(p.comments_count)}` : ''}</div>
+      ${curU ? `
+      <div style="position:relative;text-align:center;background:var(--surf2);border-radius:12px;padding:10px;border:1px solid var(--bd)">
+        <img src="${E(curU)}" alt="" style="max-width:100%;max-height:60vh;border-radius:10px;object-fit:contain;display:block;margin:0 auto">
+        ${urls.length > 1 ? `
+          <div style="display:flex;justify-content:center;align-items:center;gap:10px;margin-top:10px">
+            <button type="button" class="ghost" id="pmm-prev" ${idx<=0?'disabled':''} style="padding:4px 12px;font-size:12px">◀ ภาพก่อนหน้า</button>
+            <span class="dim" style="font-size:12px">${idx + 1} / ${urls.length}</span>
+            <button type="button" class="ghost" id="pmm-next" ${idx>=urls.length-1?'disabled':''} style="padding:4px 12px;font-size:12px">ภาพถัดไป ▶</button>
+          </div>` : ''}
+      </div>` : `<div class="card dim" style="text-align:center;padding:28px">ยังไม่มีรูปปกของโพสต์นี้ในแคช — กดปุ่ม <b>“🖼️ ดึงรูปปก &amp; โพสต์ทั้งหมด”</b> ในหน้า รายชื่อโพสต์ทั้งหมด เพื่อดึงรูปจริงได้เลยครับ</div>`}`);
+    if ($('pmm-cls')) $('pmm-cls').onclick = closeModal;
+    if ($('pmm-prev')) $('pmm-prev').onclick = () => { idx = Math.max(0, idx - 1); paint(); };
+    if ($('pmm-next')) $('pmm-next').onclick = () => { idx = Math.min(urls.length - 1, idx + 1); paint(); };
+  };
+  paint();
+}
+
+function wirePostMediaClicks(root){
+  if (!root) return;
+  root.querySelectorAll('[data-pmedia]').forEach(b => b.onclick = e => {
+    e.preventDefault(); e.stopPropagation();
+    openPostMediaModal(+b.dataset.pmedia);
+  });
+}
+
 // ---------- Shared Live Data Loaders ----------
+function homeRangeQuery(){
+  const preset = prefs.homeRange || 'day';
+  const cmp = (prefs.homeCmp || 'forward') === 'forward' ? 'wow' : (prefs.homeCmp || 'wow');
+  const p = new URLSearchParams({preset, compare: cmp});
+  if (preset === 'custom' && prefs.homeStart && prefs.homeEnd) {
+    p.set('start', prefs.homeStart); p.set('end', prefs.homeEnd);
+  }
+  if (cmp === 'custom' && prefs.homeCmpStart && prefs.homeCmpEnd) {
+    p.set('cmp_start', prefs.homeCmpStart); p.set('cmp_end', prefs.homeCmpEnd);
+  }
+  return p.toString();
+}
+
+async function loadHomeDash(force=false){
+  const key = homeRangeQuery();
+  if (!force && APP.homeDash && APP.homeDashKey === key) return;
+  if (APP.loading.homeDash) return;
+  APP.loading.homeDash = true;
+  try {
+    const [rd, rws, rl] = await Promise.all([
+      api('/api/dashboard?' + key),
+      (!APP.ws && hasPerm('settings')) ? api('/api/workspace') : Promise.resolve(null),
+      (!APP.loaded.leads && hasPerm('leads')) ? api('/api/leads') : Promise.resolve(null),
+    ]);
+    if (rd && rd.ok) { APP.homeDash = rd; APP.homeDashKey = key; if (!APP.dash) { APP.dash = rd; APP.dashKey = key; } }
+    if (rws && rws.ok) { APP.ws = rws.workspace; APP.syncLogs = rws.sync_logs || []; APP.dataDir = rws.data_dir || ''; }
+    if (rl && rl.ok) { APP.leads = rl.leads || []; APP.leadPosts = rl.posts || []; APP.leadSummary = rl.summary || APP.leadSummary; if (rl.sla_minutes) APP.inboxSla = Number(rl.sla_minutes); if (typeof rl.courtesy_guard === 'boolean') APP.courtesyGuard = rl.courtesy_guard; APP.loaded.leads = true; }
+  } finally {
+    APP.loading.homeDash = false;
+    if (getCurTab() === 'home') renderPage();
+  }
+}
+
 async function loadDash(force=false){
   const key = rangeQuery();
   if (!force && APP.dash && APP.dashKey === key) return;
@@ -103,11 +234,11 @@ async function loadDash(force=false){
     const [rd, rws, rl] = await Promise.all([
       api('/api/dashboard?' + key),
       hasPerm('settings') ? api('/api/workspace') : Promise.resolve(null),
-      hasPerm('leads') ? api('/api/leads') : Promise.resolve(null),
+      (!APP.loaded.leads && hasPerm('leads')) ? api('/api/leads') : Promise.resolve(null),
     ]);
     if (rd && rd.ok) { APP.dash = rd; APP.dashKey = key; }
     if (rws && rws.ok) { APP.ws = rws.workspace; APP.syncLogs = rws.sync_logs || []; APP.dataDir = rws.data_dir || ''; }
-    if (rl && rl.ok) { APP.leads = rl.leads || []; APP.leadPosts = rl.posts || []; APP.leadSummary = rl.summary || APP.leadSummary; }
+    if (rl && rl.ok) { APP.leads = rl.leads || []; APP.leadPosts = rl.posts || []; APP.leadSummary = rl.summary || APP.leadSummary; if (rl.sla_minutes) APP.inboxSla = Number(rl.sla_minutes); if (typeof rl.courtesy_guard === 'boolean') APP.courtesyGuard = rl.courtesy_guard; APP.loaded.leads = true; }
   } finally {
     APP.loading.dash = false;
     if (['home','stats','marketing','goal'].includes(getCurTab())) { renderNav(); renderPage(); }
@@ -373,8 +504,11 @@ function downloadDigestPng(wsName, clipsNow, viewsNow, leadsNow, mvp, perPlat){
 }
 
 R.home = function(){
-  const d = APP.dash || {};
+  const d = APP.homeDash || APP.dash || {};
   const cur = d.current || {};
+  const prevD = d.previous || {};
+  const dltD = d.delta || {};
+  const hrng = d.range || {};
   const ser = (d.series && d.series.current) || [];
   const ls = APP.leadSummary || {};
   const posts = APP.posts.length ? APP.posts : (d.top_posts || []);
@@ -718,6 +852,178 @@ R.home = function(){
     </div>
   </div>`;
 
+  // ---- Dashboard Main Period Selector & Compare Engine (7d/14d/30d/90d/Custom + Back vs Forward / WoW / MoM / YoY / Custom A vs B · 0 tokens) ----
+  const hRngPreset = prefs.homeRange || 'day';
+  const hCmpMode = prefs.homeCmp || 'forward';
+  const spanMap = {day:7, '7d':7, '14d':14, month:30, '90d':90};
+  const isoShift = (baseIso, deltaDays) => {
+    const dt = new Date((baseIso || isoAgo(0)) + 'T12:00:00');
+    dt.setDate(dt.getDate() + deltaDays);
+    return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+  };
+  const daysBetween = (a, b) => Math.max(1, Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5) + 1);
+  const bEnd = hrng.end || (hRngPreset === 'custom' && prefs.homeEnd ? prefs.homeEnd : isoAgo(0));
+  const bStart = hrng.start || (hRngPreset === 'custom' && prefs.homeStart ? prefs.homeStart : isoAgo((spanMap[hRngPreset] || 7) - 1));
+  const hSpan = Math.max(1, daysBetween(bStart, bEnd));
+  const pStart = hrng.prev_start || isoShift(bStart, -hSpan);
+  const pEnd = hrng.prev_end || isoShift(bStart, -1);
+  const fStart = isoShift(isoAgo(0), 1);
+  const fEnd = isoShift(isoAgo(0), hSpan);
+
+  const bPosts = posts.filter(r => { const ds = pday(r); return ds && ds >= bStart && ds <= bEnd; });
+  const pPosts = posts.filter(r => { const ds = pday(r); return ds && ds >= pStart && ds <= pEnd; });
+  const bViews = sumViews(bPosts) || Number(cur.views || cur.total_views || 0);
+  const pViews = sumViews(pPosts) || Number(prevD.views || prevD.total_views || 0);
+  const bViewsPct = pViews > 0 ? Math.round(1000 * (bViews - pViews) / pViews) / 10 : (typeof dltD.views === 'number' ? dltD.views : null);
+  const bPostsPct = pPosts.length > 0 ? Math.round(1000 * (bPosts.length - pPosts.length) / pPosts.length) / 10 : null;
+  const allNormalView = medianOf(realPosts.map(x => Number(x.views || 0)));
+  const bAvgView = bPosts.length ? Math.round(bViews / bPosts.length) : 0;
+  const vsNormalPct = (allNormalView > 0 && bAvgView > 0) ? Math.round(1000 * (bAvgView - allNormalView) / allNormalView) / 10 : null;
+
+  const fwdCal = cal.filter(x => {
+    const ds = String(x.plan_date || '').slice(0, 10);
+    return ds >= fStart && ds <= fEnd && x.status !== 'published';
+  });
+  const fwdDatesSet = new Set(fwdCal.map(x => String(x.plan_date || '').slice(0, 10)));
+  const emptyFwdDays = [];
+  for (let i = 1; i <= Math.min(hSpan, 30); i++) {
+    const ds = isoShift(isoAgo(0), i);
+    if (!fwdDatesSet.has(ds)) emptyFwdDays.push(ds);
+  }
+  const fwdReadyCnt = fwdCal.filter(x => ['approved', 'scheduled'].includes(String(x.workflow_status || x.status || '').toLowerCase())).length;
+  const fwdPendingCnt = Math.max(0, fwdCal.length - fwdReadyCnt);
+  const projMid = fwdCal.reduce((acc, it) => {
+    const pl = String(it.platform || '').toLowerCase();
+    const plMed = medianOf(realPosts.filter(p => String(p.platform || '').toLowerCase() === pl).map(p => Number(p.views || 0)));
+    return acc + (plMed || allNormalView || 0);
+  }, 0);
+  const projLow = Math.round(projMid * 0.85), projHigh = Math.round(projMid * 1.15);
+  const bVis = Number(cur.visitors || 0), pVis = Number(prevD.visitors || 0);
+  const bVisPct = pVis > 0 ? Math.round(1000 * (bVis - pVis) / pVis) / 10 : (typeof dltD.visitors === 'number' ? dltD.visitors : null);
+  const bLeads = Number(cur.total_leads ?? cur.leads ?? 0), pLeads = Number(prevD.total_leads ?? prevD.leads ?? 0);
+  const bLeadsPct = pLeads > 0 ? Math.round(1000 * (bLeads - pLeads) / pLeads) / 10 : (typeof dltD.total_leads === 'number' ? dltD.total_leads : null);
+  const fmtDlt = (pct, fallback='—') => pct == null ? `<span class="dim">${fallback}</span>`
+    : `<span class="hm-dlt ${pct >= 0 ? 'up' : 'dn'}">${pct >= 0 ? '▲ +' : '▼ '}${pct}%</span>`;
+  const hCmpLbl = hCmpMode === 'forward'
+    ? `${hSpan} วันข้างหน้า (${thDate(fStart)} – ${thDate(fEnd)})`
+    : (hrng.compare_label || ({wow:'WoW (เทียบสัปดาห์ก่อน)', mom:'MoM (เทียบเดือนก่อน)', yoy:'YoY (เทียบปีก่อน)', custom:'ช่วงเทียบกำหนดเอง'}[hCmpMode] || 'ช่วงก่อนหน้า'));
+
+  const secHomeRangeCmp = `
+  <div class="card hm-rcard" id="hsec-rangecmp" style="margin-bottom:14px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <b style="font-size:16.5px">${svg('calendar')} ระยะเวลาดึงข้อมูล &amp; เปรียบเทียบแดชบอร์ดหลัก</b>
+        <span class="chip ok" style="font-size:11px">ฟรี 0 โทเคน</span>
+      </div>
+      <span class="dim" style="font-size:12px">จำค่าที่เลือกอัตโนมัติ · ช่วงหลัก <b>${thDate(bStart)} – ${thDate(bEnd)}</b> (${hSpan} วัน)</span>
+    </div>
+
+    <div class="hm-ctrl">
+      <div class="hm-crow">
+        <span class="hm-clbl">ระยะเวลาดึงข้อมูล:</span>
+        ${[['day','7 วัน'],['14d','14 วัน'],['month','30 วัน'],['90d','90 วัน'],['custom','กำหนดเอง']].map(([k,lb]) =>
+          `<button type="button" class="tab-btn ${hRngPreset===k?'on':''}" data-hmrng="${k}" style="padding:4px 12px;font-size:12.5px">${lb}</button>`
+        ).join('')}
+        ${hRngPreset === 'custom' ? `
+          <span style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;margin-left:4px">
+            <input type="date" id="hm-rs" value="${E(prefs.homeStart || bStart)}" style="width:136px;padding:4px 8px;font-size:12px">
+            <span class="dim">ถึง</span>
+            <input type="date" id="hm-re" value="${E(prefs.homeEnd || bEnd)}" style="width:136px;padding:4px 8px;font-size:12px">
+            <button type="button" id="hm-rgo" style="padding:4px 11px;font-size:12px">ดูช่วงนี้</button>
+          </span>` : ''}
+      </div>
+      <div class="hm-crow">
+        <span class="hm-clbl">ออปชันเทียบ:</span>
+        ${[
+          ['forward', `⇄ ${hSpan} วันย้อนหลัง vs ${hSpan} วันข้างหน้า`],
+          ['wow', 'WoW (สัปดาห์ก่อน)'],
+          ['mom', 'MoM (เดือนก่อน)'],
+          ['yoy', 'YoY (ปีก่อน)'],
+          ['custom', 'กำหนดเอง 2 ช่วง (A vs B)'],
+        ].map(([k,lb]) =>
+          `<button type="button" class="tab-btn ${hCmpMode===k?(k==='forward'?'on-fwd':'on'):''}" data-hmcmp="${k}" style="padding:4px 12px;font-size:12.5px">${lb}</button>`
+        ).join('')}
+        ${hCmpMode === 'custom' ? `
+          <span style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;margin-left:4px">
+            <span class="dim">ช่วง B:</span>
+            <input type="date" id="hm-cs" value="${E(prefs.homeCmpStart || pStart)}" style="width:136px;padding:4px 8px;font-size:12px">
+            <span class="dim">ถึง</span>
+            <input type="date" id="hm-ce" value="${E(prefs.homeCmpEnd || pEnd)}" style="width:136px;padding:4px 8px;font-size:12px">
+            <button type="button" id="hm-cgo" style="padding:4px 11px;font-size:12px">เทียบช่วงนี้</button>
+          </span>` : ''}
+      </div>
+    </div>
+
+    ${hCmpMode === 'forward' ? `
+    <div class="hm-cmp2">
+      <div class="hm-side back">
+        <div class="hm-shd">
+          <b>⬅ ${hSpan} วันย้อนหลัง (ผลงานจริง)</b>
+          <span class="chip ac">${thDate(bStart)} – ${thDate(bEnd)}</span>
+        </div>
+        <div class="hm-kgrid">
+          <div class="hm-kbox"><small>โพสต์ / คลิปที่ลงจริง</small><b>${fmt(bPosts.length)} โพสต์</b><div class="hm-ksub">${fmtDlt(bPostsPct, `ก่อนหน้า ${pPosts.length} โพสต์`)}</div></div>
+          <div class="hm-kbox"><small>ยอดวิวรวม (${hSpan} วัน)</small><b>${fmt(bViews)} วิว</b><div class="hm-ksub">${vsNormalPct != null ? `<span class="hm-dlt ${vsNormalPct>=0?'up':'dn'}">${vsNormalPct>=0?'▲ +':'▼ '}${vsNormalPct}% เทียบยอดวิวปกติ</span>` : fmtDlt(bViewsPct, 'เก็บข้อมูลช่วงแรก')}</div></div>
+          <div class="hm-kbox"><small>ผู้เข้าชมเว็บ (GA4)</small><b>${fmt(bVis)} คน</b><div class="hm-ksub">${fmtDlt(bVisPct, `ก่อนหน้า ${fmt(pVis)}`)}</div></div>
+          <div class="hm-kbox"><small>ลีดลูกค้าทักแชท</small><b>${fmt(bLeads)} ราย</b><div class="hm-ksub">${fmtDlt(bLeadsPct, `ก่อนหน้า ${fmt(pLeads)}`)}</div></div>
+        </div>
+      </div>
+      <div class="hm-side fwd">
+        <div class="hm-shd">
+          <b>${hSpan} วันข้างหน้า (แผนคิว &amp; ประมาณการ) ➡</b>
+          <span class="chip ok">${thDate(fStart)} – ${thDate(fEnd)}</span>
+        </div>
+        <div class="hm-kgrid">
+          <div class="hm-kbox"><small>คิวที่วางแผนบนปฏิทิน</small><b>${fmt(fwdCal.length)} โพสต์</b><div class="hm-ksub">${fwdCal.length >= bPosts.length ? `<span class="hm-dlt up">พร้อมเทียบเท่า/มากกว่าช่วงก่อน (+${fwdCal.length - bPosts.length})</span>` : `<span class="hm-dlt warn">ขาดอีก ${bPosts.length - fwdCal.length} โพสต์เทียบช่วงย้อนหลัง</span>`}</div></div>
+          <div class="hm-kbox"><small>คาดการณ์ยอดวิว (ฐานยอดวิวปกติ)</small><b>${projMid ? `~${fmt(projLow)}–${fmt(projHigh)}` : '—'}</b><div class="hm-ksub">${projMid ? `จากยอดวิวปกติ × ${fwdCal.length} คิว` : 'เติมคิวปฏิทินเพื่อดูคาดการณ์'}</div></div>
+          <div class="hm-kbox"><small>วันว่างใน ${hSpan} วันข้างหน้า</small><b>${fmt(emptyFwdDays.length)} วันว่าง</b><div class="hm-ksub" style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px">${emptyFwdDays.length ? emptyFwdDays.slice(0, 3).map(ds => `<button type="button" class="ghost" data-hmfilld="${ds}" style="padding:1px 7px;font-size:10.5px">+ ${ds.slice(8,10)}/${ds.slice(5,7)}</button>`).join('') : '<span class="hm-dlt up">คิวเต็มครบทุกวันแล้ว ✓</span>'}</div></div>
+          <div class="hm-kbox"><small>สถานะอนุมัติพร้อมลง</small><b>${fwdReadyCnt}/${fwdCal.length} พร้อม</b><div class="hm-ksub">${fwdPendingCnt ? `<span class="chip warn" style="font-size:10px;padding:1px 7px">รอตรวจ/ร่าง ${fwdPendingCnt} โพสต์</span>` : (fwdCal.length ? '<span class="hm-dlt up">อนุมัติครบทุกคิว ✓</span>' : '<span class="dim">ยังไม่มีคิวในปฏิทิน</span>')}</div></div>
+        </div>
+      </div>
+    </div>` : `
+    <div class="hm-cmp2">
+      <div class="hm-side back">
+        <div class="hm-shd">
+          <b>ช่วงหลักที่เลือก (ผลงานจริง)</b>
+          <span class="chip ac">${thDate(bStart)} – ${thDate(bEnd)} (${hSpan} วัน)</span>
+        </div>
+        <div class="hm-kgrid">
+          <div class="hm-kbox"><small>โพสต์ / คลิปที่ลงจริง</small><b>${fmt(bPosts.length)} โพสต์</b><div class="hm-ksub">${fmtDlt(bPostsPct, 'เทียบช่วงเปรียบเทียบ')}</div></div>
+          <div class="hm-kbox"><small>ยอดวิวรวมช่วงหลัก</small><b>${fmt(bViews)} วิว</b><div class="hm-ksub">${fmtDlt(bViewsPct, 'เทียบช่วงเปรียบเทียบ')}</div></div>
+          <div class="hm-kbox"><small>ผู้เข้าชมเว็บ (GA4)</small><b>${fmt(bVis)} คน</b><div class="hm-ksub">${fmtDlt(bVisPct, 'เทียบช่วงเปรียบเทียบ')}</div></div>
+          <div class="hm-kbox"><small>ลีดลูกค้าทักแชท</small><b>${fmt(bLeads)} ราย</b><div class="hm-ksub">${fmtDlt(bLeadsPct, 'เทียบช่วงเปรียบเทียบ')}</div></div>
+        </div>
+      </div>
+      <div class="hm-side prev">
+        <div class="hm-shd">
+          <b>ช่วงเปรียบเทียบ · ${E(hCmpLbl)}</b>
+          <span class="chip">${thDate(pStart)} – ${thDate(pEnd)}</span>
+        </div>
+        <div class="hm-kgrid">
+          <div class="hm-kbox"><small>โพสต์ / คลิปช่วงเทียบ</small><b>${fmt(pPosts.length)} โพสต์</b><div class="hm-ksub"><span class="dim">ต่าง ${bPosts.length - pPosts.length >= 0 ? '+' : ''}${bPosts.length - pPosts.length} โพสต์</span></div></div>
+          <div class="hm-kbox"><small>ยอดวิวรวมช่วงเทียบ</small><b>${fmt(pViews)} วิว</b><div class="hm-ksub"><span class="dim">ต่าง ${bViews - pViews >= 0 ? '+' : ''}${fmt(bViews - pViews)} วิว</span></div></div>
+          <div class="hm-kbox"><small>ผู้เข้าชมเว็บช่วงเทียบ</small><b>${fmt(pVis)} คน</b><div class="hm-ksub"><span class="dim">ต่าง ${bVis - pVis >= 0 ? '+' : ''}${fmt(bVis - pVis)} คน</span></div></div>
+          <div class="hm-kbox"><small>ลีดทักแชทช่วงเทียบ</small><b>${fmt(pLeads)} ราย</b><div class="hm-ksub"><span class="dim">ต่าง ${bLeads - pLeads >= 0 ? '+' : ''}${fmt(bLeads - pLeads)} ราย</span></div></div>
+        </div>
+      </div>
+    </div>`}
+
+    <div class="hm-plat4">
+      ${PLAT_LIST.map(pl => {
+        const bp = bPosts.filter(r => String(r.platform || '').toLowerCase() === pl.k);
+        const pp = pPosts.filter(r => String(r.platform || '').toLowerCase() === pl.k);
+        const fc = fwdCal.filter(r => String(r.platform || '').toLowerCase() === pl.k);
+        const bv = sumViews(bp), pv = sumViews(pp);
+        const pct = pv > 0 ? Math.round(100 * (bv - pv) / pv) : null;
+        return `<div class="hm-pbox">
+          <div class="hm-phd"><span style="display:inline-flex;align-items:center;gap:5px">${plogo(pl.k, 14)} <b>${pl.name}</b></span>${pct != null ? `<span class="chip ${pct>=0?'ok':'warn'}" style="font-size:10.5px;padding:1px 7px">${pct>=0?'+':''}${pct}%</span>` : '<span class="chip" style="font-size:10.5px;padding:1px 7px">—</span>'}</div>
+          <div class="hm-pv">${fmt(bv)} วิว</div>
+          <div class="dim" style="font-size:11px">${hCmpMode === 'forward' ? `ย้อนหลัง ${bp.length} โพสต์ · ข้างหน้า ${fc.length} คิว` : `ช่วงหลัก ${bp.length} โพสต์ · ช่วงเทียบ ${pp.length} โพสต์`}</div>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+
   return `
   <div class="m-hero">
     <div>
@@ -729,12 +1035,14 @@ R.home = function(){
       <div class="m-hd">${dtxt} · กด <b>Ctrl+K</b> ค้นหา · <b>Alt+T</b> สลับธีม · <b>Alt+N</b> สมุดจดไอเดีย</div>
     </div>
     <div class="m-hmgrid">
-      <div class="m-hm ac"><small>${totalFollowers ? 'ผู้ติดตามรวม 4 ช่อง' : 'ยอดวิวรวมทุกช่อง'}</small><b>${totalFollowers ? fmt(totalFollowers) + ' คน' : fmt(totalViews) + ' วิว'}</b></div>
-      <div class="m-hm"><small>${totalFollowers ? 'ยอดวิวรวมทุกช่อง' : 'ผู้เข้าชมเว็บ (GA4)'}</small><b>${totalFollowers ? fmt(totalViews) + ' วิว' : fmt(cur.visitors) + ' คน'}</b></div>
-      <div class="m-hm"><small>คลิปที่ลง · สม่ำเสมอ</small><b>${realPosts.length} คลิป · ${Math.min(7, pubDays)}/7 วัน</b></div>
-      <div class="m-hm"><small>คิวโพสต์ · งานค้าง</small><b>${nextCal.length} คลิป · ${newDm + openCm} งาน</b></div>
+      <div class="m-hm ac"><small>${totalFollowers ? 'ผู้ติดตามรวม 4 ช่อง' : `ยอดวิว (${hSpan} วัน)`}</small><b>${totalFollowers ? fmt(totalFollowers) + ' คน' : fmt(bViews) + ' วิว'}</b></div>
+      <div class="m-hm"><small>ยอดวิว (${hSpan} วัน) · เว็บ GA4</small><b>${fmt(bViews)} · ${fmt(bVis)} คน</b></div>
+      <div class="m-hm"><small>ลงจริง ${hSpan} วัน · คิวข้างหน้า</small><b>${bPosts.length} โพสต์ · ${fwdCal.length} คิว</b></div>
+      <div class="m-hm"><small>ลีดทัก (${hSpan} วัน) · งานค้าง</small><b>${fmt(bLeads)} ราย · ${newDm + openCm} งาน</b></div>
     </div>
   </div>
+
+  ${secHomeRangeCmp}
 
   ${!hide.brief ? `
   <div class="mb-card">
@@ -772,8 +1080,41 @@ R.home = function(){
 };
 
 W.home = function(){
-  if (!APP.dash || APP.dashKey !== rangeQuery()) loadDash(false);
+  if (!APP.homeDash || APP.homeDashKey !== homeRangeQuery()) loadHomeDash(false);
   if (!APP.loaded.posts) loadPostsAndCalendar(false);
+  $('page').querySelectorAll('[data-hmrng]').forEach(b => b.onclick = () => {
+    prefs.homeRange = b.dataset.hmrng;
+    savePrefs();
+    if (prefs.homeRange !== 'custom') loadHomeDash(true);
+    else renderPage();
+  });
+  $('page').querySelectorAll('[data-hmcmp]').forEach(b => b.onclick = () => {
+    prefs.homeCmp = b.dataset.hmcmp;
+    savePrefs();
+    if (prefs.homeCmp === 'custom') renderPage();
+    else loadHomeDash(true);
+  });
+  if ($('hm-rgo')) $('hm-rgo').onclick = () => {
+    prefs.homeStart = ($('hm-rs') && $('hm-rs').value) || '';
+    prefs.homeEnd = ($('hm-re') && $('hm-re').value) || '';
+    if (!prefs.homeStart || !prefs.homeEnd) return toast('กรุณาเลือกวันเริ่มและวันสิ้นสุดครับ', 'warn');
+    savePrefs();
+    loadHomeDash(true);
+  };
+  if ($('hm-cgo')) $('hm-cgo').onclick = () => {
+    prefs.homeCmpStart = ($('hm-cs') && $('hm-cs').value) || '';
+    prefs.homeCmpEnd = ($('hm-ce') && $('hm-ce').value) || '';
+    if (!prefs.homeCmpStart || !prefs.homeCmpEnd) return toast('กรุณาเลือกช่วงเทียบวันเริ่มและวันสิ้นสุดครับ', 'warn');
+    savePrefs();
+    loadHomeDash(true);
+  };
+  $('page').querySelectorAll('[data-hmfilld]').forEach(b => b.onclick = () => {
+    const ds = b.dataset.hmfilld;
+    prefs.postSub = 'form'; prefs.postFold = false; savePrefs();
+    PF.date = ds;
+    nav('post');
+    toast(`เปิดฟอร์มเตรียมเติมคิววันที่ ${ds.slice(8,10)}/${ds.slice(5,7)} แล้ว ✓`, 'ok');
+  });
   if ($('sync-all-live')) $('sync-all-live').onclick = () => syncConnector('all');
   if ($('home-mail-sync')) $('home-mail-sync').onclick = async () => {
     const btn = $('home-mail-sync');
@@ -786,6 +1127,7 @@ W.home = function(){
       toast(r.message || 'ซิงก์ข้อมูลจริงจากแอป Mail สำเร็จ ✓', 'ok');
       APP.loaded = {};
       await Promise.all([
+        loadHomeDash(true),
         loadDash(true),
         loadPostsAndCalendar(true),
         api('/api/comments').then(x => { if (x && x.ok) APP.comments = x.comments || []; }).catch(()=>{}),
@@ -951,15 +1293,34 @@ const POST_PRESETS_DEF = [
   {name:'รีวิว / สอนใช้งาน', tags:'#รีวิว #สอนใช้ #เทคนิคดีๆ', fb:'เซฟเก็บไว้ดูตอนใช้งานจริงได้เลยครับ'},
   {name:'โปรโมชัน / แคมเปญ', tags:'#โปรโมชัน #สินค้าดี #รีวิวของดี', fb:'สนใจรายละเอียดทักแชทได้เลยครับ'},
 ];
-let PF = {genre:'', title:'', desc:'', tags:'', fb:'', plats:[], date:todayIso(), time:'19:00', url:'/site', fp:'tiktok', batchOpen:false, adaptOpen:false, prEdit:false};
-let PF_FILE = null, PF_FILE_URL = '', PF_COVER = null, PF_COVER_URL = '', PF_UP_MSG = '', _pfLoadedWs = 0;
+let PF = {mode:'post', postType:'single_image', postFp:'fb_feed', linkUrl:'', igSlide:0, genre:'', title:'', desc:'', tags:'', fb:'', plats:[], date:todayIso(), time:'19:00', url:'/site', fp:'tiktok', batchOpen:false, adaptOpen:false, prEdit:false};
+let PF_FILE = null, PF_FILE_URL = '', PF_COVER = null, PF_COVER_URL = '', PF_IMGS = [], PF_UP_MSG = '', _pfLoadedWs = 0;
+
+const POST_PLAT_LIST = [
+  {k:'facebook', name:'Facebook', col:'#1877F2'},
+  {k:'instagram', name:'Instagram', col:'#E1306C'},
+  {k:'website', name:'Website', col:'#2563EB'},
+  {k:'tiktok', name:'TikTok', col:'#1fb8c0'},
+];
+const POST_STUDIO_URLS = {
+  facebook: 'https://business.facebook.com/latest/composer/',
+  instagram: 'https://business.facebook.com/latest/composer/',
+  website: 'https://search.google.com/search-console',
+  tiktok: 'https://www.tiktok.com/tiktokstudio/upload',
+};
 
 function hydratePostPrefs() {
   const curWsId = (APP.me && APP.me.workspace_id) || 1;
   if (_pfLoadedWs === curWsId) return;
   _pfLoadedWs = curWsId;
+  const savedMode = lsGet('post_mode', 'post');
+  PF.mode = savedMode === 'video' ? 'video' : 'post';
+  const savedType = lsGet('post_type', 'single_image');
+  PF.postType = ['single_image','carousel','link_post'].includes(savedType) ? savedType : 'single_image';
+  const savedPostFp = lsGet('post_fp_post', 'fb_feed');
+  PF.postFp = ['fb_feed','ig_feed','fb_link'].includes(savedPostFp) ? savedPostFp : 'fb_feed';
   const savedPlats = lsGet('post_plats', null);
-  PF.plats = Array.isArray(savedPlats) ? savedPlats : [];
+  PF.plats = Array.isArray(savedPlats) ? savedPlats : (PF.mode === 'post' ? ['facebook', 'instagram'] : []);
   PF.time = lsGet('post_time', '19:00');
   PF.fp = lsGet('post_fp', 'tiktok');
 }
@@ -998,6 +1359,252 @@ function clearCoverFile() {
   if (PF_COVER_URL) { try { URL.revokeObjectURL(PF_COVER_URL); } catch(e){} }
   PF_COVER = null;
   PF_COVER_URL = '';
+}
+
+function addPostImages(fileList) {
+  const arr = Array.from(fileList || []).filter(f => f && (!f.type || f.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif)$/i.test(f.name || '')));
+  if (!arr.length) return 0;
+  for (const f of arr) {
+    if (PF_IMGS.length >= 10) break;
+    PF_IMGS.push({file: f, url: URL.createObjectURL(f), name: f.name, size: f.size});
+  }
+  if (PF_IMGS.length >= 2 && PF.postType === 'single_image') {
+    PF.postType = 'carousel';
+    lsSet('post_type', 'carousel');
+  }
+  if (!PF.title.trim() && arr[0] && arr[0].name) {
+    PF.title = arr[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  }
+  if (PF.igSlide >= PF_IMGS.length) PF.igSlide = 0;
+  return arr.length;
+}
+
+function removePostImage(idx) {
+  const it = PF_IMGS[idx];
+  if (it && it.url) { try { URL.revokeObjectURL(it.url); } catch(e){} }
+  PF_IMGS.splice(idx, 1);
+  if (PF.igSlide >= PF_IMGS.length) PF.igSlide = Math.max(0, PF_IMGS.length - 1);
+}
+
+function clearPostImages() {
+  PF_IMGS.forEach(it => { if (it && it.url) { try { URL.revokeObjectURL(it.url); } catch(e){} } });
+  PF_IMGS = [];
+  PF.igSlide = 0;
+}
+
+function openPostImagesModal() {
+  openModal(`
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="width:34px;height:34px;border-radius:10px;background:var(--ac-soft);color:var(--ac-ink);display:grid;place-items:center">${svg('upload')}</span>
+        <div>
+          <b style="font-size:16px">เลือกรูปภาพโพสต์ (1 รูป หรือหลายรูปสำหรับอัลบั้ม / Carousel)</b>
+          <div class="dim" style="font-size:12px">รองรับ .JPG, .PNG, .WEBP สูงสุด 10 รูป · ลากวางได้ทันที</div>
+        </div>
+      </div>
+      <button type="button" class="ghost" id="pimg-close" style="padding:5px 10px">ปิด</button>
+    </div>
+
+    <input type="file" id="pimg-file-in" accept="image/*,.jpg,.jpeg,.png,.webp" multiple style="display:none">
+
+    <div id="pimg-drop" style="border:2px dashed ${PF_IMGS.length ? 'var(--ok)' : 'var(--ac-bd)'};border-radius:14px;padding:${PF_IMGS.length ? '14px' : '26px 18px'};text-align:center;cursor:pointer;background:${PF_IMGS.length ? 'var(--surf3)' : 'var(--surf2)'};transition:border-color .15s,background .15s">
+      ${PF_IMGS.length ? `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <b style="font-size:13.5px">เลือกแล้ว ${PF_IMGS.length} รูป ${PF_IMGS.length >= 2 ? '(อัลบั้ม / Carousel)' : '(รูปเดี่ยว)'}</b>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="ghost" id="pimg-pick-btn" style="padding:4px 10px;font-size:12px">+ เพิ่มรูปภาพ</button>
+            <button type="button" class="ghost" id="pimg-clear-btn" style="padding:4px 10px;font-size:12px;color:var(--bad)">ล้างทั้งหมด</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;text-align:left">
+          ${PF_IMGS.map((im, i) => `<div style="position:relative;border:1px solid var(--bd);border-radius:10px;overflow:hidden;background:var(--surf)">
+            <img src="${im.url}" alt="" style="width:100%;aspect-ratio:1/1;object-fit:cover;display:block">
+            <span style="position:absolute;top:4px;left:4px;background:rgba(10,12,20,.72);color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px">#${i+1}</span>
+            <button type="button" class="pf-imgdel" data-mimgdel="${i}" title="ลบรูปนี้">×</button>
+            <div class="ell dim" style="padding:4px 6px;font-size:10.5px">${E(im.name)}</div>
+          </div>`).join('')}
+        </div>
+      ` : `
+        <div style="width:48px;height:48px;margin:0 auto 10px;border-radius:14px;background:var(--ac-soft);color:var(--ac-ink);display:grid;place-items:center">${svg('upload')}</div>
+        <div style="font-weight:800;font-size:15px;margin-bottom:4px">ลากรูปภาพโพสต์มาวางที่นี่</div>
+        <div class="dim" style="font-size:12.5px;margin-bottom:12px">เลือกได้ 1 รูป หรือหลายรูปพร้อมกัน (สูงสุด 10 รูป สำหรับอัลบั้ม / Carousel)</div>
+        <button type="button" id="pimg-pick-btn" style="padding:8px 16px">${svg('upload')} เลือกรูปภาพจากโฟลเดอร์</button>
+      `}
+    </div>
+  `);
+  const fileIn = $('pimg-file-in');
+  const drop = $('pimg-drop');
+  if ($('pimg-close')) $('pimg-close').onclick = () => { closeModal(); renderPage(); };
+  const triggerPick = (e) => { if (e) e.stopPropagation(); if (fileIn) fileIn.click(); };
+  if ($('pimg-pick-btn')) $('pimg-pick-btn').onclick = triggerPick;
+  if ($('pimg-clear-btn')) $('pimg-clear-btn').onclick = (e) => { e.stopPropagation(); clearPostImages(); openPostImagesModal(); };
+  $('quoteBody').querySelectorAll('[data-mimgdel]').forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    removePostImage(+b.dataset.mimgdel);
+    openPostImagesModal();
+  });
+  if (drop) {
+    drop.onclick = (e) => { if (e.target.closest('button')) return; triggerPick(e); };
+    drop.ondragover = (e) => { e.preventDefault(); drop.style.borderColor = 'var(--ok)'; drop.style.background = 'var(--ok-soft)'; };
+    drop.ondragleave = () => { drop.style.borderColor = PF_IMGS.length ? 'var(--ok)' : 'var(--ac-bd)'; drop.style.background = PF_IMGS.length ? 'var(--surf3)' : 'var(--surf2)'; };
+    drop.ondrop = (e) => {
+      e.preventDefault();
+      const n = addPostImages(e.dataTransfer && e.dataTransfer.files);
+      if (!n) return;
+      openPostImagesModal();
+      toast(`เพิ่มรูปภาพโพสต์แล้ว ${n} รูป ✓`, 'ok');
+    };
+  }
+  if (fileIn) {
+    fileIn.onchange = () => {
+      const n = addPostImages(fileIn.files);
+      if (!n) return;
+      openPostImagesModal();
+      toast(`เพิ่มรูปภาพโพสต์แล้ว ${n} รูป ✓`, 'ok');
+    };
+  }
+}
+
+function gradePostCaption(title, desc, tags, postType, linkUrl) {
+  const s = (title || '').trim();
+  const full = [s, (desc || '').trim()].filter(Boolean).join('\n');
+  const hashN = ((tags || '').match(/#[^\s#]+/g) || []).length;
+  let score = 40;
+  const tips = [];
+  if (s.length >= 20 && s.length <= 120) { score += 20; tips.push(['ok', 'พาดหัวความยาวกำลังดี อ่านจบก่อนโดนตัด “…ดูเพิ่มเติม”']); }
+  else if (!s) tips.push(['warn', 'ใส่พาดหัวเปิดโพสต์ 20–120 ตัวอักษร เพื่อดึงสายตาก่อนโดนตัด “…ดูเพิ่มเติม”']);
+  else tips.push(['warn', 'ควรให้ประโยคแรกอยู่ช่วง 20–120 ตัวอักษร เพื่อไม่ให้ข้อความหลักหลุดหลัง “…ดูเพิ่มเติม”']);
+  if (/[0-9]/.test(full)) { score += 12; tips.push(['ok', 'มีตัวเลข/สเปกชัดเจน เพิ่มความน่าเชื่อถือสำหรับลูกค้า B2B']); }
+  else tips.push(['warn', 'ลองใส่ตัวเลข สเปก หรือผลลัพธ์ (เช่น 60 แผ่น/นาที, 3 เหตุผล, ลดเวลา 50%)']);
+  if (/[?!]/.test(full) || /สนใจ|ทัก|ขอใบเสนอราคา|นัดเดโม|ดูเพิ่มเติม|ฟรี|เทียบ|วิธี|เหตุผล|โปร/.test(full)) {
+    score += 14; tips.push(['ok', 'มีคำกระตุ้นหรือ CTA ชัดเจน ชวนลูกค้าทัก/คลิกต่อ']);
+  } else tips.push(['warn', 'เพิ่ม CTA ท้ายโพสต์ (เช่น ทักแชทขอใบเสนอราคา / นัดเดโมฟรี)']);
+  if (hashN >= 2 && hashN <= 6) { score += 10; tips.push(['ok', `จำนวนแฮชแท็ก (${hashN} คำ) พอดีสำหรับ Facebook & Instagram`]); }
+  else if (hashN === 0) tips.push(['warn', 'ใส่แฮชแท็ก 2–5 คำที่ตรงกลุ่มสินค้า/แบรนด์ (เช่น #Avision #OCR)']);
+  else if (hashN > 8) tips.push(['warn', `แฮชแท็ก ${hashN} คำเยอะไปสำหรับ Facebook แนะนำลดเหลือ 3–5 คำ`]);
+  if (postType === 'link_post') {
+    if (/^https?:\/\/|^\/[a-z0-9]/i.test((linkUrl || '').trim())) score += 4;
+    else tips.push(['warn', 'ใส่ลิงก์ปลายทาง (URL) เพื่อให้การ์ดลิงก์แสดงโดเมนจริง']);
+  } else if (PF_IMGS.length > 0) {
+    score += 4;
+  }
+  return {score: Math.min(100, score), tips};
+}
+
+function renderPostFeedPreviewHtml(curWs, handle) {
+  const pageName = (curWs && curWs.name) || 'PulseMetrics Official';
+  const initials = Array.from(String(pageName).trim()).slice(0, 2).join('').toUpperCase() || 'PM';
+  const headline = (PF.title || '').trim();
+  const body = (PF.desc || '').trim();
+  const tags = (PF.tags || '').trim();
+  const fbExtra = (PF.fb || '').trim();
+  const rawFb = [headline, body, fbExtra, tags].filter(Boolean).join('\n');
+  const fbLimit = 125;
+  const fbShown = rawFb
+    ? (rawFb.length > fbLimit ? `${E(rawFb.slice(0, fbLimit))} <span class="fp-more">… ดูเพิ่มเติม</span>` : E(rawFb))
+    : '<span class="dim">พิมพ์พาดหัวและแคปชันด้านซ้าย เพื่อดูตำแหน่งตัด “… ดูเพิ่มเติม” บนหน้าฟีดจริง</span>';
+
+  const linkRaw = (PF.linkUrl || '').trim();
+  const wsUrl = String(((APP.dash && APP.dash.workspace) || APP.ws || {}).website_url || '').trim();
+  const effUrl = linkRaw || wsUrl || 'https://n2nsp.co.th';
+  let domain = 'n2nsp.co.th';
+  try { domain = new URL(/^https?:\/\//i.test(effUrl) ? effUrl : 'https://' + effUrl.replace(/^\/+/, '')).hostname.replace(/^www\./, ''); } catch(e){}
+
+  if (PF.postFp === 'ig_feed') {
+    const totalSlides = PF_IMGS.length ? PF_IMGS.length : (PF.postType === 'carousel' ? 3 : 1);
+    const idx = Math.max(0, Math.min(PF.igSlide || 0, totalSlides - 1));
+    const curImg = PF_IMGS[idx] || null;
+    const rawIg = [headline, body, tags].filter(Boolean).join(' ');
+    const igLimit = 85;
+    const igShown = rawIg
+      ? (rawIg.length > igLimit ? `${E(rawIg.slice(0, igLimit))}… <span class="dim">เพิ่มเติม</span>` : E(rawIg))
+      : '<span class="dim">พิมพ์พาดหัว/แคปชันเพื่อดูตำแหน่งตัดข้อความใต้ภาพ IG</span>';
+    return `<div class="fp-post">
+      <div class="fp-ig-hd">
+        <div class="fp-ig-av"><span>${E(initials)}</span></div>
+        <b style="font-size:12.5px">${E(handle)}</b>
+        <span class="dim" style="margin-left:auto;font-size:13px">•••</span>
+      </div>
+      <div class="fp-ig-stage">
+        ${curImg ? `<img src="${curImg.url}" alt="">` : `<div class="fp-ph"><b>${PF.postType === 'carousel' ? `สไลด์ที่ ${idx + 1} / ${totalSlides} (Carousel 4:5)` : 'ภาพโพสต์ Instagram (1:1 / 4:5)'}</b>กด “เลือกรูป…” ด้านซ้ายเพื่อดูภาพจริง${PF.postType === 'carousel' ? ' · กด ◀ ▶ ทดลองเลื่อนสไลด์ได้' : ''}</div>`}
+        ${totalSlides > 1 ? `<span class="fp-ig-cnt">${idx + 1} / ${totalSlides}</span>
+          <button type="button" class="fp-ig-nav prev" data-igmv="-1" aria-label="รูปก่อนหน้า">◀</button>
+          <button type="button" class="fp-ig-nav next" data-igmv="1" aria-label="รูปถัดไป">▶</button>` : ''}
+      </div>
+      ${totalSlides > 1 ? `<div class="fp-ig-dots">${Array.from({length: Math.min(totalSlides, 8)}, (_, i) => `<i class="${i===idx?'on':''}"></i>`).join('')}</div>` : ''}
+      <div style="display:flex;align-items:center;gap:12px;padding:7px 12px 2px;font-size:13px;color:var(--tx2)">
+        <span>♡</span><span>💬</span><span>✈</span><span style="margin-left:auto">🔖</span>
+      </div>
+      <div class="fp-ig-cap"><b>${E(handle.replace(/^@/, ''))}</b> ${igShown}</div>
+    </div>`;
+  }
+
+  if (PF.postFp === 'fb_link') {
+    const coverImg = PF_IMGS[0] || null;
+    return `<div class="fp-post">
+      <div class="fp-fb-hd">
+        <div class="fp-fb-av">${E(initials)}</div>
+        <div><b style="font-size:13px;display:block;line-height:1.2">${E(pageName)}</b><span class="dim" style="font-size:11px">เมื่อสักครู่ · 🌐 สาธารณะ</span></div>
+      </div>
+      <div class="fp-fb-txt">${fbShown}</div>
+      <div class="fp-media one link">
+        ${coverImg ? `<img src="${coverImg.url}" alt="" style="width:100%;height:100%;object-fit:cover">` : `<div class="fp-ph"><b>ภาพปก Link Preview (1200×630 · 1.91:1)</b>แนบรูปปกด้านซ้ายเพื่อดูตัวอย่างการ์ดลิงก์จริง</div>`}
+      </div>
+      <div class="fp-linkcard">
+        <div style="min-width:0">
+          <small>${E(domain)}</small>
+          <b class="ell">${E(headline || 'หัวข้อหน้าสินค้า / บทความที่จะปรากฏบนการ์ดลิงก์')}</b>
+        </div>
+        <span class="fp-linkcta">ดูเพิ่มเติม</span>
+      </div>
+      <div class="fp-fb-act"><span>👍 ถูกใจ</span><span>💬 แสดงความคิดเห็น</span><span>↗ แชร์</span></div>
+    </div>`;
+  }
+
+  // Default: fb_feed (supports Single Image, 2-image grid, 3+ album grid, and optional link card)
+  let mediaHtml = '';
+  if (PF_IMGS.length >= 3) {
+    const extra = PF_IMGS.length - 3;
+    mediaHtml = `<div class="fp-media multi">
+      <div class="fp-mcell"><img src="${PF_IMGS[0].url}" alt=""></div>
+      <div class="fp-r2">
+        <div class="fp-mcell"><img src="${PF_IMGS[1].url}" alt=""></div>
+        <div class="fp-mcell"><img src="${PF_IMGS[2].url}" alt="">${extra > 0 ? `<div class="fp-mplus">+${extra}</div>` : ''}</div>
+      </div>
+    </div>`;
+  } else if (PF_IMGS.length === 2) {
+    mediaHtml = `<div class="fp-media two">
+      <div class="fp-mcell"><img src="${PF_IMGS[0].url}" alt=""></div>
+      <div class="fp-mcell"><img src="${PF_IMGS[1].url}" alt=""></div>
+    </div>`;
+  } else if (PF_IMGS.length === 1) {
+    mediaHtml = `<div class="fp-media one"><img src="${PF_IMGS[0].url}" alt="" style="width:100%;height:100%;object-fit:cover"></div>`;
+  } else if (PF.postType === 'carousel') {
+    mediaHtml = `<div class="fp-media multi">
+      <div class="fp-mcell"><div class="fp-ph"><b>รูปปกอัลบั้ม #1</b>แนะนำ 1080×1080 หรือ 1080×1350</div></div>
+      <div class="fp-r2">
+        <div class="fp-mcell"><div class="fp-ph"><b>รูปที่ #2</b>สเปก / จุดเด่น</div></div>
+        <div class="fp-mcell"><div class="fp-ph"><b>รูปที่ #3+</b>เคสลูกค้า / CTA</div></div>
+      </div>
+    </div>`;
+  } else {
+    mediaHtml = `<div class="fp-media one"><div class="fp-ph"><b>พื้นที่ภาพโพสต์ Facebook (${PF.postType === 'link_post' ? '1.91:1 Link Cover' : '1:1 หรือ 4:5'})</b>กด “เลือกรูป…” ด้านซ้ายเพื่อดูภาพจริงบนหน้าฟีด</div></div>`;
+  }
+
+  const showLinkCard = PF.postType === 'link_post' || !!linkRaw;
+  return `<div class="fp-post">
+    <div class="fp-fb-hd">
+      <div class="fp-fb-av">${E(initials)}</div>
+      <div><b style="font-size:13px;display:block;line-height:1.2">${E(pageName)}</b><span class="dim" style="font-size:11px">เมื่อสักครู่ · 🌐 สาธารณะ</span></div>
+    </div>
+    <div class="fp-fb-txt">${fbShown}</div>
+    ${mediaHtml}
+    ${showLinkCard ? `<div class="fp-linkcard">
+      <div style="min-width:0"><small>${E(domain)}</small><b class="ell">${E(headline || 'ลิงก์ปลายทางหน้าสินค้า / ขอใบเสนอราคา')}</b></div>
+      <span class="fp-linkcta">ดูเพิ่มเติม</span>
+    </div>` : ''}
+    <div class="fp-fb-act"><span>👍 ถูกใจ</span><span>💬 แสดงความคิดเห็น</span><span>↗ แชร์</span></div>
+  </div>`;
 }
 
 function openCoverModal() {
@@ -1553,9 +2160,10 @@ function openCmHistoryModal(item){
 
 R.post = function(){
   hydratePostPrefs();
+  const sub = prefs.postSub === 'form' ? 'form' : 'cal';
+  const isPost = PF.mode !== 'video';
   const presets = lsGet('post_presets', POST_PRESETS_DEF);
-  const fold = !!prefs.postFold;
-  const gr = gradeTitle(PF.title);
+  const gr = isPost ? gradePostCaption(PF.title, PF.desc, PF.tags, PF.postType, PF.linkUrl) : gradeTitle(PF.title);
   const origin = baseUrl();
   const cal = APP.calendar || [];
   const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || {name:'PulseMetrics'};
@@ -1570,68 +2178,108 @@ R.post = function(){
     if (!byDay[ds] || !byDay[ds].length) empty7.push(ds);
   }
 
-  const cleanTags = [...new Set((PF.tags.match(/#[^\s#]+/g) || ['#คลิปสั้น','#รีวิว']))];
-  const adapted = [
+  if (sub === 'cal') {
+    return `${renderContentWorkflowHub(cal)}${calSectionHtml(cal, empty7)}`;
+  }
+
+  const cleanTags = [...new Set((PF.tags.match(/#[^\s#]+/g) || (isPost ? ['#สินค้าองค์กร','#รีวิว'] : ['#คลิปสั้น','#รีวิว'])))];
+  const adapted = isPost ? [
+    ['Facebook Feed (อ่านจบก่อน “…ดูเพิ่มเติม”)', `${PF.title||'พาดหัวโพสต์ใหม่'}\n\n${PF.desc||'รายละเอียดจุดเด่นและประโยชน์ที่ลูกค้าจะได้รับ'}\n\n${PF.fb||'สนใจขอใบเสนอราคาหรือนัดเดโม ทักแชทได้เลยครับ'}${PF.linkUrl?'\n🔗 '+PF.linkUrl:''}\n${cleanTags.slice(0,4).join(' ')}`],
+    ['Instagram Feed / Carousel (คลีน + ย่อหน้า)', `${PF.title||'พาดหัวโพสต์ใหม่'}\n.\n${PF.desc||'เลื่อนดูรายละเอียดแต่ละสไลด์ได้เลยครับ'}\n.\n${cleanTags.slice(0,6).join(' ')}`],
+    ['Website / บทความ (SEO + AEO)', `${PF.title||'หัวข้อบทความสินค้า'}\n\nสรุปสั้น (Answer-first): ${PF.desc||'สรุปจุดเด่น สเปก และราคาสำหรับองค์กร'}\nลิงก์: ${PF.linkUrl || '/site'}`],
+    ['TikTok Photo / Carousel (กระชับ + 4 แท็ก)', `${(PF.title||'พาดหัวโพสต์ใหม่').slice(0,60)}${PF.desc?' — '+PF.desc.slice(0,45):''}\n${cleanTags.slice(0,4).join(' ')}`],
+  ] : [
     ['TikTok (กระชับ + 4 แท็ก)', `${(PF.title||'ชื่อคลิปใหม่').slice(0,55)}${PF.desc?' — '+PF.desc.slice(0,45):''}\n${cleanTags.slice(0,4).join(' ')}`],
     ['YouTube Shorts (SEO + #shorts)', `${(PF.title||'ชื่อคลิปใหม่').slice(0,85)} #shorts\n\n${PF.desc||'กดติดตามไว้ดูตอนต่อไปได้เลยครับ!'}\n${cleanTags.slice(0,5).join(' ')}`],
     ['Facebook Reels (ชวนแท็กเพื่อน)', `${PF.title||'ชื่อคลิปใหม่'}\n${PF.desc?PF.desc+'\n':''}${PF.fb||'แท็กเพื่อนมาดูด้วยกัน!'}\n${cleanTags.slice(0,4).join(' ')}`],
     ['Instagram Reels (คลีน + ย่อหน้า)', `${PF.title||'ชื่อคลิปใหม่'}\n.\n${PF.desc||'ดูจบแล้วคิดยังไงคอมเมนต์คุยกันได้เลย!'}\n.\n${cleanTags.slice(0,6).join(' ')}`],
   ];
-  const needCover = PF.plats.some(p => p === 'tiktok' || p === 'facebook');
+  const platPool = isPost ? POST_PLAT_LIST : PLAT_LIST;
+  const activePlats = PF.plats.filter(p => platPool.some(x => x.k === p));
+  const needCover = !isPost && activePlats.some(p => p === 'tiktok' || p === 'facebook');
   const soon = !!PF.date && new Date(`${PF.date}T${PF.time || '19:00'}`).getTime() < Date.now() + 30 * 60000;
-  const issues = [
+  const postTypeLbl = PF.postType === 'carousel' ? 'อัลบั้ม / Carousel' : PF.postType === 'link_post' ? 'โพสต์ลิงก์ / บทความ' : 'รูปเดี่ยว';
+  const issues = isPost ? [
+    !PF_IMGS.length && PF.postType !== 'link_post' && ['info', 'ยังไม่ได้แนบรูป — วางแผนลงปฏิทินได้เลย หรือกด “เลือกรูป…” เพื่อดูพรีวิวภาพจริง'],
+    PF.postType === 'link_post' && !PF.linkUrl.trim() && ['warn', 'โพสต์ลิงก์: ใส่ URL ปลายทางเพื่อให้พรีวิวแสดงโดเมนและสร้างลิงก์ติดตาม /go/'],
+    !PF.title.trim() && ['info', `ยังไม่ได้ใส่พาดหัวโพสต์ — วางแผนได้เลย จะบันทึกเป็น “${CAL_NO_TITLE}” แล้วค่อยแก้ทีหลังได้`],
+    !activePlats.length && ['bad', 'เลือกอย่างน้อย 1 แพลตฟอร์มที่จะโพสต์'],
+  ].filter(Boolean) : [
     !PF_FILE && ['info', 'ยังไม่ได้แนบไฟล์ — วางแผนลงปฏิทินได้เลย (ต้องแนบไฟล์เฉพาะตอนกด “ลงคลิป…”)'],
     !PF.title.trim() && (PF_FILE ? ['bad', 'ใส่ชื่อคลิป'] : ['info', `ยังไม่ได้ตั้งชื่อ — วางแผนได้เลย จะบันทึกเป็น “${CAL_NO_TITLE}” แล้วค่อยตั้งชื่อทีหลังได้ (ตอนกด “ลงคลิป…” ต้องมีชื่อ)`]),
-    !PF.plats.length && ['bad', 'เลือกอย่างน้อย 1 แพลตฟอร์ม'],
+    !activePlats.length && ['bad', 'เลือกอย่างน้อย 1 แพลตฟอร์ม'],
     needCover && PF_FILE && !PF_COVER && ['warn', 'TikTok / Facebook: ยังไม่ได้ใส่ปก — ระบบจะใช้เฟรมจากวิดีโอ'],
     soon && ['warn', 'ถ้าจะตั้งเวลา: เวลาต้องห่างจากตอนนี้อย่างน้อย 30 นาที (ข้อกำหนดของ TikTok/Facebook/Instagram) — ถ้าจะลงทันทีไม่ต้องสนใจข้อนี้'],
   ].filter(Boolean);
-  const readyToPost = !!(PF_FILE && PF.title.trim() && PF.plats.length > 0);
+  const readyToPost = isPost ? !!(PF.title.trim() && activePlats.length > 0) : !!(PF_FILE && PF.title.trim() && activePlats.length > 0);
   const blocking = issues.filter(i => i[0] === 'bad');
   const hashN = (PF.tags.match(/#[^\s#]+/g) || []).length;
-  const capLen = buildClipCaption('tiktok').length;
-  const sugg = freeSlotList(PF.plats, 4, '');
+  const capLen = buildClipCaption('facebook').length;
+  const sugg = freeSlotList(activePlats.filter(p => p !== 'website'), 4, '');
   const genres = [...new Set(cal.map(x => (x.campaign || '').trim()).filter(Boolean))];
   const recent = [...cal].sort((a, b) => `${b.plan_date} ${b.plan_time}`.localeCompare(`${a.plan_date} ${a.plan_time}`)).slice(0, 5);
+  const postThumbUrl = PF_IMGS[0] ? PF_IMGS[0].url : '';
+  const postFpName = PF.postFp === 'ig_feed' ? 'Instagram Feed / Carousel' : PF.postFp === 'fb_link' ? 'Facebook Link Card' : 'Facebook Feed';
 
   return `
   <div class="pf-top">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <b style="font-size:19px">ฟอร์มตั้งเวลาลงคลิป</b>
-      <span class="dim" style="font-size:13px">${fold ? 'ซ่อนฟอร์มอยู่ — กดขยายหรือคลิกวันว่างในปฏิทินด้านล่าง' : 'TikTok · Facebook · YouTube · Instagram'}</span>
+      <b style="font-size:19px">${isPost ? 'ฟอร์มตั้งเวลาลงโพสต์' : 'ฟอร์มตั้งเวลาลงคลิป'}</b>
+      <span class="dim" style="font-size:13px">${isPost ? 'Facebook · Instagram · Website · TikTok (รูปเดี่ยว / อัลบั้ม / ลิงก์)' : 'TikTok · Facebook · YouTube · Instagram (Reels / Shorts)'}</span>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <button type="button" class="ghost" id="bt-tog" style="padding:5px 11px;font-size:12.5px">จัดคิวเหมาชุด (Batch)</button>
-      <button type="button" class="${fold?'':'ghost'}" id="pf-tog" style="padding:5px 11px;font-size:12.5px">${fold?'ขยายฟอร์มลงคลิป ▾':'ย่อฟอร์มลงคลิป ▴'}</button>
+      <button type="button" class="ghost" data-gocal="1" style="padding:5px 11px;font-size:12.5px">${svg('calendar')} เปิดปฏิทิน &amp; แผนงาน</button>
     </div>
   </div>
+
+  <div class="pf-modebar" role="tablist" aria-label="ประเภทคอนเทนต์">
+    <button type="button" class="pf-modebtn ${isPost?'on':''}" data-pmode="post" role="tab" aria-selected="${isPost?'true':'false'}">${svg('file')} โพสต์ (ภาพ / อัลบั้ม / ลิงก์)</button>
+    <button type="button" class="pf-modebtn ${!isPost?'on':''}" data-pmode="video" role="tab" aria-selected="${!isPost?'true':'false'}">${svg('upload')} คลิปวิดีโอ (Reels / Shorts)</button>
+  </div>
+
+  ${isPost ? `
+  <div class="pf-subbar">
+    <span class="dim" style="font-size:12px;font-weight:700">รูปแบบโพสต์:</span>
+    ${[['single_image','รูปเดี่ยว (Single Image)'],['carousel','อัลบั้ม / Carousel (หลายรูป)'],['link_post','โพสต์ลิงก์ / บทความ']].map(([k,l]) => `<button type="button" class="pf-subbtn ${PF.postType===k?'on':''}" data-ptype="${k}">${l}</button>`).join('')}
+  </div>` : ''}
 
   ${PF.batchOpen ? `
   <div class="card" style="margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-      <div><b>จัดคิวลงคลิปแบบเหมาชุดตามเวลาปัง (Batch Auto-Scheduler)</b><div class="dim" style="font-size:12px">พิมพ์ชื่อคลิปทีละบรรทัด → ระบบจัดลงปฏิทินอัตโนมัติพร้อมสร้างลิงก์ /go/ (ฟรี 0 โทเคน)</div></div>
+      <div><b>จัดคิวแบบเหมาชุดตามเวลาปัง (Batch Auto-Scheduler)</b><div class="dim" style="font-size:12px">พิมพ์หัวข้อทีละบรรทัด → ระบบจัดลงปฏิทินอัตโนมัติพร้อมสร้างลิงก์ /go/ (ฟรี 0 โทเคน)</div></div>
       <button type="button" class="ghost" id="bt-cls" style="padding:4px 9px;font-size:12px">ปิด</button>
     </div>
-    <textarea id="bt-lines" rows="4" placeholder="คลิปที่ 1: รีวิวฟีเจอร์ใหม่...\nคลิปที่ 2: 3 เทคนิคเพิ่มยอดวิว...\nคลิปที่ 3: เบื้องหลังการทำงาน..."></textarea>
+    <textarea id="bt-lines" rows="4" placeholder="โพสต์ที่ 1: รีวิวฟีเจอร์ใหม่...\nโพสต์ที่ 2: 3 เทคนิคใช้งานคุ้มค่า...\nโพสต์ที่ 3: เคสลูกค้าจริง..."></textarea>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:9px">
-      <select id="bt-plat" style="width:auto">${PLAT_LIST.map(p=>`<option value="${p.k}">${p.name}</option>`).join('')}</select>
+      <select id="bt-plat" style="width:auto">${platPool.map(p=>`<option value="${p.k}">${p.name}</option>`).join('')}</select>
       <input type="date" id="bt-start" value="${todayIso()}" style="width:auto">
-      <select id="bt-per" style="width:auto"><option value="1">วันละ 1 คลิป (19:00)</option><option value="2">วันละ 2 คลิป (12:30 / 19:00)</option></select>
+      <select id="bt-per" style="width:auto"><option value="1">วันละ 1 รายการ (19:00)</option><option value="2">วันละ 2 รายการ (12:30 / 19:00)</option></select>
       <button type="button" id="bt-run">${svg('save')} บันทึกทั้งหมดเข้าปฏิทิน</button>
     </div>
   </div>` : ''}
 
-  ${!fold ? `
   <div class="pf-grid" style="margin-bottom:16px">
     <div class="card pf">
+      ${isPost ? `
+      <label>รูปภาพโพสต์ ${PF.postType==='carousel'?'(เลือกได้หลายรูป สูงสุด 10 รูป)':PF.postType==='link_post'?'(ภาพปก Link Preview — ไม่บังคับ)':'(ไม่บังคับ — เลือกหลายรูปจะสลับเป็นอัลบั้มอัตโนมัติ)'}</label>
+      <div class="pf-pick">
+        <div class="pf-pickv ${PF_IMGS.length ? 'has' : ''}">${PF_IMGS.length ? `เลือกแล้ว ${PF_IMGS.length} รูป (${E(PF_IMGS[0].name)}${PF_IMGS.length>1?' +อีก '+(PF_IMGS.length-1):''})` : 'ยังไม่ได้เลือกรูป'}</div>
+        <button type="button" class="ghost" id="p-open-imgs">เลือกรูป…</button>
+      </div>
+      ${PF_IMGS.length ? `<div class="pf-imgstrip">${PF_IMGS.map((im,i)=>`<div class="pf-imgit" title="${E(im.name)}"><img src="${im.url}" alt=""><button type="button" class="pf-imgdel" data-imgdel="${i}" title="ลบรูปนี้">×</button></div>`).join('')}</div>` : ''}
+      <label>${PF.postType==='link_post'?'ลิงก์ปลายทาง * (URL หน้าสินค้า / บทความ)':'ลิงก์แนบในโพสต์ (ไม่บังคับ — ใส่เพื่อแสดง Link Card)'}</label>
+      <input id="p-linkurl" value="${E(PF.linkUrl)}" placeholder="https://n2nsp.co.th/products/avision-ad345g">
+      ` : `
       <label>ไฟล์วิดีโอ</label>
       <div class="pf-pick"><div class="pf-pickv ${PF_FILE ? 'has' : ''}">${PF_FILE ? E(PF_FILE.name) : 'ยังไม่ได้เลือก'}</div><button type="button" class="ghost" id="p-open-up">เลือกไฟล์…</button></div>
       <label>ปก (ไม่บังคับ — ถ้าไม่ใส่จะใช้เฟรมจากวิดีโอ)</label>
       <div class="pf-pick"><div class="pf-pickv ${PF_COVER ? 'has' : ''}">${PF_COVER ? E(PF_COVER.name) : 'ยังไม่ได้เลือก'}</div><button type="button" class="ghost" id="p-open-cov">เลือกรูป…</button></div>
-      <label style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>ชื่อคลิป *</span><span class="dim" id="pf-counts" style="font-size:12px">ชื่อ ${PF.title.length}/150 · แคปชันรวม ${capLen} ตัวอักษร · ${hashN} แฮชแท็ก</span></label>
-      <input id="p-title" maxlength="150" value="${E(PF.title)}" placeholder="พิมพ์ชื่อคลิปที่น่าคลิก...">
-      <label>แนวคลิป / แคมเปญ (ไม่บังคับ — ใช้คิดสัดส่วนในปฏิทิน)</label>
-      <input id="p-genre" list="p-genre-dl" maxlength="40" value="${E(PF.genre)}" placeholder="เช่น Roblox, วาไรตี้, Q4 Awareness">
+      `}
+      <label style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>${isPost ? 'หัวข้อ / พาดหัวโพสต์ *' : 'ชื่อคลิป *'}</span><span class="dim" id="pf-counts" style="font-size:12px">${isPost ? 'พาดหัว' : 'ชื่อ'} ${PF.title.length}/150 · แคปชันรวม ${capLen} ตัวอักษร · ${hashN} แฮชแท็ก</span></label>
+      <input id="p-title" maxlength="150" value="${E(PF.title)}" placeholder="${isPost ? 'เช่น 3 เหตุผลที่องค์กรเลือกสแกนเนอร์ Avision AD345G...' : 'พิมพ์ชื่อคลิปที่น่าคลิก...'}">
+      <label>${isPost ? 'แนวคอนเทนต์ / แคมเปญ (ไม่บังคับ — ใช้คิดสัดส่วนในปฏิทิน)' : 'แนวคลิป / แคมเปญ (ไม่บังคับ — ใช้คิดสัดส่วนในปฏิทิน)'}</label>
+      <input id="p-genre" list="p-genre-dl" maxlength="40" value="${E(PF.genre)}" placeholder="${isPost ? 'เช่น Product Demo, Q4 Paperless, Case Study' : 'เช่น Roblox, วาไรตี้, Q4 Awareness'}">
       <datalist id="p-genre-dl">${genres.map(g => `<option value="${E(g)}">`).join('')}</datalist>
       <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;align-items:center">
         <span class="dim" style="font-size:11.5px">ชุดแฮชแท็กซีรีส์:</span>
@@ -1642,20 +2290,20 @@ R.post = function(){
         <div style="display:flex;gap:6px;margin-bottom:6px"><input id="pr-new-n" placeholder="ชื่อชุด"><input id="pr-new-t" placeholder="#แฮชแท็ก..."><button type="button" id="pr-add" style="padding:5px 10px;font-size:12px">เพิ่ม</button></div>
         ${presets.map((pr,i)=>`<div style="display:flex;gap:6px;align-items:center;font-size:12px;margin-top:4px"><b>${E(pr.name)}</b><span class="dim ell" style="flex:1">${E(pr.tags)}</span><button type="button" class="ghost" data-prdel="${i}" style="padding:2px 7px;font-size:11px">ลบ</button></div>`).join('')}
       </div>` : ''}
-      <label>คำอธิบาย</label>
-      <textarea id="p-desc" rows="5" placeholder="รายละเอียดเพิ่มเติม...">${E(PF.desc)}</textarea>
+      <label>${isPost ? 'ข้อความแคปชันโพสต์' : 'คำอธิบาย'}</label>
+      <textarea id="p-desc" rows="5" placeholder="${isPost ? 'เขียนรายละเอียด จุดเด่น สเปก หรือผลลัพธ์สำหรับลูกค้า...' : 'รายละเอียดเพิ่มเติม...'}">${E(PF.desc)}</textarea>
       <label>แฮชแท็ก</label>
-      <input id="p-tags" value="${E(PF.tags)}" placeholder="#คลิปสั้น #รีวิว #เทคนิค">
-      <label>บรรทัดเพิ่มเฉพาะ Facebook (ไม่ใส่ก็ได้)</label>
-      <input id="p-fb" value="${E(PF.fb)}" placeholder="แท็กเพื่อนที่ชอบแบบนี้มาดูด้วยกัน...">
-      <div style="margin-top:8px"><button type="button" class="ghost" id="p-adapt-btn" style="padding:5px 10px;font-size:12px">แตกแคปชัน 4 แพลตฟอร์มอัตโนมัติ (TikTok / YT / FB / IG)</button></div>
+      <input id="p-tags" value="${E(PF.tags)}" placeholder="${isPost ? '#Avision #OCR #PaperlessOffice' : '#คลิปสั้น #รีวิว #เทคนิค'}">
+      <label>${isPost ? 'บรรทัด CTA / ปิดท้ายเฉพาะ Facebook (ไม่ใส่ก็ได้)' : 'บรรทัดเพิ่มเฉพาะ Facebook (ไม่ใส่ก็ได้)'}</label>
+      <input id="p-fb" value="${E(PF.fb)}" placeholder="${isPost ? 'สนใจขอใบเสนอราคาหรือนัดเดโม ทักแชทได้เลยครับ...' : 'แท็กเพื่อนที่ชอบแบบนี้มาดูด้วยกัน...'}">
+      <div style="margin-top:8px"><button type="button" class="ghost" id="p-adapt-btn" style="padding:5px 10px;font-size:12px">${isPost ? 'แตกแคปชัน 4 ช่องทางอัตโนมัติ (FB / IG / Web / TikTok)' : 'แตกแคปชัน 4 แพลตฟอร์มอัตโนมัติ (TikTok / YT / FB / IG)'}</button></div>
       ${PF.adaptOpen ? `<div class="grid g2" style="gap:8px;margin-top:8px">${adapted.map(([lbl,txt],i)=>`<div style="padding:9px 10px;border-radius:10px;border:1px solid var(--bd);background:var(--surf3);font-size:12px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b>${E(lbl)}</b><button type="button" class="ghost" data-adcp="${i}" style="padding:2px 7px;font-size:11px">คัดลอก</button></div>
         <div style="white-space:pre-wrap;color:var(--tx2)">${E(txt)}</div>
       </div>`).join('')}</div>` : ''}
       <label>ลงที่</label>
       <div class="plats">
-        ${PLAT_LIST.map(pl=>`<label class="plat" style="margin:0"><input type="checkbox" class="p-pl" value="${pl.k}" ${PF.plats.includes(pl.k)?'checked':''}> ${plogo(pl.k,17)} ${pl.name}</label>`).join('')}
+        ${platPool.map(pl=>`<label class="plat" style="margin:0"><input type="checkbox" class="p-pl" value="${pl.k}" ${PF.plats.includes(pl.k)?'checked':''}> ${plogo(pl.k,17)} ${pl.name}</label>`).join('')}
       </div>
       <label>วันและเวลาที่จะลง</label>
       <div class="grid g2" style="gap:8px">
@@ -1669,7 +2317,7 @@ R.post = function(){
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <button type="button" class="ghost" id="p-fastest">เร็วที่สุด</button>
         <button type="button" class="ghost" id="p-nextslot">ช่องว่างถัดไป</button>
-        <button type="button" class="ghost" data-gocal="1">${svg('calendar')} ดูปฏิทินด้านล่าง</button>
+        <button type="button" class="ghost" data-gocal="1">${svg('calendar')} ดูปฏิทิน &amp; แผนงาน</button>
       </div>
     </div>
 
@@ -1677,20 +2325,48 @@ R.post = function(){
       <div class="card">
         <h3>ตรวจก่อนลง</h3>
         <div style="display:flex;gap:14px;align-items:flex-start;margin-top:8px">
-          <div class="pf-thumb">${PF_COVER_URL ? `<img src="${PF_COVER_URL}" alt="">` : PF_FILE_URL ? `<video src="${PF_FILE_URL}#t=0.5" muted preload="metadata" playsinline></video>` : ''}</div>
+          ${isPost
+            ? `<div class="pf-thumb sq">${postThumbUrl ? `<img src="${postThumbUrl}" alt="">` : `<div style="width:100%;height:100%;display:grid;place-items:center;color:var(--dim);font-size:11px;text-align:center;padding:6px">${E(postTypeLbl)}</div>`}</div>`
+            : `<div class="pf-thumb">${PF_COVER_URL ? `<img src="${PF_COVER_URL}" alt="">` : PF_FILE_URL ? `<video src="${PF_FILE_URL}#t=0.5" muted preload="metadata" playsinline></video>` : ''}</div>`}
           <div id="pf-issues" style="flex:1;min-width:0;font-size:13.5px;line-height:1.5">
-            ${blocking.length ? '' : `<div style="color:var(--ok);margin-bottom:8px">✓ ${PF_FILE ? 'พร้อมลง' : 'พร้อมวางแผนลงปฏิทิน'} — ${PF.plats.length} แพลตฟอร์ม (${E(PF.plats.map(p=>PLAT_NAME[p]||p).join(', '))}) · กำหนด ${thDate(PF.date)} ${E(PF.time)}</div>`}
+            ${blocking.length ? '' : `<div style="color:var(--ok);margin-bottom:8px">✓ ${isPost ? `พร้อมวางแผนโพสต์ (${E(postTypeLbl)})` : (PF_FILE ? 'พร้อมลง' : 'พร้อมวางแผนลงปฏิทิน')} — ${activePlats.length} แพลตฟอร์ม (${E(activePlats.map(p=>PLAT_NAME[p]||p).join(', '))}) · กำหนด ${thDate(PF.date)} ${E(PF.time)}</div>`}
             ${issues.map(([k,t]) => `<div style="margin-bottom:8px;color:${k==='bad'?'var(--bad)':k==='warn'?'var(--warn)':'var(--tx2)'}">• ${E(t)}</div>`).join('')}
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-          <button type="button" id="p-publish-now" style="opacity:${readyToPost ? '1' : '.68'}">ลงคลิป…</button>
-          <button type="button" class="ghost" id="p-save-cal" title="วางแผนลงคลิปโดยไม่ต้องแนบไฟล์ — ใส่ชื่อ เลือกแพลตฟอร์ม วัน-เวลา แล้วกดบันทึก">${svg('calendar')} วางแผนลงปฏิทิน (ไม่ต้องแนบไฟล์)</button>
-          <button type="button" class="ghost" id="p-save-pub" style="font-size:12px">บันทึกเป็นคลิปที่ลงแล้ว</button>
+          ${isPost ? `
+            <button type="button" id="p-save-cal" style="opacity:${readyToPost ? '1' : '.72'}">${svg('calendar')} วางแผนลงปฏิทิน</button>
+            <button type="button" class="ghost" id="p-post-open" title="คัดลอกแคปชันและเปิดหน้าโพสต์จริงของแพลตฟอร์มที่เลือก">${svg('copy')} คัดลอกแคปชัน &amp; เปิดหน้าโพสต์</button>
+            <button type="button" class="ghost" id="p-save-pub" style="font-size:12px">บันทึกเป็นโพสต์ที่ลงแล้ว</button>
+          ` : `
+            <button type="button" id="p-publish-now" style="opacity:${readyToPost ? '1' : '.68'}">ลงคลิป…</button>
+            <button type="button" class="ghost" id="p-save-cal" title="วางแผนลงคลิปโดยไม่ต้องแนบไฟล์ — ใส่ชื่อ เลือกแพลตฟอร์ม วัน-เวลา แล้วกดบันทึก">${svg('calendar')} วางแผนลงปฏิทิน (ไม่ต้องแนบไฟล์)</button>
+            <button type="button" class="ghost" id="p-save-pub" style="font-size:12px">บันทึกเป็นคลิปที่ลงแล้ว</button>
+          `}
         </div>
         <div id="p-up-st" style="font-size:12.5px;margin-top:8px;${PF_UP_MSG ? 'padding:9px 11px;border-radius:10px;background:var(--surf3);border:1px solid var(--bd)' : 'display:none'}">${PF_UP_MSG}</div>
       </div>
 
+      ${isPost ? `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+          <b>พรีวิวโพสต์จริง &amp; คะแนนพาดหัว (Feed Preview)</b>
+          <span class="dim" style="font-size:11px">เช็กตำแหน่งตัด “…ดูเพิ่มเติม” + กริดภาพ + การ์ดลิงก์ก่อนลงจริง</span>
+        </div>
+        <div class="tabs" style="margin:8px 0 4px">
+          ${[['fb_feed','FB Feed'],['ig_feed','IG Feed / Carousel'],['fb_link','FB Link Card']].map(([k,l])=>`<button type="button" class="tab-btn ${PF.postFp===k?'on':''}" data-pfp="${k}" style="padding:3px 10px;font-size:12px">${l}</button>`).join('')}
+        </div>
+        <div id="pf-post-preview">${renderPostFeedPreviewHtml(curWs, handle)}</div>
+        <div id="pf-score" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--bd)">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+            <div style="font-size:28px;font-weight:800;color:${gr.score>=65?'var(--ok)':'var(--bad)'}">${gr.score}/100</div>
+            <div><b>${gr.score>=80?'เด่นมาก · พร้อมโพสต์':gr.score>=65?'ดีมาก':'ยังเรียบไป · ควรเติมฮุกหรือ CTA'}</b><div class="dim" style="font-size:12px">แสดงบน ${E(postFpName)} · ${PF.postFp==='ig_feed'?'ตัดข้อความหลัง ~85 ตัวอักษร':'ตัด “…ดูเพิ่มเติม” หลัง ~125 ตัวอักษร'}</div></div>
+          </div>
+          <div class="bar" style="margin:0 0 8px"><i style="width:${gr.score}%;background:${gr.score>=65?'var(--ok)':'var(--bad)'}"></i></div>
+          ${gr.tips.map(([k,t])=>`<div style="font-size:12px;margin-top:4px"><span class="chip ${k}">${k==='ok'?'ผ่าน':'แนะนำ'}</span> ${E(t)}</div>`).join('')}
+        </div>
+      </div>
+      ` : `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
           <b>พรีวิวมือถือ 4 แพลตฟอร์ม &amp; คะแนนชื่อคลิป (Safe-Zone &amp; Title Score)</b>
@@ -1717,17 +2393,14 @@ R.post = function(){
           </div>
         </div>
       </div>
+      `}
 
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>งานลงคลิปล่าสุด</b><button type="button" class="ghost" data-gocal="1" style="padding:5px 10px;font-size:12px">${svg('calendar')} ดูปฏิทินด้านล่าง</button></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>${isPost ? 'งานลงโพสต์ / คลิปล่าสุด' : 'งานลงคลิปล่าสุด'}</b><button type="button" class="ghost" data-gocal="1" style="padding:5px 10px;font-size:12px">${svg('calendar')} ดูปฏิทิน &amp; แผนงาน</button></div>
         ${recent.length ? recent.map(ev => `<div class="row" style="flex-wrap:nowrap">${plogo(ev.platform,16)}<span class="t ell"><b>${E(ev.title)}</b><div class="dim">${thDate(ev.plan_date)} ${E(ev.plan_time||'')}</div></span><span class="chip">${ev.status==='published'?'ลงแล้ว':ev.status==='in_progress'?'กำลังทำ':'วางแผน'}</span></div>`).join('') : '<div class="dim" style="margin-top:8px">ยังไม่มีงาน</div>'}
       </div>
     </div>
-  </div>` : ''}
-
-  ${renderContentWorkflowHub(cal)}
-
-  ${calSectionHtml(cal, empty7)}`;
+  </div>`;
 };
 
 W.post = function(){
@@ -1739,18 +2412,55 @@ W.post = function(){
   if ($('bt-cls')) $('bt-cls').onclick = () => { PF.batchOpen = false; renderPage(); };
   if ($('pr-edit-btn')) $('pr-edit-btn').onclick = () => { PF.prEdit = !PF.prEdit; renderPage(); };
   if ($('p-adapt-btn')) $('p-adapt-btn').onclick = () => { PF.adaptOpen = !PF.adaptOpen; renderPage(); };
-  $('page').querySelectorAll('[data-gocal]').forEach(b => b.onclick = () => $('cal-sec') && $('cal-sec').scrollIntoView({behavior:'smooth'}));
+  $('page').querySelectorAll('[data-gocal]').forEach(b => b.onclick = () => {
+    prefs.postSub = 'cal'; savePrefs(); renderPage();
+    if (typeof window.scrollTo === 'function') window.scrollTo({top:0, behavior:'smooth'});
+  });
   // typing must not rebuild the page (it flashed on every key): re-render the page string once and swap only the parts that depend on the text
+  const wireIgNav = () => {
+    $('page').querySelectorAll('[data-igmv]').forEach(b => b.onclick = () => {
+      const total = PF_IMGS.length ? PF_IMGS.length : (PF.postType === 'carousel' ? 3 : 1);
+      PF.igSlide = ((PF.igSlide || 0) + (+b.dataset.igmv) + total) % total;
+      renderPage();
+    });
+  };
+  wireIgNav();
   const patchLive = () => {
     const tmp = new DOMParser().parseFromString(R.post(), 'text/html').body; // inert document: its <video> never loads
-    ['pf-counts', 'pf-issues', 'pf-fptitle', 'pf-score'].forEach(id => { const o = $(id), n = tmp.querySelector('#' + id); if (o && n && o.innerHTML !== n.innerHTML) o.innerHTML = n.innerHTML; });
-    const pb = $('p-publish-now'), nb = tmp.querySelector('#p-publish-now'); if (pb && nb) pb.style.opacity = nb.style.opacity;
+    ['pf-counts', 'pf-issues', 'pf-fptitle', 'pf-post-preview', 'pf-score'].forEach(id => { const o = $(id), n = tmp.querySelector('#' + id); if (o && n && o.innerHTML !== n.innerHTML) o.innerHTML = n.innerHTML; });
+    wireIgNav();
+    const pb = $('p-publish-now') || $('p-save-cal'), nb = tmp.querySelector('#p-publish-now') || tmp.querySelector('#p-save-cal');
+    if (pb && nb && pb.id === nb.id) pb.style.opacity = nb.style.opacity;
   };
+  $('page').querySelectorAll('[data-pmode]').forEach(b => b.onclick = () => {
+    const m = b.dataset.pmode === 'video' ? 'video' : 'post';
+    if (PF.mode === m) return;
+    PF.mode = m; lsSet('post_mode', m);
+    const pool = m === 'post' ? POST_PLAT_LIST : PLAT_LIST;
+    if (!PF.plats.some(p => pool.some(x => x.k === p))) {
+      PF.plats = m === 'post' ? ['facebook', 'instagram'] : ['tiktok', 'facebook'];
+      lsSet('post_plats', PF.plats);
+    }
+    renderPage();
+  });
+  $('page').querySelectorAll('[data-ptype]').forEach(b => b.onclick = () => {
+    PF.postType = b.dataset.ptype; lsSet('post_type', PF.postType);
+    if (PF.postType === 'link_post') { PF.postFp = 'fb_link'; lsSet('post_fp_post', 'fb_link'); }
+    else if (PF.postType === 'carousel' && PF.postFp === 'fb_link') { PF.postFp = 'fb_feed'; lsSet('post_fp_post', 'fb_feed'); }
+    PF.igSlide = 0;
+    renderPage();
+  });
+  $('page').querySelectorAll('[data-pfp]').forEach(b => b.onclick = () => {
+    PF.postFp = b.dataset.pfp; lsSet('post_fp_post', PF.postFp); PF.igSlide = 0; renderPage();
+  });
+  if ($('p-open-imgs')) $('p-open-imgs').onclick = openPostImagesModal;
+  $('page').querySelectorAll('[data-imgdel]').forEach(b => b.onclick = () => { removePostImage(+b.dataset.imgdel); renderPage(); });
+  if ($('p-linkurl')) $('p-linkurl').oninput = e => { PF.linkUrl = e.target.value; patchLive(); };
   if ($('p-title')) $('p-title').oninput = e => { PF.title = e.target.value; patchLive(); };
   if ($('p-genre')) $('p-genre').oninput = e => { PF.genre = e.target.value; };
   if ($('p-desc')) $('p-desc').oninput = e => { PF.desc = e.target.value; patchLive(); };
   if ($('p-tags')) $('p-tags').oninput = e => { PF.tags = e.target.value; patchLive(); };
-  if ($('p-fb')) $('p-fb').oninput = e => { PF.fb = e.target.value; };
+  if ($('p-fb')) $('p-fb').oninput = e => { PF.fb = e.target.value; patchLive(); };
   if ($('p-date')) $('p-date').onchange = e => { PF.date = e.target.value; renderPage(); };
   if ($('p-time')) $('p-time').onchange = e => { PF.time = e.target.value; lsSet('post_time', PF.time); renderPage(); };
   $('page').querySelectorAll('.p-pl').forEach(c => c.onchange = () => {
@@ -1780,7 +2490,7 @@ W.post = function(){
   $('page').querySelectorAll('[data-calmonth]').forEach(b => b.onclick = () => { prefs.calView = 'month'; savePrefs(); CAL_MO = +b.dataset.calmonth; renderPage(); });
   // fill the form from a free slot / suggestion
   const fillForm = (ds, t, pl) => {
-    prefs.postFold = false; savePrefs();
+    prefs.postSub = 'form'; prefs.postFold = false; savePrefs();
     PF.date = ds; PF.time = t; lsSet('post_time', t);
     if (pl && !PF.plats.includes(pl)) { PF.plats = [...PF.plats, pl]; lsSet('post_plats', PF.plats); }
     renderPage(); window.scrollTo({top:0, behavior:'smooth'});
@@ -1790,7 +2500,7 @@ W.post = function(){
   if ($('p-fastest')) $('p-fastest').onclick = () => { const f = freeSlotList(PF.plats, 1, '')[0]; f ? fillForm(f.ds, f.t) : toast('ไม่พบช่องว่างใน 3 สัปดาห์ข้างหน้า', 'warn'); };
   if ($('p-nextslot')) $('p-nextslot').onclick = () => { const f = freeSlotList(PF.plats, 1, `${PF.date} ${PF.time}`)[0]; f ? fillForm(f.ds, f.t) : toast('ไม่พบช่องว่างถัดไป', 'warn'); };
   // add a bare queue item (no file) straight to the calendar
-  if ($('cg-add')) $('cg-add').onclick = () => { prefs.postFold = false; savePrefs(); renderPage(); window.scrollTo({top:0, behavior:'smooth'}); if ($('p-title')) $('p-title').focus(); };
+  if ($('cg-add')) $('cg-add').onclick = () => { prefs.postSub = 'form'; prefs.postFold = false; savePrefs(); renderPage(); window.scrollTo({top:0, behavior:'smooth'}); if ($('p-title')) $('p-title').focus(); };
   // shift every not-yet-published future item by +1 day (confirm first)
   if ($('cg-shift')) $('cg-shift').onclick = () => {
     const td = isoLocal(new Date()), items = (APP.calendar || []).filter(x => !x.virtual && x.status !== 'published' && String(x.plan_date).slice(0,10) >= td);
@@ -1851,7 +2561,7 @@ W.post = function(){
       </div>`);
     $('ev-no').onclick = closeModal;
     $('ev-form').onclick = () => {
-      closeModal(); prefs.postFold = false; savePrefs();
+      closeModal(); prefs.postSub = 'form'; prefs.postFold = false; savePrefs();
       PF.title = ev.title || ''; PF.date = String(ev.plan_date).slice(0,10); PF.time = ev.plan_time || PF.time; PF.genre = ev.campaign || '';
       if (PLAT_LIST.some(x => x.k === pl)) { PF.plats = [pl]; lsSet('post_plats', PF.plats); }
       renderPage(); window.scrollTo({top:0, behavior:'smooth'}); toast('นำขึ้นฟอร์มแล้ว — เลือกไฟล์วิดีโอต่อได้เลย', 'ok');
@@ -1881,11 +2591,11 @@ W.post = function(){
       <div style="max-height:56vh;overflow:auto">${evs.length ? evs.map(ev => `<div class="row" role="button" tabindex="0" data-dv="${ev.id}" style="flex-wrap:nowrap;cursor:pointer;align-items:center">${plogo(ev.platform,18)}<span class="t ell" style="flex:1"><b>${E(ev.title)}</b><div class="dim">${E(PLAT_NAME[(ev.platform||'').toLowerCase()] || ev.platform)} · ${E(ev.plan_time || '')}${ev.virtual ? ' · ดึงจากแพลตฟอร์ม' : ''}</div></span><span class="chip ${ev.status==='published'?'ok':''}">${ev.status==='published'?'ลงแล้ว ✓':ev.status==='in_progress'?'กำลังทำ':'วางแผน'}</span></div>`).join('') : '<div class="dim" style="padding:10px 0">วันนี้ยังไม่มีคลิป</div>'}</div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" id="dv-add">+ เพิ่มคิววันนี้</button></div>`);
     $('dv-no').onclick = closeModal;
-    $('dv-add').onclick = () => { closeModal(); prefs.postFold = false; savePrefs(); PF.date = ds; renderPage(); window.scrollTo({top:0, behavior:'smooth'}); };
+    $('dv-add').onclick = () => { closeModal(); prefs.postSub = 'form'; prefs.postFold = false; savePrefs(); PF.date = ds; renderPage(); window.scrollTo({top:0, behavior:'smooth'}); };
     document.querySelectorAll('[data-dv]').forEach(r => r.onclick = () => { const ev = (APP.calendar || []).find(x => String(x.id) === r.dataset.dv); if (ev) { closeModal(); showEv(ev); } });
   });
   $('page').querySelectorAll('[data-filld]').forEach(b => b.onclick = () => {
-    prefs.postFold = false; savePrefs(); PF.date = b.dataset.filld; renderPage();
+    prefs.postSub = 'form'; prefs.postFold = false; savePrefs(); PF.date = b.dataset.filld; renderPage();
     window.scrollTo({top:0, behavior:'smooth'});
   });
   const presets = lsGet('post_presets', POST_PRESETS_DEF);
@@ -2073,20 +2783,42 @@ W.post = function(){
       }
     };
   };
+  if ($('p-post-open')) $('p-post-open').onclick = async () => {
+    const pool = POST_PLAT_LIST;
+    const plats = PF.plats.filter(p => pool.some(x => x.k === p));
+    if (!plats.length) return toast('เลือกอย่างน้อย 1 แพลตฟอร์มก่อนครับ', 'warn');
+    const cap = buildClipCaption('facebook') + (PF.linkUrl.trim() ? '\n' + PF.linkUrl.trim() : '');
+    if (cap.trim()) await copyTextSafe(cap.trim());
+    const opened = new Set();
+    plats.forEach(pl => {
+      const u = POST_STUDIO_URLS[pl] || 'https://business.facebook.com/latest/composer/';
+      if (!opened.has(u)) { opened.add(u); try { window.open(u, '_blank', 'noopener'); } catch(e){} }
+    });
+    toast('คัดลอกแคปชันและเปิดหน้าโพสต์แล้ว ✓', 'ok');
+  };
   if ($('p-save-cal')) $('p-save-cal').onclick = async () => {
-    if (!PF.plats.length) return toast('เลือกอย่างน้อย 1 แพลตฟอร์มก่อนครับ', 'warn');
+    const isPost = PF.mode !== 'video';
+    const pool = isPost ? POST_PLAT_LIST : PLAT_LIST;
+    const plats = PF.plats.filter(p => pool.some(x => x.k === p));
+    if (!plats.length) return toast('เลือกอย่างน้อย 1 แพลตฟอร์มก่อนครับ', 'warn');
+    const fmtTag = isPost ? PF.postType : 'reels';
+    const targetUrl = (isPost && PF.linkUrl.trim()) ? PF.linkUrl.trim() : (PF.url || '/site');
     let okN = 0;
-    for (const pl of PF.plats) {
-      const r = await api('/api/calendar', {method:'POST', body:{title:PF.title.trim() || CAL_NO_TITLE, platform:pl, plan_date:PF.date, plan_time:PF.time, campaign:PF.genre||'', target_url:PF.url||'/site'}});
+    for (const pl of plats) {
+      const r = await api('/api/calendar', {method:'POST', body:{title:PF.title.trim() || CAL_NO_TITLE, platform:pl, plan_date:PF.date, plan_time:PF.time, campaign:PF.genre||'', notes:`format:${fmtTag}`, target_url:targetUrl}});
       if (r && r.ok) okN++;
     }
     toast(`บันทึกลงปฏิทินแล้ว ${okN} ช่อง ✓`, 'ok'); PF.title = ''; loadPostsAndCalendar(true);
   };
   if ($('p-save-pub')) $('p-save-pub').onclick = async () => {
-    if (!PF.title.trim()) return toast('กรุณาใส่ชื่อคลิปก่อนครับ', 'warn');
-    const pl = PF.plats[0] || 'facebook';
-    const r = await api('/api/posts', {method:'POST', body:{title:PF.title.trim(), platform:pl, category:'คลิปสั้น', views:0, leads_count:0}});
-    if (r && r.ok) { toast('บันทึกคลิปลงฐานข้อมูลแล้ว · ลิงก์ ' + (r.tracking_url||''), 'ok'); PF.title = ''; loadPostsAndCalendar(true); }
+    const isPost = PF.mode !== 'video';
+    if (!PF.title.trim()) return toast(isPost ? 'กรุณาใส่พาดหัวโพสต์ก่อนครับ' : 'กรุณาใส่ชื่อคลิปก่อนครับ', 'warn');
+    const pool = isPost ? POST_PLAT_LIST : PLAT_LIST;
+    const plats = PF.plats.filter(p => pool.some(x => x.k === p));
+    const pl = plats[0] || 'facebook';
+    const cat = isPost ? (PF.postType === 'carousel' ? 'Carousel' : PF.postType === 'link_post' ? 'Link Post' : 'Single Image') : 'คลิปสั้น';
+    const r = await api('/api/posts', {method:'POST', body:{title:PF.title.trim(), platform:pl, category:cat, content_format:isPost ? PF.postType : 'reels', views:0, leads_count:0}});
+    if (r && r.ok) { toast((isPost ? 'บันทึกโพสต์ลงฐานข้อมูลแล้ว · ลิงก์ ' : 'บันทึกคลิปลงฐานข้อมูลแล้ว · ลิงก์ ') + (r.tracking_url||''), 'ok'); PF.title = ''; loadPostsAndCalendar(true); }
   };
   $('page').querySelectorAll('[data-cpgo]').forEach(b => b.onclick = async () => {
     const url = `${baseUrl()}/go/${b.dataset.cpgo}`;
@@ -2418,23 +3150,130 @@ function renderAiIntelligenceSection(){
   </div>`;
 }
 
-async function loadStatsReport(force=false){
+let RP_SKILL = 'marcom_strategist', RP_BUSY = '';
+
+async function loadSkillsMeta(force=false){
+  if (!force && APP.skillsMeta) return;
+  if (APP.loading.skills) return;
+  APP.loading.skills = true;
+  try {
+    const r = await api('/api/skills');
+    if (r && r.ok) {
+      APP.skillsMeta = r;
+      if (r.selected_skill) RP_SKILL = r.selected_skill;
+    }
+  } catch(e){}
+  finally {
+    APP.loading.skills = false;
+    if (getCurTab() === 'stats' && prefs.stTab === 'report') renderPage();
+  }
+}
+
+function openAnthropicKeyModal(){
+  const sm = APP.skillsMeta || {};
+  openModal(`
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+      <div>
+        <b style="font-size:16px">🔑 ตั้งค่า Anthropic API Key (สำหรับ Claude Skill)</b>
+        <div class="dim" style="font-size:12px">เก็บแยกในฐานข้อมูลเวิร์กสเปซแบบปลอดภัย (ไม่แสดงคีย์ดิบกลับบนหน้าเว็บ) · ใช้เมื่อกดปุ่ม “วิเคราะห์ด้วย Claude Skill” เท่านั้น</div>
+      </div>
+      <button type="button" class="ghost" id="ak-cls" style="padding:4px 10px;font-size:12px">ปิด</button>
+    </div>
+    <div style="margin-bottom:10px;padding:9px 11px;border-radius:10px;background:var(--surf3);border:1px solid var(--bd);font-size:12.5px">
+      สถานะปัจจุบัน: ${sm.has_api_key ? `<span class="chip ok">ตั้งค่าแล้ว ✓ (${E(sm.api_key_masked || 'masked')})</span>` : '<span class="chip warn">ยังไม่ได้ใส่คีย์ (ใช้โหมดฟรี 0 โทเคนได้ทันที)</span>'}
+    </div>
+    <label class="dim" style="display:block;margin-bottom:4px">Anthropic API Key (ขึ้นต้นด้วย sk-ant-…)</label>
+    <input type="password" id="ak-in" placeholder="sk-ant-api03-..." autocomplete="off">
+    <div class="dim" style="font-size:11.5px;margin-top:6px">รับคีย์ได้ที่ console.anthropic.com · ประมาณการค่าใช้จ่าย Claude Sonnet 5.5 ราว 0.30–0.80 บาท/ครั้ง</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap">
+      ${sm.has_api_key ? '<button type="button" class="ghost" id="ak-del" style="color:var(--bad)">ลบคีย์ออก</button>' : '<span></span>'}
+      <div style="display:flex;gap:8px">
+        <button type="button" class="ghost" id="ak-can">ยกเลิก</button>
+        <button type="button" id="ak-save">${svg('save')} บันทึก API Key</button>
+      </div>
+    </div>
+  `);
+  $('ak-cls').onclick = $('ak-can').onclick = closeModal;
+  if ($('ak-del')) $('ak-del').onclick = async () => {
+    const r = await api('/api/analytics/anthropic-key', {method:'POST', body:{api_key:''}});
+    if (r && r.ok) { closeModal(); toast(r.message || 'ลบคีย์แล้ว', 'ok'); await loadSkillsMeta(true); }
+    else toast((r && r.error) || 'ลบคีย์ไม่สำเร็จ', 'warn');
+  };
+  $('ak-save').onclick = async () => {
+    const k = ($('ak-in').value || '').trim();
+    if (!k) return toast('กรุณากรอก Anthropic API Key ก่อนครับ', 'warn');
+    const r = await api('/api/analytics/anthropic-key', {method:'POST', body:{api_key:k}});
+    if (r && r.ok) { closeModal(); toast(r.message || 'บันทึก API Key แล้ว ✓', 'ok'); await loadSkillsMeta(true); }
+    else toast((r && r.error) || 'บันทึกไม่สำเร็จ (ต้องมีสิทธิ์ผู้ดูแล/ตั้งค่า)', 'warn');
+  };
+}
+
+function openSkillEditorModal(){
+  const sm = APP.skillsMeta || {skills:[]};
+  const sk = (sm.skills || []).find(s => s.id === RP_SKILL) || (sm.skills || [])[0];
+  if (!sk) return toast('กำลังโหลดรายการ Skill กรุณารอสักครู่', 'warn');
+  openModal(`
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+      <div>
+        <b style="font-size:16px">📄 แก้ไขไฟล์ Claude Skill: ${E(sk.name)}</b>
+        <div class="dim" style="font-size:12px">ไฟล์จริง: <code>skills/${E(sk.file)}</code> · ใช้เป็น System Prompt ส่งให้ Claude พร้อมตัวเลขจริงจาก SQLite</div>
+      </div>
+      <button type="button" class="ghost" id="sk-cls" style="padding:4px 10px;font-size:12px">ปิด</button>
+    </div>
+    <textarea id="sk-txt" rows="15" style="font-family:Consolas,monospace;font-size:12.5px;line-height:1.5">${E(sk.content || '')}</textarea>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <span class="dim" style="font-size:11.5px">ปรับบริบทแบรนด์ เป้าหมาย หรือรูปแบบคำตอบได้เองโดยไม่ต้องแก้โค้ด</span>
+      <div style="display:flex;gap:8px">
+        <button type="button" class="ghost" id="sk-can">ยกเลิก</button>
+        <button type="button" id="sk-save">${svg('save')} บันทึกไฟล์ Skill</button>
+      </div>
+    </div>
+  `);
+  $('sk-cls').onclick = $('sk-can').onclick = closeModal;
+  $('sk-save').onclick = async () => {
+    const content = ($('sk-txt').value || '').trim();
+    const r = await api('/api/skills/' + encodeURIComponent(sk.id), {method:'POST', body:{content}});
+    if (r && r.ok) { closeModal(); toast(r.message || 'บันทึกไฟล์ Skill แล้ว ✓', 'ok'); await loadSkillsMeta(true); }
+    else toast((r && r.error) || 'บันทึก Skill ไม่สำเร็จ', 'warn');
+  };
+}
+
+async function loadStatsReport(force=false, engine='local_0token'){
   if (!force && APP.statsReport) return;
   if (APP.loading.report) return;
   APP.loading.report = true;
+  if (force) { RP_BUSY = engine === 'claude_skill' ? 'claude' : 'local'; if (getCurTab() === 'stats') renderPage(); }
   try {
-    const r = await api('/api/stats/report', force ? {method:'POST'} : undefined);
+    const selModel = (APP.aiIntel && APP.aiIntel.ai_model && APP.aiIntel.ai_model.selected) || (APP.skillsMeta && APP.skillsMeta.selected_model) || 'claude-sonnet-5-5';
+    const r = await api('/api/stats/report', force ? {method:'POST', body:{engine, skill_id:RP_SKILL, model_id:selModel}} : undefined);
     if (r && r.ok && Array.isArray(r.actions)) {
       APP.statsReport = r;
+      if (r.skill_id) RP_SKILL = r.skill_id;
+      if (force) {
+        RP_SEL = {};
+        if (r.engine === 'claude_skill') {
+          const u = r.usage || {};
+          toast(`วิเคราะห์ด้วย ${r.model_used || 'Claude'} (${r.skill_name || RP_SKILL}) สำเร็จ · ${fmt(u.total_tokens || 0)} tok (~${u.cost_thb || 0} บ.) ✓`, 'ok');
+        } else {
+          toast(`วิเคราะห์ด้วยโหมดฟรี 0 โทเคน (${r.skill_name || RP_SKILL}) เสร็จแล้ว ✓`, 'ok');
+        }
+      }
+    } else if (force && r && r.needs_api_key) {
+      toast(r.error || 'กรุณาใส่ Anthropic API Key ก่อนครับ', 'warn');
+      openAnthropicKeyModal();
+    } else if (force && r && r.error) {
+      toast(r.error, 'warn');
     } else {
       APP.statsReport = buildLocalFallbackReport();
     }
-    rpInit(APP.statsReport.actions || []);
+    if (APP.statsReport) rpInit(APP.statsReport.actions || []);
   } catch (e) {
-    APP.statsReport = buildLocalFallbackReport();
-    rpInit(APP.statsReport.actions || []);
+    if (force) toast('วิเคราะห์ไม่สำเร็จ ลองใหม่อีกครั้ง', 'warn');
+    else APP.statsReport = buildLocalFallbackReport();
+    if (APP.statsReport) rpInit(APP.statsReport.actions || []);
   } finally {
     APP.loading.report = false;
+    RP_BUSY = '';
     if (getCurTab() === 'stats') { renderNav(); renderPage(); }
   }
 }
@@ -2476,21 +3315,47 @@ function renderStatsReportPane(){
   PLAT_LIST.forEach(pl => { platCounts[pl.k] = acts.filter(a => (a.platforms || []).includes(pl.k)).length; });
 
   const rpCurPl = PLAT_LIST.find(x => x.k === RP_PF);
+  const sm = APP.skillsMeta || {skills: [
+    {id:'marcom_strategist', name:'MarCom B2B Strategist', badge:'แนะนำ ★', desc:'วิเคราะห์ 6 แบรนด์ + Funnel + AEO + แผนเพิ่ม Qualified Leads'},
+    {id:'content_growth_coach', name:'Content Growth Coach', badge:'คอนเทนต์', desc:'เจาะโพสต์ปัง/ดรอป + เสนอหัวข้อ 6D + ปรับ CTA เปลี่ยนวิวเป็นทัก'},
+    {id:'executive_brief', name:'Executive Board Brief', badge:'ผู้บริหาร', desc:'สรุปผู้บริหาร 1 หน้า + ประเด็นตัดสินใจ + จัดสรรงบ/กำลังคน'},
+  ], has_api_key: false};
+  const isClaudeSrc = rep.source === 'claude_skill' || rep.engine === 'claude_skill';
+  const u = rep.usage || {};
+  const skLabel = rep.skill_name || ((sm.skills || []).find(s => s.id === (rep.skill_id || RP_SKILL)) || {}).name || 'MarCom B2B Strategist';
 
   return `<div id="rp-pane">
   ${renderAiIntelligenceSection()}
   <div class="card" style="margin-bottom:14px;overflow:visible">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <b style="font-size:16.5px">✨ รายงานจาก Claude</b>
-        <span class="dim" style="font-size:12px">${E(rep.updated || '')} · ฟรี 0 โทเคน</span>
+      <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+        <b style="font-size:16.5px">✨ รายงานกลยุทธ์ MarCom (Claude Skill)</b>
+        <span class="chip purp">Skill: ${E(skLabel)}</span>
+        ${isClaudeSrc
+          ? `<span class="chip ac">${E(rep.model_used || 'claude-sonnet-5-5')} · ${fmt(u.total_tokens || 0)} tok (~${u.cost_thb || 0} บ.)</span>`
+          : `<span class="chip ok">ฟรี 0 โทเคน (Local SQLite)</span>`}
+        <span class="dim" style="font-size:11.5px">${E(rep.updated || '')}</span>
       </div>
-      <div style="display:flex;gap:7px;flex-wrap:wrap">
-        <button type="button" class="ghost" id="rp-copy" style="padding:5px 11px;font-size:12px">${svg('copy')} คัดลอกรายงาน</button>
-        <button type="button" id="rp-regen" style="padding:5px 12px;font-size:12px">${svg('sparkles')} วิเคราะห์ใหม่</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="ghost" id="rp-key-btn" style="padding:5px 10px;font-size:12px" title="ตั้งค่า Anthropic API Key">🔑 API Key ${sm.has_api_key ? '<span style="color:var(--ok)">●</span>' : ''}</button>
+        <button type="button" class="ghost" id="rp-skill-edit" style="padding:5px 10px;font-size:12px" title="เปิดดูหรือแก้ไขไฟล์ Skill (.md)">📄 ดู/แก้ Skill</button>
+        <button type="button" class="ghost" id="rp-copy" style="padding:5px 10px;font-size:12px">${svg('copy')} คัดลอก</button>
+        <button type="button" class="btn-free0" id="rp-regen" ${RP_BUSY?'disabled':''} style="padding:5px 11px;font-size:12px">${RP_BUSY==='local'?'กำลังคำนวณ…':'⚡ ฟรี 0 โทเคน'}</button>
+        <button type="button" class="btn-claude" id="rp-regen-claude" ${RP_BUSY?'disabled':''} style="padding:5px 12px;font-size:12px">${svg('sparkles')} ${RP_BUSY==='claude'?'กำลังให้ Claude วิเคราะห์…':'วิเคราะห์ด้วย Claude Skill'}</button>
       </div>
     </div>
-    <div style="font-size:14px;line-height:1.6;color:var(--tx);margin-bottom:8px">${E(rep.summary || '')}</div>
+
+    <div class="sk-grid" role="radiogroup" aria-label="เลือก Claude MarCom Skill">
+      ${(sm.skills || []).map(sk => `<button type="button" class="sk-card ${RP_SKILL===sk.id?'on':''}" data-rpskill="${E(sk.id)}">
+        <div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px">
+          <b style="font-size:12.5px">${E(sk.name)}</b>
+          <span class="chip ${RP_SKILL===sk.id?'purp':''}" style="font-size:10px;padding:1px 7px">${E(sk.badge || '')}</span>
+        </div>
+        <div class="dim" style="font-size:11px;line-height:1.42">${E(sk.desc || '')}</div>
+      </button>`).join('')}
+    </div>
+
+    <div style="font-size:14px;line-height:1.6;color:var(--tx);margin-bottom:8px;padding:10px 12px;border-radius:11px;background:var(--surf3);border:1px solid var(--bd)">${E(rep.summary || '')}</div>
     ${(rep.findings || []).length ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--tx2)">ดูประเด็นสำคัญที่พบ (${rep.findings.length} ข้อ)</summary>
       <ul style="margin:8px 0 2px 18px;font-size:13px;color:var(--tx2);line-height:1.6">${rep.findings.map(f => `<li>${E(f)}</li>`).join('')}</ul>
     </details>` : ''}
@@ -2566,10 +3431,15 @@ function renderStatsReportPane(){
         <div style="flex:1;min-width:0">
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:5px">
             <span class="rp-ptag" style="display:inline-flex;align-items:center;gap:5px;padding:3px 7px">${pIcons}</span>
+            ${a.brand ? `<span class="chip orng" style="font-size:10.5px">${E(a.brand)}</span>` : ''}
             <span class="rp-imp">${E(a.impact_label || '')}</span>
+            ${a.evidence_fact ? '<span class="chip ac" style="font-size:10px">[ข้อเท็จจริงจากข้อมูล]</span>' : ''}
+            ${a.assumption ? '<span class="chip warn" style="font-size:10px">[สมมติฐาน]</span>' : ''}
           </div>
           <div style="font-size:13.5px;font-weight:700;color:var(--tx);line-height:1.45">${E(a.text)}</div>
-          <div class="dim" style="font-size:12px;margin-top:4px">ทำไมยอดจะขึ้น: ${E(a.why || '')}</div>
+          <div class="dim" style="font-size:12px;margin-top:4px">เหตุผล: ${E(a.why || '')}</div>
+          ${a.evidence_fact ? `<div class="dim" style="font-size:11.5px;margin-top:3px"><b>หลักฐานจริง:</b> ${E(a.evidence_fact)}</div>` : ''}
+          ${a.assumption ? `<div class="dim" style="font-size:11.5px;margin-top:2px"><b>ข้อสมมติฐาน:</b> ${E(a.assumption)}${a.kpi ? ` · <b>KPI:</b> ${E(a.kpi)}` : ''}</div>` : ''}
         </div>
       </div>`;
     }).join('')}
@@ -3100,7 +3970,9 @@ R.stats = function(){
 
   stLoad();
   const qLow = ST_Q.trim().toLowerCase();
-  const filtered = rows.filter(r => !qLow || String(r.title||'').toLowerCase().includes(qLow) || String(r.category||'').toLowerCase().includes(qLow) || String(r.brand||'').toLowerCase().includes(qLow) || String(r.campaign||'').toLowerCase().includes(qLow))
+  const stFmtF = (window.PM_ST_FMT || '');
+  const filtered = rows.filter(r => (!qLow || String(r.title||'').toLowerCase().includes(qLow) || String(r.category||'').toLowerCase().includes(qLow) || String(r.brand||'').toLowerCase().includes(qLow) || String(r.campaign||'').toLowerCase().includes(qLow))
+      && (!stFmtF || String(r.content_format || 'video').toLowerCase() === stFmtF))
     .sort((a,b) => ST_SORT==='leads' ? (b.effective_leads||b.leads_count||0)-(a.effective_leads||a.leads_count||0)
       : ST_SORT==='rev' ? (b.revenue_thb||0)-(a.revenue_thb||0)
       : ST_SORT==='date' ? String(b.published_at||'').localeCompare(String(a.published_at||''))
@@ -3165,7 +4037,6 @@ R.stats = function(){
       <b style="min-width:24px;color:var(--ac)">#${i+1}</b>
       ${plogo(p.platform,17)}
       <span class="t ell">${clipTitleHtml(p)}<div class="dim">${thDate(p.published_at)}${p.brand?` · 🏷 ${E(p.brand)}`:''}${p.campaign?` · ${E(p.campaign)}`:''} · ${E(p.category||'ทั่วไป')}</div></span>
-      <span class="chip ok">${(Number(p.views||0)/medViews).toFixed(1)}× ปกติ</span>
       <b>${fmt(p.views)} วิว</b>
     </div>`).join('') || '<div class="dim">ยังไม่มีข้อมูลโพสต์ในเงื่อนไขที่เลือก</div>'}
   </div>
@@ -3228,7 +4099,7 @@ R.stats = function(){
       <h3>🎯 คลิปที่ต่ำกว่ายอดวิวปกติ (แนะนำปรับปก / ชื่อคลิป)</h3>
       ${weakRows.map(p => `<div class="row">
         ${plogo(p.platform,16)}
-        <div class="t ell">${clipTitleHtml(p)}<div class="dim">${fmt(p.views)} วิว (${(Number(p.views||0)/medViews).toFixed(1)}× ปกติ)</div></div>
+        <div class="t ell">${clipTitleHtml(p)}<div class="dim">${fmt(p.views)} วิว</div></div>
         <button type="button" class="ghost" data-abadd="${p.id}" style="padding:3px 9px;font-size:11.5px">+ เริ่มติดตาม A/B</button>
       </div>`).join('') || '<div class="dim">ยอดเยี่ยม! ไม่มีคลิปที่ต่ำกว่าเกณฑ์</div>'}
     </div>
@@ -3244,23 +4115,56 @@ R.stats = function(){
   tab === 'report' ? renderStatsReportPane() : `
   <div class="card">
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-      <input id="st-q" value="${E(ST_Q)}" placeholder="ค้นหาชื่อโพสต์ แบรนด์ หรือแคมเปญ…" style="max-width:260px">
+      <input id="st-q" value="${E(ST_Q)}" placeholder="ค้นหาชื่อโพสต์ แบรนด์ หรือแคมเปญ…" style="max-width:250px">
       <select id="st-sort" style="width:auto">
         <option value="views" ${ST_SORT==='views'?'selected':''}>เรียงตามยอดวิวสูงสุด</option>
         <option value="leads" ${ST_SORT==='leads'?'selected':''}>เรียงตามลูกค้าทักมากสุด</option>
         <option value="rev" ${ST_SORT==='rev'?'selected':''}>เรียงตามยอดขายสูงสุด</option>
         <option value="date" ${ST_SORT==='date'?'selected':''}>เรียงตามวันที่ล่าสุด</option>
       </select>
+      <select id="st-fmt" style="width:auto">
+        <option value="" ${!stFmtF?'selected':''}>ทุกรูปแบบ (คลิป · ภาพ · อัลบั้ม · ลิงก์)</option>
+        <option value="reels" ${stFmtF==='reels'?'selected':''}>🎬 คลิป · Reels / Shorts</option>
+        <option value="video" ${stFmtF==='video'?'selected':''}>🎥 คลิป · วิดีโอยาว</option>
+        <option value="single_image" ${stFmtF==='single_image'?'selected':''}>🖼️ โพสต์ · ภาพเดี่ยว</option>
+        <option value="album" ${stFmtF==='album'?'selected':''}>📚 โพสต์ · อัลบั้ม</option>
+        <option value="carousel" ${stFmtF==='carousel'?'selected':''}>🗂️ โพสต์ · Carousel</option>
+        <option value="link_post" ${stFmtF==='link_post'?'selected':''}>🔗 โพสต์ · ลิงก์</option>
+      </select>
+      <button type="button" class="ghost" id="st-fetch-media" style="margin-left:auto;padding:6px 12px;font-size:12px;border-color:rgba(16,185,129,.45);color:var(--ok);white-space:nowrap">${(APP.thumbJob && APP.thumbJob.running) ? '⏳ กำลังดึงรูปปก…' : '🖼️ ดึงรูปปก &amp; โพสต์ทั้งหมด'}</button>
     </div>
+    ${(APP.thumbJob && (APP.thumbJob.running || APP.thumbJob.message)) ? (() => {
+      const tj = APP.thumbJob, cov = tj.coverage || {};
+      const covChips = ['youtube','tiktok','instagram','facebook'].filter(k => cov[k] && cov[k].total > 0)
+        .map(k => `<span class="chip ${cov[k].has_thumb >= cov[k].total ? 'ok' : cov[k].has_thumb > 0 ? 'ac' : ''}" style="font-size:11px">${PLAT_NAME[k]||k}: ${cov[k].has_thumb}/${cov[k].total}</span>`).join('');
+      const pct = tj.running ? Math.min(95, Math.max(8, Math.round(100 * (Number(tj.step||0) / Math.max(1, Number(tj.total_steps||4)))))) : 100;
+      return `<div id="st-thumb-prog" style="margin-bottom:10px;padding:9px 12px;border-radius:11px;background:var(--surf3);border:1px solid ${tj.running?'var(--ac-bd)':'rgba(16,185,129,.38)'};font-size:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span><b>${tj.running ? '⏳' : '✓'}</b> ${E(tj.message || '')}</span>
+          <span style="display:inline-flex;gap:5px;flex-wrap:wrap;align-items:center">${covChips}${!tj.running ? `<button type="button" class="ghost" id="st-thumb-cls" style="padding:1px 7px;font-size:11px">ซ่อน</button>` : ''}</span>
+        </div>
+        ${tj.running ? `<div class="bar" style="margin-top:7px"><i style="width:${pct}%"></i></div>` : ''}
+      </div>`;
+    })() : ''}
     <div id="st-clips-body">
-    <div style="overflow-x:auto"><table><thead><tr><th>แพลตฟอร์ม</th><th>แบรนด์ / แคมเปญ</th><th>รูปแบบ</th><th>ชื่อโพสต์ / คอนเทนต์</th><th>วันที่ลง</th><th>ยอดวิว</th><th>เทียบปกติ</th><th>% ดูจบ</th><th>ความยาว</th></tr></thead>
-    <tbody>${filtered.slice(Math.min(ST_PG, Math.max(0, Math.ceil(filtered.length / ST_N) - 1)) * ST_N, (Math.min(ST_PG, Math.max(0, Math.ceil(filtered.length / ST_N) - 1)) + 1) * ST_N).map(p=>`<tr><td><a href="${E(platUrl(p.platform))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:5px;color:inherit;text-decoration:none" title="เปิดช่อง ${E(PLAT_NAME[p.platform]||p.platform)} ↗">${plogo(p.platform,16)} ${E(PLAT_NAME[p.platform]||p.platform)}</a></td><td>${p.brand ? `<span class="chip" style="background:rgba(241,144,38,.16);color:#fdba74;border:1px solid rgba(241,144,38,.4)">${E(p.brand)}</span>` : '<span class="dim">—</span>'}${p.campaign ? `<div class="dim" style="font-size:11px;margin-top:2px">${E(p.campaign)}</div>` : ''}</td><td><select data-pfmt="${p.id}" style="width:auto;padding:3px 6px;font-size:11.5px;border-radius:7px">${FMT_OPTS.map(([k,lb])=>`<option value="${k}" ${(p.content_format||'video')===k?'selected':''}>${E(lb)}</option>`).join('')}</select></td><td>${clipTitleHtml(p)}<div class="dim">${E(p.category||'')}</div></td><td class="dim">${thDate(p.published_at)}</td><td><b>${fmt(p.views)}</b></td><td><span class="chip ${(Number(p.views||0)/medViews)>=1.5?'ok':''}">${(Number(p.views||0)/medViews).toFixed(1)}×</span></td><td>${Number(p.avg_view_pct) > 0 ? (Number(p.avg_view_pct) > 100 ? `<b title="เกิน 100% = คนดูวนซ้ำ ดูเฉลี่ยยาวกว่าตัวคลิป">${Math.round(p.avg_view_pct)}%</b> <span class="chip ok" style="font-size:10.5px">🔁 ดูวนซ้ำ</span>` : `<b>${Math.round(p.avg_view_pct)}%</b>`) : (Number(p.avg_view_s) > 0 ? `<span class="dim" title="แพลตฟอร์มนี้ส่งมาแค่เวลาดูเฉลี่ย ไม่มีความยาวคลิปให้คิดเป็น %">เฉลี่ย ${(+p.avg_view_s).toFixed(1)} วิ</span>` : `<span class="dim" title="แพลตฟอร์มนี้ไม่ส่ง % ดูจบมาให้">–</span>`)}</td><td>${Number(p.duration_s) > 0 ? `${fmt(p.duration_s)} วิ` : `<span class="dim" title="ไม่มีข้อมูลความยาวคลิป">–</span>`}</td></tr>`).join('') || '<tr><td colspan="9" class="dim" style="text-align:center;padding:16px">ไม่พบข้อมูลโพสต์ในเงื่อนไขที่เลือก</td></tr>'}</tbody></table></div>
+    <div style="overflow-x:auto"><table><thead><tr><th style="text-align:center;width:54px">ช่อง</th><th>รูปพรีวิว</th><th>แบรนด์ / แคมเปญ</th><th>รูปแบบ</th><th>ชื่อโพสต์ / คอนเทนต์</th><th>วันที่ลง</th><th>ยอดวิว</th><th>% ดูจบ</th><th>ความยาว</th></tr></thead>
+    <tbody>${filtered.slice(Math.min(ST_PG, Math.max(0, Math.ceil(filtered.length / ST_N) - 1)) * ST_N, (Math.min(ST_PG, Math.max(0, Math.ceil(filtered.length / ST_N) - 1)) + 1) * ST_N).map(p=>{
+      const fm = postFmtMeta(p);
+      return `<tr><td style="text-align:center"><a href="${E(platUrl(p.platform))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9px;background:var(--surf3);border:1px solid var(--bd);color:inherit;text-decoration:none" title="เปิดช่อง ${E(PLAT_NAME[p.platform]||p.platform)} ↗" aria-label="${E(PLAT_NAME[p.platform]||p.platform)}">${plogo(p.platform,22)}</a></td><td>${postThumbHtml(p, 52)}</td><td>${p.brand ? `<span class="chip" style="background:rgba(241,144,38,.16);color:#fdba74;border:1px solid rgba(241,144,38,.4)">${E(p.brand)}</span>` : '<span class="dim">—</span>'}${p.campaign ? `<div class="dim" style="font-size:11px;margin-top:2px">${E(p.campaign)}</div>` : ''}</td><td><select data-pfmt="${p.id}" class="pf-sel ${fm.cls}" title="ตรวจรูปแบบอัตโนมัติ (คลิกเปลี่ยนเองได้)">${[
+        ['reels', String(p.platform||'').toLowerCase()==='youtube' ? '🎬 คลิป · Shorts' : '🎬 คลิป · Reels'],
+        ['video', '🎥 คลิป · วิดีโอยาว'],
+        ['single_image', '🖼️ โพสต์ · ภาพเดี่ยว'],
+        ['album', postMediaUrls(p).length > 1 ? `📚 โพสต์ · อัลบั้ม (${postMediaUrls(p).length} รูป)` : '📚 โพสต์ · อัลบั้ม'],
+        ['carousel', postMediaUrls(p).length > 1 ? `🗂️ โพสต์ · Carousel (${postMediaUrls(p).length})` : '🗂️ โพสต์ · Carousel'],
+        ['link_post', '🔗 โพสต์ · ลิงก์'],
+      ].map(([k,lb])=>`<option value="${k}" ${(p.content_format||'video')===k?'selected':''}>${E(lb)}</option>`).join('')}</select></td><td>${clipTitleHtml(p)}<div class="dim">${E(p.category||'')}</div></td><td class="dim">${thDate(p.published_at)}</td><td><b>${fmt(p.views)}</b></td><td>${Number(p.avg_view_pct) > 0 ? (Number(p.avg_view_pct) > 100 ? `<b title="เกิน 100% = คนดูวนซ้ำ ดูเฉลี่ยยาวกว่าตัวคลิป">${Math.round(p.avg_view_pct)}%</b> <span class="chip ok" style="font-size:10.5px">🔁 ดูวนซ้ำ</span>` : `<b>${Math.round(p.avg_view_pct)}%</b>`) : (Number(p.avg_view_s) > 0 ? `<span class="dim" title="แพลตฟอร์มนี้ส่งมาแค่เวลาดูเฉลี่ย ไม่มีความยาวคลิปให้คิดเป็น %">เฉลี่ย ${(+p.avg_view_s).toFixed(1)} วิ</span>` : `<span class="dim" title="แพลตฟอร์มนี้ไม่ส่ง % ดูจบมาให้">–</span>`)}</td><td>${Number(p.duration_s) > 0 ? `${fmt(p.duration_s)} วิ` : `<span class="dim" title="ไม่มีข้อมูลความยาวคลิป">–</span>`}</td></tr>`;
+    }).join('') || '<tr><td colspan="9" class="dim" style="text-align:center;padding:16px">ไม่พบข้อมูลโพสต์ในเงื่อนไขที่เลือก</td></tr>'}</tbody></table></div>
     ${(() => {
       const pages = Math.max(1, Math.ceil(filtered.length / ST_N)), cur = Math.min(ST_PG, pages - 1);
       return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px">
         <div class="stn">${[10, 25, 50].map(n => `<button type="button" class="${ST_N===n?'on':''}" data-stn="${n}">${n}</button>`).join('')}</div>
         <div class="dim" style="font-size:12.5px;display:flex;align-items:center;gap:8px">
-          <span>${filtered.length ? cur * ST_N + 1 : 0}–${Math.min(filtered.length, (cur + 1) * ST_N)} จาก ${filtered.length} คลิป</span>
+          <span>${filtered.length ? cur * ST_N + 1 : 0}–${Math.min(filtered.length, (cur + 1) * ST_N)} จาก ${filtered.length} โพสต์/คลิป</span>
           <button type="button" class="ghost" data-stpg="${cur - 1}" ${cur<=0?'disabled':''} style="padding:3px 10px">‹</button>
           <span>${cur + 1}/${pages}</span>
           <button type="button" class="ghost" data-stpg="${cur + 1}" ${cur>=pages-1?'disabled':''} style="padding:3px 10px">›</button>
@@ -3274,7 +4178,7 @@ W.stats = function(){
   if (!APP.dash || APP.dashKey !== rangeQuery()) loadDash(false);
   if (!APP.loaded.posts) loadPostsAndCalendar(false);
   if (!APP.statsReport) loadStatsReport(false);
-  if (prefs.stTab === 'report') loadAiIntel(false);
+  if (prefs.stTab === 'report') { loadAiIntel(false); loadSkillsMeta(false); }
   if (prefs.stTab === 'website') wireWebsiteSeo();
   wireRangeBar(() => loadDash(true));
   wireStBar();
@@ -3320,13 +4224,41 @@ W.stats = function(){
       const r = await api('/api/posts/format', {method:'POST', body:{id:pid, content_format:fmt_k}});
       if (r && r.ok) {
         const p = (APP.posts || []).find(x => Number(x.id) === pid); if (p) p.content_format = fmt_k;
-        APP.dashKey = ''; toast('อัปเดตรูปแบบคอนเทนต์แล้ว ✓', 'ok');
+        APP.dashKey = ''; toast('อัปเดตรูปแบบคอนเทนต์แล้ว ✓', 'ok'); clipsRefresh();
       } else toast((r && r.error) || 'อัปเดตไม่สำเร็จ', 'warn');
     });
+    wirePostMediaClicks($('st-clips-body') || $('page'));
   };
   wireClips();
   if ($('st-q')) $('st-q').oninput = e => { ST_Q = e.target.value; ST_PG = 0; clipsRefresh(); };
   if ($('st-sort')) $('st-sort').onchange = e => { ST_SORT = e.target.value; ST_PG = 0; stKeep(); clipsRefresh(); };
+  if ($('st-fmt')) $('st-fmt').onchange = e => { window.PM_ST_FMT = e.target.value; ST_PG = 0; clipsRefresh(); };
+  if ($('st-thumb-cls')) $('st-thumb-cls').onclick = () => { APP.thumbJob = null; renderPage(); };
+  const pollThumbJob = () => {
+    if (window._pmThumbPollT) clearTimeout(window._pmThumbPollT);
+    window._pmThumbPollT = setTimeout(async () => {
+      const st = await api('/api/posts/fetch-thumbnails/status');
+      if (!st || !st.ok || !st.job) return;
+      const prevCov = JSON.stringify((APP.thumbJob && APP.thumbJob.coverage) || {});
+      APP.thumbJob = st.job;
+      const newCov = JSON.stringify(st.job.coverage || {});
+      if (newCov !== prevCov || !st.job.running) await loadPostsAndCalendar(true);
+      if (getCurTab() === 'stats' && prefs.stTab === 'clips') renderPage();
+      if (st.job.running) pollThumbJob();
+      else toast(st.job.message || 'ดึงรูปปกโพสต์ทุกแพลตฟอร์มเสร็จสิ้น ✓', 'ok');
+    }, 2500);
+  };
+  if (APP.thumbJob && APP.thumbJob.running && !window._pmThumbPollT) pollThumbJob();
+  if ($('st-fetch-media')) $('st-fetch-media').onclick = async () => {
+    if (APP.thumbJob && APP.thumbJob.running) return toast('กำลังดึงรูปปกอยู่ด้านหลัง รอสักครู่ครับ', 'ok');
+    const r = await api('/api/posts/fetch-thumbnails', {method:'POST', body:{async_job: true, platform: prefs.stPf || '', limit: 200, pull_posts: true}});
+    if (r && r.ok && r.job) {
+      APP.thumbJob = r.job;
+      toast('เริ่มดึงรูปปก & โพสต์จริงเบื้องหลังแล้ว (YT → TT → IG → FB) อัปเดตอัตโนมัติทีละช่อง…', 'ok');
+      renderPage();
+      pollThumbJob();
+    } else toast((r && r.error) || 'เริ่มดึงรูปปกไม่สำเร็จ', 'warn');
+  };
   $('page').querySelectorAll('[data-abadd]').forEach(b => b.onclick = () => {
     const p = (APP.posts||[]).find(x => String(x.id) === String(b.dataset.abadd)); if (!p) return;
     const list = lsGet('ab_tests', []);
@@ -3392,7 +4324,14 @@ W.stats = function(){
     acts.forEach(a => RP_SEL[a.id] = !allOn);
     rpSave(); rpRefresh();
   };
-  if ($('rp-regen')) $('rp-regen').onclick = () => { toast('กำลังวิเคราะห์ข้อมูลล่าสุดเพื่อสร้างแผนใหม่…', 'ok'); loadStatsReport(true); };
+  if ($('rp-key-btn')) $('rp-key-btn').onclick = openAnthropicKeyModal;
+  if ($('rp-skill-edit')) $('rp-skill-edit').onclick = openSkillEditorModal;
+  $('page').querySelectorAll('[data-rpskill]').forEach(b => b.onclick = () => {
+    RP_SKILL = b.dataset.rpskill;
+    rpRefresh();
+  });
+  if ($('rp-regen')) $('rp-regen').onclick = () => { toast('กำลังคำนวณแผนจากข้อมูลจริงในเครื่อง (ฟรี 0 โทเคน)…', 'ok'); loadStatsReport(true, 'local_0token'); };
+  if ($('rp-regen-claude')) $('rp-regen-claude').onclick = () => { loadStatsReport(true, 'claude_skill'); };
   if ($('rp-copy')) $('rp-copy').onclick = async () => {
     const rep = APP.statsReport || buildLocalFallbackReport();
     const lines = [
@@ -3797,17 +4736,18 @@ R.marketing = function(){
       <div class="card kpi"><div class="dim">ยอดวิวรวม (${isAll?'ทุกช่อง':E(plObj.name)})</div><div class="v">${fmt(totalV)}</div><span class="chip ac">${rows.length} คลิป</span></div>
       <div class="card kpi"><div class="dim">ยอดวิวปกติ / คลิป</div><div class="v">${fmt(med)}</div><span class="chip">${isAll?'เกณฑ์รวมทุกช่อง':'เกณฑ์ช่องนี้'}</span></div>
       <div class="card kpi"><div class="dim">ลงคลิปใน 30 วัน</div><div class="v">${posted30} คลิป</div><span class="chip ${emptyDays<=10?'ok':'warn'}">เว้นห่างสุด ${maxGap} วัน</span></div>
-      <div class="card kpi"><div class="dim">${folNow ? (isAll?'ผู้ติดตามรวม 4 ช่อง':'ผู้ติดตามปัจจุบัน') : 'คลิปปัง ≥1.5× ปกติ'}</div><div class="v">${folNow?fmt(folNow):viralCount+' คลิป'}</div><span class="chip ok">${folNow?`คลิปปัง ${viralCount} คลิป`:'ฮุกเด่นพร้อมต่อยอด'}</span></div>
+      <div class="card kpi"><div class="dim">${folNow ? (isAll?'ผู้ติดตามรวม 4 ช่อง':'ผู้ติดตามปัจจุบัน') : 'โพสต์/คลิปเด่น'}</div><div class="v">${folNow?fmt(folNow):viralCount+' คลิป'}</div><span class="chip ok">${folNow?`คลิปปัง ${viralCount} คลิป`:'ฮุกเด่นพร้อมต่อยอด'}</span></div>
     </div>
     <div class="grid g2" style="margin-bottom:14px">
       <div class="card">
-        <h3>🔥 ${isAll ? 'คลิปเด่นรวมทุกแพลตฟอร์ม' : `คลิปเด่นของ ${E(plObj.name)}`}</h3>
+        <h3>🔥 ${isAll ? 'โพสต์ & คลิปเด่นรวมทุกแพลตฟอร์ม' : `โพสต์ & คลิปเด่นของ ${E(plObj.name)}`}</h3>
         ${swipes.slice(0, 6).map(s => `<div class="row" style="flex-wrap:nowrap">
+          ${postThumbHtml(s, 42)}
           ${isAll ? plogo(s.platform,16) : ''}
-          <span class="chip ${s.x>=1.5?'ok':''}" style="flex:none">${s.x}× ปกติ</span>
+          ${postFmtBadgeHtml(s)}
           <span class="t ell">${clipTitleHtml(s)}<div class="dim">${fmt(s.views)} วิว · ${thDate(s.published_at)}</div></span>
           <button type="button" class="ghost" data-cpcta="${E(s.title)}" style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex:none;padding:4px 9px;font-size:11.5px">${svg('copy')} ใช้เป็นแบบ</button>
-        </div>`).join('') || `<div class="dim">ยังไม่มีข้อมูลคลิปของ ${E(plObj.name)}</div>`}
+        </div>`).join('') || `<div class="dim">ยังไม่มีข้อมูลโพสต์ของ ${E(plObj.name)}</div>`}
       </div>
       <div class="card">
         <h3>📝 ${isAll ? 'สูตรแคปชันที่ได้ผลรวมทุกช่อง' : `สูตรแคปชันที่ได้ผลใน ${E(plObj.name)}`}</h3>
@@ -3824,10 +4764,6 @@ R.marketing = function(){
           </div>
         </div>
       </div>
-    </div>
-    <div class="card">
-      <h3>📆 ${isAll ? 'ความสม่ำเสมอ 30 วัน (ทุกแพลตฟอร์ม)' : `ความสม่ำเสมอ 30 วันของ ${E(plObj.name)}`}</h3>
-      ${heatHtml(heat)}
     </div>
     ${stDeepCard(rows)}`;
   }
@@ -3881,17 +4817,19 @@ R.marketing = function(){
   if (tab === 'swipe') return `
   <div class="card">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-      <div><b style="font-size:17px">🔥 คลังฮุก &amp; ชื่อคลิปปัง (${swipes.length} คลิป)</b><div class="dim" style="font-size:12.5px">คลิปที่ได้ ≥1.5× ยอดวิวปกติ (${fmt(med)} วิว/คลิป)</div></div>
+      <div><b style="font-size:17px">🔥 คลังฮุก &amp; ชื่อปัง (${swipes.length} โพสต์/คลิป)</b><div class="dim" style="font-size:12.5px">โพสต์และคลิปที่ได้ ≥1.5× ยอดวิวปกติ (${fmt(med)} วิว) · คลิกรูปปกเพื่อดูใหญ่</div></div>
       ${pfSelect}
     </div>
     <div id="mk-list">${(() => {
       mkLoad();
       const pages = Math.max(1, Math.ceil(swipes.length / MK_N)), cur = Math.min(MK_PG, pages - 1);
       const rowsHtml = swipes.slice(cur * MK_N, (cur + 1) * MK_N).map(s=>`<div class="row" style="flex-wrap:wrap">
-      ${plogo(s.platform,17)}<span class="chip ok">${s.x}× ปกติ</span>
+      ${postThumbHtml(s, 46)}
+      ${plogo(s.platform,17)}
+      ${postFmtBadgeHtml(s)}
       <span class="t">${clipTitleHtml(s)}<div class="dim">${fmt(s.views)} วิว · ${thDate(s.published_at)}</div></span>
       <button type="button" class="ghost" data-cpcta="${E(s.title)}" style="padding:4px 9px;font-size:12px">${svg('copy')} ใช้เป็นแบบ</button>
-    </div>`).join('') || '<div class="dim">ยังไม่มีคลิปที่ทำยอดเกิน 1.5× ยอดวิวปกติ</div>';
+    </div>`).join('') || '<div class="dim">ยังไม่มีโพสต์ที่ทำยอดเกิน 1.5× ยอดวิวปกติ</div>';
       const pager = swipes.length <= 10 ? '' : `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px">
         <div class="stn">${[10, 25, 50].map(n => `<button type="button" class="${MK_N===n?'on':''}" data-mkn="${n}">${n}</button>`).join('')}</div>
         <div class="dim" style="font-size:12.5px;display:flex;align-items:center;gap:8px">
@@ -3995,10 +4933,12 @@ function wireMkList(){
   box.querySelectorAll('[data-mkn]').forEach(b => b.onclick = () => { MK_N = +b.dataset.mkn; MK_PG = 0; mkKeep(); mkListRefresh(); });
   box.querySelectorAll('[data-mkpg]').forEach(b => b.onclick = () => { MK_PG = Math.max(0, +b.dataset.mkpg); mkKeep(); mkListRefresh(); });
   box.querySelectorAll('[data-cpcta]').forEach(b => b.onclick = async () => { await copyTextSafe(b.dataset.cpcta); toast('คัดลอกข้อความแล้ว ✓', 'ok'); });
+  wirePostMediaClicks(box);
 }
 function _W_marketing(){
   if (prefs.mkView === 'tool' && prefs.mkSub === 'funnel') { wireFunnelKpi(); return; }
   wireMkList();
+  wirePostMediaClicks($('page'));
   wireStDeep();
   if (!APP.dash) loadDash(false);
   if (!APP.loaded.posts) loadPostsAndCalendar(false);

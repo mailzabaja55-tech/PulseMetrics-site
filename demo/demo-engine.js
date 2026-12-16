@@ -215,6 +215,53 @@
   if (!DB.reportNotes) DB.reportNotes = {};
   if (!DB.inboxSla) DB.inboxSla = 120;
   if (!DB.aiModel) DB.aiModel = 'claude-sonnet-5-5';
+  if (typeof DB.courtesyGuard !== 'boolean') DB.courtesyGuard = true;
+  if (!Array.isArray(DB.skills)) {
+    DB.skills = [
+      { id: 'marcom_strategist', file: 'marcom_strategist.md', name: 'MarCom B2B Strategist', desc: 'วิเคราะห์ 6 แบรนด์ + Funnel + AEO + แผนเพิ่ม Qualified Leads', content: '# MarCom B2B Strategist Skill\n- วิเคราะห์จากตัวเลขจริง 100% (Facts vs Assumptions)\n- โฟกัส 6 แบรนด์หลัก N2NSP (Avision, CZUR, ABBYY, Microtek, Contex, SOL 3D)\n- ห้ามใช้คำว่า "วิวกลาง" หรือ "ค่ามัธยฐาน" ให้ใช้ "ยอดวิวปกติ" เสมอ' },
+      { id: 'content_growth_coach', file: 'content_growth_coach.md', name: 'Content Growth Coach', desc: 'เจาะคอนเทนต์ปัง/ดรอป + เสนอหัวข้อ 6D + ปรับ CTA', content: '# Content Growth Coach Skill\n- เจาะรูปแบบคอนเทนต์ 6 รูปแบบ (Reels, Video, Single Image, Album, Carousel, Link Post)\n- เสนอหัวข้อและ CTA เพื่อดันยอดทักจากโพสต์' },
+      { id: 'executive_board_brief', file: 'executive_board_brief.md', name: 'Executive Board Brief', desc: 'สรุปผู้บริหาร 1 หน้า + ประเด็นตัดสินใจ + จัดสรรงบ', content: '# Executive Board Brief Skill\n- สรุปภาพรวมรายได้, Qualified Leads, ROAS และคำแนะนำสำหรับผู้บริหารภายใน 1 หน้า' },
+    ];
+  }
+  function demoThumbSvg(p, slideIdx = 0) {
+    const pal = {
+      facebook: ['#1d4ed8', '#1e40af', 'FB'],
+      instagram: ['#db2777', '#7c3aed', 'IG'],
+      tiktok: ['#0f172a', '#0891b2', 'TT'],
+      youtube: ['#dc2626', '#991b1b', 'YT'],
+      website: ['#ea580c', '#c2410c', 'WEB'],
+    };
+    const [c1, c2, lb] = pal[String(p.platform || 'facebook').toLowerCase()] || pal.facebook;
+    const fmt = String(p.content_format || 'video');
+    const tag = fmt === 'album' ? 'ALBUM' : fmt === 'carousel' ? 'SLIDE' : fmt === 'single_image' ? 'POST' : fmt === 'reels' ? 'REELS' : fmt === 'link_post' ? 'LINK' : 'VIDEO';
+    const sub = slideIdx > 0 ? `${tag} #${slideIdx + 1}` : tag;
+    const br = String(p.brand || lb).slice(0, 12).replace(/[<>&"']/g, '');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs><rect width="320" height="320" rx="22" fill="url(#g)"/><circle cx="268" cy="52" r="76" fill="#fff" fill-opacity=".09"/><circle cx="48" cy="272" r="90" fill="#000" fill-opacity=".14"/><rect x="24" y="24" width="84" height="30" rx="15" fill="#000" fill-opacity=".34"/><text x="66" y="44" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="14" font-weight="700">${lb}</text><text x="160" y="164" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="34" font-weight="800">${br}</text><text x="160" y="204" text-anchor="middle" fill="#fff" fill-opacity=".86" font-family="sans-serif" font-size="18" font-weight="600">${sub}</text></svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  function enrichDemoPostMedia(p) {
+    const fmt = p.content_format || (p.platform === 'tiktok' ? 'reels' : p.platform === 'youtube' ? 'video' : p.platform === 'website' ? 'link_post' : 'single_image');
+    const out = { ...p, content_format: fmt };
+    let media = Array.isArray(out.media_urls) ? out.media_urls.filter(Boolean) : [];
+    if (!media.length && out.media_urls_json) {
+      try { const arr = JSON.parse(out.media_urls_json); if (Array.isArray(arr)) media = arr.filter(Boolean); } catch (e) {}
+    }
+    let thumb = String(out.thumbnail_url || '').trim();
+    if (!thumb && media.length) thumb = media[0];
+    if (!thumb && String(out.platform || '').toLowerCase() === 'youtube') {
+      const m = String(out.external_id || out.source_url || '').match(/(?:v=|shorts\/|youtu\.be\/|^)([A-Za-z0-9_-]{11})(?:[?&#/]|$)/);
+      if (m && !/^demo/i.test(m[1])) thumb = `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg`;
+    }
+    if (!thumb && !IS_PRIV) {
+      thumb = demoThumbSvg(out, 0);
+      media = (fmt === 'album' || fmt === 'carousel') ? [thumb, demoThumbSvg(out, 1), demoThumbSvg(out, 2)] : [thumb];
+    } else if (thumb && !media.length) {
+      media = [thumb];
+    }
+    out.thumbnail_url = thumb;
+    out.media_urls = media;
+    return out;
+  }
   const saveDB = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) {} };
   window.resetPulseDemo = () => { DB = seedState(); saveDB(); location.reload(); };
 
@@ -225,11 +272,14 @@
   const curWs = () => DB.workspaces.find(w => w.id === DB.workspace_id) || DB.workspaces[0];
 
   function calcDashboard(qs) {
-    const preset = qs.get('preset') || 'month';
+    const rawPreset = qs.get('preset') || 'month';
+    const preset = rawPreset === '7d' ? 'week' : rawPreset === '30d' ? 'month' : rawPreset;
     const cmp = qs.get('compare') || 'auto';
-    const scale = (DB.workspace_id === 2 ? 0.58 : 1.0) * (preset === 'day' || preset === 'week' ? 0.26 : preset === 'year' ? 11.4 : 1.0);
+    const daysMap = { day: 1, week: 7, '7d': 7, '14d': 14, month: 30, '30d': 30, '90d': 90, year: 365 };
+    const winDays = daysMap[rawPreset] || 30;
+    const scale = (DB.workspace_id === 2 ? 0.58 : 1.0) * (winDays <= 7 ? 0.26 : winDays === 14 ? 0.50 : winDays === 90 ? 2.85 : preset === 'year' ? 11.4 : 1.0);
     const mult = arr => arr.map(p => ({ ...p, visitors: Math.round(p.visitors * scale / (preset === 'year' ? 11.4 : 1)), gsc_imp: Math.round(p.gsc_imp * scale / (preset === 'year' ? 11.4 : 1)), fb_views: Math.round(p.fb_views * scale / (preset === 'year' ? 11.4 : 1)), ig_views: Math.round((p.ig_views || p.fb_views * 0.78) * scale / (preset === 'year' ? 11.4 : 1)), tt_views: Math.round((p.tt_views || p.fb_views * 1.08) * scale / (preset === 'year' ? 11.4 : 1)), yt_views: Math.round(p.yt_views * scale / (preset === 'year' ? 11.4 : 1)), leads: Math.max(1, Math.round(p.leads * scale / (preset === 'year' ? 11.4 : 1))) }));
-    const sliceN = (preset === 'day' || preset === 'week') ? 7 : 30;
+    const sliceN = winDays <= 7 ? 7 : winDays === 14 ? 14 : 30;
     const sCur = mult(DB.series30.slice(-sliceN));
     const sPrv = mult(DB.prev30.slice(-sliceN));
     const wonLeads = DB.leads.filter(l => l.stage === 'won');
@@ -249,13 +299,15 @@
       visitors: Math.round(cur.visitors * 0.84), fb_views: Math.round(cur.fb_views * 0.79),
       ig_views: Math.round(cur.ig_views * 0.82), tt_views: Math.round(cur.tt_views * 0.86),
       yt_views: Math.round(cur.yt_views * 0.87), fb_engagements: Math.round(cur.fb_engagements * 0.85),
+      total_leads: Math.round(cur.total_leads * 0.78),
     };
     const deltas = { visitors: 19.2, pageviews: 21.4, gsc_impressions: 24.6, gsc_clicks: 18.8, fb_views: 26.5, fb_engagements: 17.6, yt_views: 15.4, total_leads: 28.4 };
-    const cmpLbl = cmp === 'custom' ? 'Custom 2 ช่วงอิสระ' : cmp === 'yoy' || preset === 'year' ? 'YoY (เทียบปีก่อน)' : cmp === 'wow' || preset === 'week' || preset === 'day' ? 'WoW (เทียบสัปดาห์ก่อน)' : 'MoM (เทียบเดือนก่อน)';
+    const halfD = Math.max(1, winDays);
+    const cmpLbl = cmp === 'split' ? `${halfD} วันย้อนหลัง vs ${halfD} วันข้างหน้า` : cmp === 'custom' ? 'Custom 2 ช่วงอิสระ' : cmp === 'yoy' || preset === 'year' ? 'YoY (เทียบปีก่อน)' : cmp === 'wow' || winDays <= 7 ? 'WoW (เทียบสัปดาห์ก่อน)' : 'MoM (เทียบเดือนก่อน)';
     const newCnt = DB.leads.filter(l => l.stage === 'new').length;
     const unCmt = DB.comments.filter(c => !c.replied).length;
     const buyCmt = DB.comments.filter(c => !c.replied && c.intent === 'buying').length;
-    const posts = DB.posts.map(p => ({ ...p, content_format: p.content_format || (p.platform === 'tiktok' ? 'reels' : p.platform === 'youtube' ? 'video' : p.platform === 'website' ? 'link_post' : 'single_image'), duration_s: p.duration_s ?? [22, 38, 55, 95, 140, 210][p.id % 6], effective_leads: Math.max(p.leads_count, DB.leads.filter(l => l.post_id === p.id).length), lead_rate_pct: Number((100 * p.leads_count / Math.max(1, p.web_clicks || p.views)).toFixed(2)) })).sort((a, b) => b.effective_leads - a.effective_leads);
+    const posts = DB.posts.map(p => enrichDemoPostMedia({ ...p, duration_s: p.duration_s ?? [22, 38, 55, 95, 140, 210][p.id % 6], effective_leads: Math.max(p.leads_count, DB.leads.filter(l => l.post_id === p.id).length), lead_rate_pct: Number((100 * p.leads_count / Math.max(1, p.web_clicks || p.views)).toFixed(2)) })).sort((a, b) => b.effective_leads - a.effective_leads);
     const FMT_DEFS = [
       ['reels', 'Reels / คลิปสั้น'], ['video', 'Video / วิดีโอยาว'], ['single_image', 'Single Image'],
       ['album', 'Album'], ['carousel', 'Carousel'], ['link_post', 'Link Post'],
@@ -284,13 +336,13 @@
       { metric: 'CTR (Link Post)', formula: '(Web Clicks ÷ Reach หรือ Views) × 100%', note: 'อัตราการคลิกลิงก์เข้าเว็บไซต์' },
       { metric: 'Delta % (เทียบ 2 ช่วง)', formula: '((Period A − Period B) ÷ Period B) × 100%', note: 'รองรับ WoW, MoM, YoY และ Custom 2 ช่วงอิสระ' },
     ];
-    const dStart = qs.get('start') || addD(preset === 'year' ? -364 : sliceN === 7 ? -6 : -29);
+    const dStart = qs.get('start') || addD(preset === 'year' ? -364 : -(winDays - 1));
     const dEnd = qs.get('end') || fmtD(today);
-    const pStart = qs.get('compare_start') || addD(-59);
-    const pEnd = qs.get('compare_end') || addD(-30);
+    const pStart = qs.get('compare_start') || addD(-(winDays * 2 - 1));
+    const pEnd = qs.get('compare_end') || addD(-winDays);
     return {
       ok: true, workspace: curWs(),
-      range: { start: dStart, end: dEnd, prev_start: pStart, prev_end: pEnd, preset, compare: cmp, compare_label: cmpLbl },
+      range: { start: dStart, end: dEnd, prev_start: pStart, prev_end: pEnd, days: winDays, preset: rawPreset, compare: cmp, compare_label: cmpLbl },
       current: cur, previous: prevObj, deltas,
       series: { current: sCur, previous: sPrv },
       content_performance: { total_posts: posts.length, range_filtered: false, formats: cpFormats, facebook_engagement: fbTot, metric_definitions: metricDefs },
@@ -322,9 +374,10 @@
 
   // Real-data snapshot of the owner's own app (docs/demo/real-snapshot.js): numbers, series, top posts, health come from the real DB; chat/comment/lead demo rows stay fake.
   function withRealData(d, qs) {
-    const R = window.PM_REAL, preset = qs.get('preset') || 'month';
+    const R = window.PM_REAL, preset = qs.get('preset') || 'month', cmp = qs.get('compare') || 'auto';
     if (!R || DB.workspace_id !== 1) return d;
-    const r = R.dashboard[preset] || R.dashboard.month;
+    const key = cmp === 'split' && R.dashboard[`${preset}_split`] ? `${preset}_split` : preset;
+    const r = R.dashboard[key] || R.dashboard[preset] || R.dashboard.month;
     const keep = d.morning_brief;
     const out = JSON.parse(JSON.stringify(r));
     out.workspace = d.workspace; out.morning_brief = keep; out.real_snapshot = R.generated;
@@ -434,6 +487,60 @@
       const p = DB.posts.find(x => Number(x.id) === Number(body.id));
       if (p && body.content_format) { p.content_format = body.content_format; saveDB(); }
       return jsonResp({ ok: true });
+    }
+    if (path === '/api/posts/fetch-thumbnails' || path === '/api/posts/fetch-thumbnails/status') {
+      const cov = {};
+      ['youtube', 'tiktok', 'instagram', 'facebook'].forEach(pl => {
+        const list = DB.posts.filter(p => String(p.platform || '').toLowerCase() === pl).map(enrichDemoPostMedia);
+        cov[pl] = { total: list.length, has_thumb: list.filter(p => !!p.thumbnail_url).length };
+      });
+      const job = { running: false, step: 4, total_steps: 4, current_platform: '', message: 'ดึงรูปพรีวิวครบทุกแพลตฟอร์มแล้ว ✓ (โหมดออนไลน์)', updated: 0, by_platform: { youtube: 0, tiktok: 0, instagram: 0, facebook: 0 }, coverage: cov, started_at: nowStr().slice(11), finished_at: nowStr().slice(11) };
+      return jsonResp({ ok: true, started: path.endsWith('fetch-thumbnails'), job, updated: 0, coverage: cov });
+    }
+    if (path === '/api/skills') {
+      return jsonResp({ ok: true, skills: DB.skills, selected_skill: 'marcom_strategist', selected_model: DB.aiModel || 'claude-sonnet-5-5', has_api_key: false, api_key_masked: '' });
+    }
+    const mSkill = path.match(/^\/api\/skills\/([^/]+)$/);
+    if (mSkill && method === 'POST') {
+      const sid = decodeURIComponent(mSkill[1]);
+      const sk = (DB.skills || []).find(s => s.id === sid);
+      if (sk && typeof body.content === 'string') { sk.content = body.content; saveDB(); }
+      return jsonResp({ ok: true, message: 'บันทึกไฟล์ Claude Skill (จำลองบนเว็บ) เรียบร้อย ✓' });
+    }
+    if (path === '/api/analytics/anthropic-key') {
+      return jsonResp({ ok: true, message: 'โหมดออนไลน์ — ในแอปติดตั้งบนเครื่องสามารถใส่ Anthropic API Key จริงเพื่อเรียก Claude Skill ได้ทันที ✓' });
+    }
+    if (path === '/api/stats/report') {
+      const sid = String(body.skill_id || 'marcom_strategist');
+      const sk = (DB.skills || []).find(s => s.id === sid) || DB.skills[0];
+      const ov = calcDashboard(u.searchParams);
+      const cur = ov.current || {};
+      const wb = {
+        facebook: { views: Math.round((cur.fb_views || 78400) / 4), clips: DB.posts.filter(p => p.platform === 'facebook').length },
+        instagram: { views: Math.round((cur.ig_views || 61200) / 4), clips: DB.posts.filter(p => p.platform === 'instagram').length },
+        tiktok: { views: Math.round((cur.tt_views || 84500) / 4), clips: DB.posts.filter(p => p.platform === 'tiktok').length },
+        youtube: { views: Math.round((cur.yt_views || 46900) / 4), clips: DB.posts.filter(p => p.platform === 'youtube').length },
+      };
+      return jsonResp({
+        ok: true, engine: 'local_0token', skill_id: sk.id, skill_name: sk.name, model_used: 'Local 0-Token Engine',
+        generated_at: nowStr(), summary: 'สรุปกลยุทธ์จากข้อมูลจริงในเวิร์กสเปซ: โพสต์เทียบสเปก B2B และวิดีโอสาธิตการใช้งานสร้างสัดส่วนลูกค้าสอบถามสูงสุด แนะนำเพิ่มความถี่คอนเทนต์เปรียบเทียบรุ่นและปักหมุด CTA ขอใบเสนอราคาทุกช่องทาง',
+        key_points: [
+          'Facebook + Website สร้างสัดส่วน Qualified Leads สูงสุดในรอบ 30 วัน',
+          'คอนเทนต์รูปแบบ Carousel และ Video Demo มียอดวิวปกติสูงกว่าค่าเฉลี่ยช่อง',
+          'การเพิ่มตารางสเปกและ FAQ 6 แบรนด์ช่วยเพิ่มโอกาสถูก AI Search (AEO) อ้างอิงตรง',
+        ],
+        weekly_base: wb,
+        actions: [
+          { id: 'act_1', title: 'ทำโพสต์ Carousel เทียบสเปก 6 แบรนด์ + ตาราง ROI สำหรับฝ่ายจัดซื้อ', platforms: ['facebook', 'instagram'], metric: 'views', lift_pct: 22, impact: 'สูง', effort: 'กลาง', reason: 'อิงยอดวิวปกติและยอดลูกค้าทักจากโพสต์เปรียบเทียบรุ่น' },
+          { id: 'act_2', title: 'ตัดคลิปสั้น Demo การสแกนเร็ว + OCR ภาษาไทย ความยาว 30–45 วินาที', platforms: ['tiktok', 'youtube', 'instagram'], metric: 'views', lift_pct: 18, impact: 'สูง', effort: 'ต่ำ', reason: 'ขยายการเข้าถึงกลุ่มผู้ซื้อองค์กรและดึงเข้าหน้า Landing Page' },
+          { id: 'act_3', title: 'เพิ่มแถบ CTA ขอใบเสนอราคา + นัด Demo ในหน้าบทความ SEO ยอดนิยม', platforms: ['facebook', 'youtube'], metric: 'leads', lift_pct: 15, impact: 'กลาง', effort: 'ต่ำ', reason: 'ช่วยเปลี่ยนผู้เข้าชมเว็บเป็นลูกค้าทักแชทเพิ่มขึ้น' },
+        ],
+      });
+    }
+    if (path === '/api/inbox/courtesy-guard') {
+      DB.courtesyGuard = body.enabled !== false;
+      saveDB();
+      return jsonResp({ ok: true, enabled: DB.courtesyGuard, message: DB.courtesyGuard ? 'เปิดเกราะกันสติกเกอร์/คำขอบคุณแล้ว ✓' : 'ปิดเกราะกันสติกเกอร์/คำขอบคุณแล้ว' });
     }
     if (path === '/api/analytics/intelligence') {
       if (window.PM_REAL && DB.workspace_id === 1 && window.PM_REAL.ai_intelligence) {
@@ -617,7 +724,7 @@
         saveDB();
         return jsonResp({ ok: true, id, tracking_code: code, tracking_url: '/go/' + code });
       }
-      const posts = DB.posts.map(p => ({ ...p, duration_s: p.duration_s ?? [22, 38, 55, 95, 140, 210][p.id % 6], effective_leads: Math.max(p.leads_count, DB.leads.filter(l => l.post_id === p.id).length), lead_rate_pct: Number((100 * p.leads_count / Math.max(1, p.web_clicks || p.views || 1)).toFixed(2)) }));
+      const posts = DB.posts.map(p => enrichDemoPostMedia({ ...p, duration_s: p.duration_s ?? [22, 38, 55, 95, 140, 210][p.id % 6], effective_leads: Math.max(p.leads_count, DB.leads.filter(l => l.post_id === p.id).length), lead_rate_pct: Number((100 * p.leads_count / Math.max(1, p.web_clicks || p.views || 1)).toFixed(2)) }));
       return jsonResp({ ok: true, posts });
     }
     const mPost = path.match(/^\/api\/posts\/(\d+)$/);
@@ -679,7 +786,7 @@
         won_thb: DB.leads.filter(r => r.stage === 'won').reduce((a, b) => a + Number(b.deal_value || 0), 0),
         pipeline_thb: DB.leads.filter(r => r.stage !== 'won' && r.stage !== 'lost').reduce((a, b) => a + Number(b.deal_value || 0), 0),
       };
-      return jsonResp({ ok: true, leads: rows, posts: DB.posts, summary });
+      return jsonResp({ ok: true, leads: rows, posts: DB.posts.map(enrichDemoPostMedia), summary, sla_minutes: DB.inboxSla || 120, courtesy_guard: DB.courtesyGuard !== false });
     }
     const mLn = path.match(/^\/api\/leads\/(\d+)\/notes$/);
     if (mLn) {

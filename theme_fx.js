@@ -100,7 +100,12 @@ function applyCustomAc(ac, isDark){
   }
 }
 
+let _fxActiveVT = null;
 function withThemeRipple(ev, enabled, fn){
+  if (_fxActiveVT && typeof _fxActiveVT.skipTransition === 'function') {
+    try { _fxActiveVT.skipTransition(); } catch(e){}
+    _fxActiveVT = null;
+  }
   if (!enabled || typeof document.startViewTransition !== 'function') { fn(); return; }
   const r = ev && ev.currentTarget && ev.currentTarget.getBoundingClientRect ? ev.currentTarget.getBoundingClientRect() : null;
   const x = r ? (r.left + r.width / 2) : ((ev && ev.clientX) || (window.innerWidth / 2));
@@ -108,10 +113,12 @@ function withThemeRipple(ev, enabled, fn){
   const end = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
   try {
     const vt = document.startViewTransition(() => fn());
+    _fxActiveVT = vt;
+    vt.finished.finally(() => { if (_fxActiveVT === vt) _fxActiveVT = null; });
     vt.ready.then(() => {
       document.documentElement.animate(
         {clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`]},
-        {duration: 560, easing: 'cubic-bezier(.22,1,.36,1)', pseudoElement: '::view-transition-new(root)'}
+        {duration: 240, easing: 'cubic-bezier(.22,1,.36,1)', pseudoElement: '::view-transition-new(root)'}
       );
     }).catch(() => {});
   } catch (e) { fn(); }
@@ -169,6 +176,7 @@ html[data-theme="ember"] .card,html[data-theme="ember"] .kpi,html[data-theme="em
 html[data-theme="deepsea"] body{background:#03101c}
 html[data-theme="deepsea"] nav#nav,html[data-theme="deepsea"] header.top{background:rgba(5,18,30,.68)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-color:rgba(56,189,248,.30)!important}
 html[data-theme="deepsea"] .card,html[data-theme="deepsea"] .kpi,html[data-theme="deepsea"] .lic-card,html[data-theme="deepsea"] .form-box{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 24px rgba(56,189,248,.12),0 2px 10px rgba(0,0,0,.38)}
+::view-transition,::view-transition-group(root),::view-transition-image-pair(root),::view-transition-old(root),::view-transition-new(root){pointer-events:none!important}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 ::view-transition-old(root){z-index:1}
 ::view-transition-new(root){z-index:99999}
