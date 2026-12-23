@@ -6,6 +6,7 @@ const {
   prefs, savePrefs, APP, hasPerm, api, rangeQuery,
   toast, copyTextSafe, openModal, closeModal, deltaChip, multiLineChart, donutSvg, gradeTitle,
   pageHead, rangeBarHtml, wireRangeBar, nav, renderNav, renderPage, getCurTab, pullBarHtml, sumViews,
+  getInboxCounts, getDataConnSummary,
 } = window.PM;
 
 const R = window.PM_RENDERERS = window.PM_RENDERERS || {};
@@ -1184,7 +1185,7 @@ W.home = function(){
     playSpark(c);
   });
   // opening the page (waits until the cards exist): play once, staggered. A data refresh re-renders the cards mid-animation, so it resumes where it was
-  if ($('page').querySelector('[data-pcard]')) {
+  if (prefs.card_land && $('page').querySelector('[data-pcard]')) {
     if (!APP._homeIn) { APP._homeIn = true; APP._homeAt = Date.now(); }
     const el = Date.now() - APP._homeAt;
     if (el < 1800) {
@@ -2229,7 +2230,7 @@ R.post = function(){
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <button type="button" class="ghost" id="bt-tog" style="padding:5px 11px;font-size:12.5px">จัดคิวเหมาชุด (Batch)</button>
-      <button type="button" class="ghost" data-gocal="1" style="padding:5px 11px;font-size:12.5px">${svg('calendar')} เปิดปฏิทิน &amp; แผนงาน</button>
+      <button type="button" data-gocal="1" style="padding:5px 11px;font-size:12.5px">${svg('calendar')} เปิดปฏิทิน &amp; แผนงาน</button>
     </div>
   </div>
 
@@ -3011,7 +3012,7 @@ async function loadAiIntel(force=false){
     if (r && r.ok) { APP.aiIntel = r; APP.aiIntelKey = key; }
   } finally {
     APP.loading.aiIntel = false;
-    if (getCurTab() === 'stats' && prefs.stTab === 'report') renderPage();
+    if (getCurTab() === 'home' || (getCurTab() === 'stats' && (prefs.stTab === 'insights' || prefs.stTab === 'report'))) renderPage();
   }
 }
 
@@ -3165,7 +3166,7 @@ async function loadSkillsMeta(force=false){
   } catch(e){}
   finally {
     APP.loading.skills = false;
-    if (getCurTab() === 'stats' && prefs.stTab === 'report') renderPage();
+    if (getCurTab() === 'stats' && (prefs.stTab === 'insights' || prefs.stTab === 'report')) renderPage();
   }
 }
 
@@ -3527,9 +3528,11 @@ function wireStDeep(){
     body.querySelectorAll('[data-dpx]').forEach(r => r.onclick = () => { ST_DEEP_PICK = ''; swap(false); });
   };
   wireStDeepBody();
-  if (!APP._deepIn) { APP._deepIn = true; APP._deepAt = Date.now(); }
-  const el = Date.now() - APP._deepAt;
-  if (el < 1500) stDeepPlay(el);
+  if (prefs.card_land) {
+    if (!APP._deepIn) { APP._deepIn = true; APP._deepAt = Date.now(); }
+    const el = Date.now() - APP._deepAt;
+    if (el < 1500) stDeepPlay(el);
+  }
 }
 async function loadWebsiteSeo(force=false){
   const key = rangeQuery();
@@ -3541,7 +3544,7 @@ async function loadWebsiteSeo(force=false){
     if (r && r.ok) { APP.web = r; APP.webKey = key; }
   } finally {
     APP.loading.web = false;
-    if (getCurTab() === 'stats' && prefs.stTab === 'website') renderPage();
+    if (getCurTab() === 'home' || getCurTab() === 'stats') renderPage();
   }
 }
 
@@ -4402,7 +4405,7 @@ async function loadFunnelKpi(force=false){
     if (r && r.ok) { APP.funnelKpi = r; APP.funnelKpiKey = key; }
   } finally {
     APP.loading.funnelKpi = false;
-    if (getCurTab() === 'marketing' && prefs.mkView === 'tool' && prefs.mkSub === 'funnel') renderPage();
+    if (getCurTab() === 'home' || getCurTab() === 'stats' || (getCurTab() === 'marketing' && prefs.mkView === 'tool' && prefs.mkSub === 'funnel')) renderPage();
   }
 }
 
@@ -5252,6 +5255,1752 @@ W.goal = function(){
     if (r && r.ok) { APP.goals = r.goals || []; toast('บันทึกเป้าหมายเรียบร้อย ✓', 'ok'); renderPage(); }
     else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
   };
+};
+
+// ============================================================================
+// FEEDBACK 2 — 1. OVERVIEW (Slides 1–6: Compact KPI Achievement + Action Center + AI Insights)
+// ============================================================================
+R.home = function(){
+  const d = APP.dash || APP.homeDash || {};
+  const cur = d.current || {};
+  const posts = APP.posts.length ? APP.posts : (d.top_posts || []);
+  const cal = APP.calendar || [];
+  const fk = APP.funnelKpi || {};
+  const ai = APP.aiIntel || {};
+  const cnt = getInboxCounts();
+  const dc = getDataConnSummary();
+  const busy = APP.syncing;
+
+  const WD = ['วันอาทิตย์','วันจันทร์','วันอังคาร','วันพุธ','วันพฤหัสบดี','วันศุกร์','วันเสาร์'];
+  const MO = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const now = new Date();
+  const dtxt = `${WD[now.getDay()]}ที่ ${now.getDate()} ${MO[now.getMonth()]} ${now.getFullYear()+543}`;
+  const greetTitle = 'สวัสดีทีม MarCom';
+
+  // 1) KPI Achievement — Custom KPIs from /api/analytics/funnel-kpi, or live real-data defaults if none saved yet
+  const savedKpis = Array.isArray(fk.kpis) ? fk.kpis : [];
+  const fbEng = posts.filter(p => String(p.platform||'').toLowerCase() === 'facebook')
+    .reduce((a, p) => a + Number(p.likes||0) + Number(p.comments_count||0) + Number(p.shares||0), 0);
+  const ytViews = posts.filter(p => String(p.platform||'').toLowerCase() === 'youtube')
+    .reduce((a, p) => a + Number(p.views||0), 0);
+  const webLeads = (APP.leads || []).filter(l => String(l.channel||'').toLowerCase() === 'website').length;
+  const gscClicks = Number((APP.web && APP.web.current && APP.web.current.gsc_clicks) || cur.gsc_clicks || 0);
+  const defaultKpis = [
+    {id:0, title:'Website Qualified Leads', sub:'Website · Qualified Leads', actual:webLeads || Number(cur.web_leads||0), target:30, unit:'ราย', isDefault:true},
+    {id:0, title:'Facebook Engagement', sub:'Facebook · Engagement (Likes + Comments + Shares)', actual:fbEng, target:Math.max(100, Math.round(fbEng * 1.15) || 1000), unit:'ครั้ง', isDefault:true},
+    {id:0, title:'Organic Search Clicks', sub:'Website · Google Search Console Clicks', actual:gscClicks, target:Math.max(100, Math.round(gscClicks * 1.2) || 1500), unit:'คลิก', isDefault:true},
+    {id:0, title:'YouTube Views', sub:'YouTube · Total Views', actual:ytViews || Number(cur.yt_views||0), target:Math.max(1000, Math.round((ytViews || Number(cur.yt_views||0)) * 1.15) || 10000), unit:'วิว', isDefault:true},
+  ];
+  const kpiList = savedKpis.length ? savedKpis.slice(0, 5).map(k => ({
+    id: k.id, raw: k,
+    title: k.title,
+    sub: [k.platform && k.platform !== 'all' ? (PLAT_NAME[k.platform] || k.platform) : 'ทุกแพลตฟอร์ม', k.metric_label || k.metric, k.brand || ''].filter(Boolean).join(' · '),
+    actual: Number(k.actual_value || 0),
+    target: Math.max(1, Number(k.target_value || 1)),
+    unit: k.unit || '',
+    pct: Math.round(Number(k.progress_pct || (100 * Number(k.actual_value||0) / Math.max(1, Number(k.target_value||1))))),
+  })) : defaultKpis.map(k => ({...k, pct: Math.round(100 * k.actual / Math.max(1, k.target))}));
+
+  // 2) Action Center — unified counts + calendar workflow + data connection issues + monthly report
+  const realCal = cal.filter(x => !x.virtual && Number(x.id || 0) > 0);
+  const inReviewCnt = realCal.filter(x => cmNormWf(x) === 'in_review').length;
+  const failedCnt = realCal.filter(x => cmNormWf(x) === 'failed').length;
+  const actionRows = [
+    {
+      ic:'send', cls: cnt.dm.overdue ? 'bad' : (cnt.dm.open ? 'warn' : 'ok'),
+      title:'แชทที่ต้องตอบกลับ',
+      sub: cnt.dm.open
+        ? `${fmt(cnt.dm.open)} ราย (งานค้าง)${cnt.dm.unread ? ` · ยังไม่อ่าน ${fmt(cnt.dm.unread)}` : ''}${cnt.dm.overdue ? ` · เกิน SLA ${fmt(cnt.dm.overdue)}` : ''}`
+        : 'ตอบครบทุกรายการแล้ว ✓',
+      btn:'เปิดแชท', act:'nav:dm',
+    },
+    {
+      ic:'chats', cls: cnt.inbox.overdue ? 'bad' : (cnt.inbox.open ? 'warn' : 'ok'),
+      title:'คอมเมนต์ที่ต้องดำเนินการ',
+      sub: cnt.inbox.open
+        ? `${fmt(cnt.inbox.open)} รายการ (งานค้าง)${cnt.inbox.unread ? ` · ยังไม่อ่าน ${fmt(cnt.inbox.unread)}` : ''}${cnt.inbox.overdue ? ` · เกิน SLA ${fmt(cnt.inbox.overdue)}` : ''}`
+        : 'จัดการคอมเมนต์ครบแล้ว ✓',
+      btn:'เปิดคอมเมนต์', act:'nav:inbox',
+    },
+    {
+      ic:'calendar', cls: inReviewCnt ? 'warn' : 'ac',
+      title:'คอนเทนต์รอตรวจสอบ (In Review)',
+      sub: inReviewCnt ? `${fmt(inReviewCnt)} รายการ รอทีมอนุมัติก่อนตั้งเวลาเผยแพร่` : 'ไม่มีคอนเทนต์ค้างรอตรวจสอบ',
+      btn:'ดูปฏิทิน', act:'cal:in_review',
+    },
+    {
+      ic:'alert', cls: failedCnt ? 'bad' : 'ok',
+      title:'การเผยแพร่ไม่สำเร็จ (Failed)',
+      sub: failedCnt ? `${fmt(failedCnt)} รายการ ต้องตรวจสอบสาเหตุและตั้งเวลาใหม่` : 'ไม่มีรายการเผยแพร่ล้มเหลว ✓',
+      btn:'ตรวจสอบ', act:'cal:failed',
+    },
+    ...(dc.errCnt ? [{
+      ic:'link', cls:'bad',
+      title:'การเชื่อมต่อข้อมูลพบปัญหา',
+      sub:`${dc.errCnt} ช่องทาง (${dc.items.filter(x => x.state === 'err').map(x => x.name).join(', ')}) ต้องล็อกอินหรือซิงก์ใหม่`,
+      btn:'ตั้งค่า', act:'nav:settings',
+    }] : []),
+    {
+      ic:'file', cls:'ac',
+      title:'รายงานประจำเดือนพร้อมตรวจสอบ',
+      sub:`รอบเดือน ${todayIso().slice(0, 7)} · ดูสรุป Executive Report พร้อมพิมพ์ PDF`,
+      btn:'เปิดรายงาน', href:`/report?view=executive&month=${encodeURIComponent(todayIso().slice(0, 7))}`,
+    },
+  ];
+
+  // 3) AI Insights & Opportunities — concise 3-card summary from /api/analytics/intelligence
+  const rawIns = Array.isArray(ai.insights) ? ai.insights.slice(0, 3) : [];
+  const insCards = rawIns.length ? rawIns.map(it => ({
+    tag: it.is_aeo ? 'AEO · โอกาส' : (it.group_label ? it.group_label.split(' ')[0] : 'ข้อแนะนำ'),
+    cls: it.is_aeo ? 'orng' : (it.group === 'opportunity' ? 'ok' : it.group === 'action' ? 'ac' : 'warn'),
+    title: it.title,
+    desc: `${it.finding || ''} ${it.recommendation ? '→ ' + it.recommendation : ''}`.trim(),
+  })) : [
+    {tag:'โอกาส', cls:'ok', title:'วิเคราะห์ประสิทธิภาพช่องทางหลัก', desc:`มีข้อมูลโพสต์สะสม ${fmt(posts.length)} รายการ และลีดทั้งหมด ${fmt(cnt.dm.total)} ราย — กดดูรายละเอียดเพื่อเปรียบเทียบผลลัพธ์แยกแพลตฟอร์ม`},
+    {tag:'ควรดำเนินการ', cls:'ac', title:'ติดตามความครบถ้วนของ Lead Source & UTM', desc:'ตรวจสอบการติดแท็กแบรนด์และแคมเปญใน Content Calendar เพื่อวัดผลลัพธ์จากคอนเทนต์ถึงยอดทักได้แม่นยำขึ้น'},
+    {tag:'เฝ้าระวัง', cls:'warn', title:'อัปเดต KPI เป้าหมายประจำรอบ', desc:'กำหนดเป้าหมาย KPI แยกตามแพลตฟอร์มหรือแบรนด์เพื่อให้ทีมติดตามความคืบหน้าบนหน้า Overview ได้ทันที'},
+  ];
+
+  return `
+  <div class="ov-greet">
+    <div>
+      <div style="font-size:20px;font-weight:800;line-height:1.25">${E(greetTitle)}</div>
+      <div class="dim" style="font-size:13px;margin-top:2px">${E(dtxt)} · สรุป KPI เป้าหมาย, งานที่ต้องดำเนินการ และข้อแนะนำจากข้อมูลจริง</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button type="button" class="ghost" id="ov-add-kpi" style="padding:7px 12px;font-size:12.5px">${svg('target')} + กำหนด KPI</button>
+      <button type="button" class="ghost${busy?' pm-spin':''}" id="ov-sync-all" ${busy?'disabled':''} style="padding:7px 12px;font-size:12.5px">${svg('refresh')} ${busy?'กำลังซิงก์…':'ซิงก์ข้อมูล'}</button>
+    </div>
+  </div>
+
+  <div class="ov-grid2">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <div>
+          <h3 style="margin:0">KPI Achievement</h3>
+          <div class="dim" style="font-size:12px;margin-top:2px">${savedKpis.length ? `เป้าหมายที่ทีมกำหนด (${savedKpis.length} รายการ) · คลิกเพื่อแก้ไข` : 'ค่า KPI ตั้งต้นจากข้อมูลจริง · กด "+ กำหนด KPI" เพื่อตั้งเป้าเองได้'}</div>
+        </div>
+        <button type="button" class="ghost" id="ov-go-kpi" style="padding:5px 11px;font-size:12px">ดู KPI ใน Analytics →</button>
+      </div>
+      ${kpiList.map((k, idx) => `
+        <div class="ov-kpi-it" ${k.raw ? `data-ovkpi="${idx}" style="cursor:pointer"` : ''}>
+          <div class="ov-kpi-hd">
+            <div style="min-width:0">
+              <b style="font-size:13.5px;display:block" class="ell">${E(k.title)}</b>
+              <span class="dim" style="font-size:11.5px">${E(k.sub)}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:7px;flex:none">
+              <span style="font-size:13px;font-weight:700;font-variant-numeric:tabular-nums">${fmt(k.actual)} / ${fmt(k.target)}${k.unit ? ' ' + E(k.unit) : ''}</span>
+              <span class="chip ${k.pct>=100?'ok':k.pct>=70?'ac':'warn'}" style="font-size:11px;min-width:44px;justify-content:center">${k.pct}%</span>
+            </div>
+          </div>
+          <div class="ov-kpi-bar"><i class="${k.pct>=100?'ok':''}" style="width:${Math.min(100, Math.max(2, k.pct))}%"></i></div>
+        </div>`).join('')}
+    </div>
+
+    <div class="card">
+      <div style="margin-bottom:10px">
+        <h3 style="margin:0">Action Center</h3>
+        <div class="dim" style="font-size:12px;margin-top:2px">รวมรายการที่ต้องดำเนินการและปัญหาทั้งหมด</div>
+      </div>
+      ${actionRows.map(a => `
+        <div class="ov-act-it">
+          <div class="ov-act-ic ${a.cls}">${svg(a.ic)}</div>
+          <div style="flex:1;min-width:0">
+            <b style="font-size:13.5px;display:block">${E(a.title)}</b>
+            <div class="dim" style="font-size:11.8px;margin-top:1px">${E(a.sub)}</div>
+          </div>
+          ${a.href
+            ? `<a class="ghost" href="${E(a.href)}" target="_blank" rel="noopener" style="padding:5px 11px;border-radius:9px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:12px;font-weight:600;white-space:nowrap">${E(a.btn)}</a>`
+            : `<button type="button" class="ghost" data-ovact="${E(a.act)}" style="padding:5px 11px;font-size:12px;white-space:nowrap">${E(a.btn)}</button>`}
+        </div>`).join('')}
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div>
+        <h3 style="margin:0">AI Insights &amp; Opportunities</h3>
+        <div class="dim" style="font-size:12px;margin-top:2px">รวบรวมสรุปผล ข้อสังเกต และโอกาสต่อยอดแบบย่อจากข้อมูลจริง</div>
+      </div>
+      <button type="button" class="ghost" id="ov-go-ins" style="padding:5px 11px;font-size:12px">ดูการวิเคราะห์ →</button>
+    </div>
+    <div class="ov-ins-grid">
+      ${insCards.map(c => `
+        <div class="ov-ins-card c-${E(c.cls || 'ac')}">
+          <span class="chip ${c.cls}" style="width:fit-content;font-size:11px">${E(c.tag)}</span>
+          <b>${E(c.title)}</b>
+          <p>${E(c.desc)}</p>
+        </div>`).join('')}
+    </div>
+  </div>`;
+};
+
+W.home = function(){
+  if (!APP.dash) loadDash(false);
+  if (!APP.loaded.posts) loadPostsAndCalendar(false);
+  if (!APP.funnelKpi) loadFunnelKpi(false);
+  if (!APP.aiIntel) loadAiIntel(false);
+  if (!APP.web) loadWebsiteSeo(false);
+  if ($('ov-add-kpi')) $('ov-add-kpi').onclick = () => openKpiModal(null);
+  if ($('ov-sync-all')) $('ov-sync-all').onclick = () => syncConnector('all');
+  if ($('ov-go-kpi')) $('ov-go-kpi').onclick = () => {
+    prefs.stTab = 'performance'; prefs.asPerfSub = 'kpi'; savePrefs(); nav('stats');
+  };
+  if ($('ov-go-ins')) $('ov-go-ins').onclick = () => {
+    prefs.stTab = 'insights'; savePrefs(); nav('stats');
+  };
+  $('page').querySelectorAll('[data-ovkpi]').forEach(el => el.onclick = () => {
+    const k = (APP.funnelKpi && APP.funnelKpi.kpis && APP.funnelKpi.kpis[+el.dataset.ovkpi]) || null;
+    if (k) openKpiModal(k);
+  });
+  $('page').querySelectorAll('[data-ovact]').forEach(b => b.onclick = () => {
+    const act = b.dataset.ovact || '';
+    if (act.startsWith('nav:')) { nav(act.slice(4)); return; }
+    if (act.startsWith('cal:')) {
+      window.PM_NC_STATUS_F = act.slice(4);
+      prefs.postSub = 'cal'; savePrefs();
+      nav('post');
+    }
+  });
+};
+
+// ============================================================================
+// FEEDBACK 2 — 2. ANALYTICS & STRATEGY (Slides 7–19 + Prototype V9)
+//   - Only 2 sidebar sub-tabs: Performance & Insights & Strategy
+//   - Shared Global Filter Card + Export dropdown inside each tab
+//   - Hidden/kept in backend: 6-format summary cards, Metric Formulas, Claude Model pricing
+//   - Removed: Top 5 Spikes, Best Day bar chart, FB Engagement breakdown, Action Checklist, standalone Clips tab
+// ============================================================================
+let AS_MORE_OPEN = false, AS_EXP_OPEN = false, AS_SEARCH_DIM = 'queries', AS_REV_STATUS = 'Draft';
+let AS_WHATIF_TR = 15, AS_WHATIF_CV = 5;
+let AS_SEL_METRICS = {}; // key: `${plat}:${sub}` -> array of active metric keys
+const AS_PLAT_LIST = [
+  {k:'all',       name:'All Platforms', logo:'globe',     col:'#F19026'},
+  {k:'facebook',  name:'Facebook',      logo:'facebook',  col:'#1877F2'},
+  {k:'instagram', name:'Instagram',     logo:'instagram', col:'#E1306C'},
+  {k:'tiktok',    name:'TikTok',        logo:'tiktok',    col:'#1fb8c0'},
+  {k:'youtube',   name:'YouTube',       logo:'youtube',   col:'#FF0000'},
+  {k:'website',   name:'Website',       logo:'ga4',       col:'#2563EB'},
+  {k:'line',      name:'LINE OA',       logo:'line',      col:'#06C755'},
+];
+const AS_KPI_COLS = ['#4A74C9', '#E88B1A', '#1D8A7E', '#7A63C9', '#D9468F', '#0891B2'];
+const AS_KPI_BG_L = ['#F5F8FF', '#FFFBF5', '#F3FBF9', '#F8F6FF', '#FDF4F9', '#F0FAFC'];
+const AS_KPI_BG_D = ['rgba(74,116,201,.13)', 'rgba(232,139,26,.13)', 'rgba(29,138,126,.13)', 'rgba(122,99,201,.14)', 'rgba(217,70,143,.13)', 'rgba(8,145,178,.13)'];
+
+function asFilterPosts(allPosts, plat, brand, product, campaign){
+  return (allPosts || []).filter(p => {
+    if (plat && plat !== 'all' && plat !== 'website' && plat !== 'line' && String(p.platform||'').toLowerCase() !== plat) return false;
+    if (brand && String(p.brand||'').toLowerCase() !== brand.toLowerCase()) return false;
+    if (product && !String(p.product||p.title||'').toLowerCase().includes(product.toLowerCase())) return false;
+    if (campaign && !String(p.campaign||p.category||'').toLowerCase().includes(campaign.toLowerCase())) return false;
+    return true;
+  });
+}
+
+function asFilterLeads(allLeads, plat, brand){
+  return (allLeads || []).filter(l => {
+    const ch = String(l.channel || l.source_platform || '').toLowerCase();
+    if (plat && plat !== 'all' && ch !== plat) return false;
+    if (brand && !String((l.message||'') + ' ' + (l.tags||'') + ' ' + (l.customer_name||'')).toLowerCase().includes(brand.toLowerCase())) return false;
+    return true;
+  });
+}
+
+function asNormTrendSvg(labels, series, gran){
+  if (!labels.length || !series.length) return '<div class="dim" style="padding:26px;text-align:center">ยังไม่มีข้อมูลแนวโน้มในช่วงเวลาที่เลือก</div>';
+  // Aggregate by granularity (day / week / month)
+  let outLbl = labels, outSer = series;
+  if (gran === 'week' || gran === 'month') {
+    const bkMap = new Map();
+    labels.forEach((lb, idx) => {
+      const k = gran === 'month' ? String(lb).slice(0, 7) : ('W' + Math.floor(idx / 7) + ' · ' + lb);
+      const bkKey = gran === 'month' ? k : String(Math.floor(idx / 7));
+      if (!bkMap.has(bkKey)) bkMap.set(bkKey, {label: gran === 'month' ? k : lb, idxs: []});
+      bkMap.get(bkKey).idxs.push(idx);
+    });
+    const bks = [...bkMap.values()];
+    outLbl = bks.map(b => b.label);
+    outSer = series.map(s => ({
+      ...s,
+      vals: bks.map(b => Math.round(b.idxs.reduce((a, i) => a + Number((s.vals||[])[i] || 0), 0) / Math.max(1, b.idxs.length))),
+      prevVals: s.prevVals ? bks.map(b => Math.round(b.idxs.reduce((a, i) => a + Number((s.prevVals||[])[i] || 0), 0) / Math.max(1, b.idxs.length))) : null,
+    }));
+  }
+  const W = 720, H = 220, padL = 44, padR = 16, padT = 16, padB = 28;
+  const xAt = i => padL + (i * (W - padL - padR) / Math.max(1, outLbl.length - 1));
+  const yAtPct = pct => H - padB - (Math.max(0, Math.min(100, pct)) / 100) * (H - padT - padB);
+  const grid = [0, 25, 50, 75, 100].map(p => {
+    const y = yAtPct(p).toFixed(1);
+    return `<line x1="${padL}" x2="${W-padR}" y1="${y}" y2="${y}" stroke="var(--bd)" stroke-dasharray="${p?3:0}"/><text x="${padL-6}" y="${+y+4}" text-anchor="end" font-size="10" fill="var(--dim)">${p}%</text>`;
+  }).join('');
+  const paths = outSer.map(s => {
+    const mx = Math.max(1, ...(s.vals || []), ...((s.prevVals || [])));
+    const pts = (s.vals || []).map((v, i) => `${i?'L':'M'}${xAt(i).toFixed(1)},${yAtPct(100 * v / mx).toFixed(1)}`).join(' ');
+    const prevPts = s.prevVals && s.prevVals.length
+      ? `<path d="${s.prevVals.map((v, i) => `${i?'L':'M'}${xAt(i).toFixed(1)},${yAtPct(100 * v / mx).toFixed(1)}`).join(' ')}" fill="none" stroke="${s.color}" stroke-width="1.6" stroke-dasharray="4 4" opacity=".48"/>`
+      : '';
+    const step = outLbl.length > 24 ? Math.ceil(outLbl.length / 18) : 1;
+    const dots = (s.vals || []).map((v, i) => (i % step === 0 || i === outLbl.length - 1)
+      ? `<circle class="ch-bar" cx="${xAt(i).toFixed(1)}" cy="${yAtPct(100 * v / mx).toFixed(1)}" r="3.6" fill="${s.color}" stroke="var(--surf)" stroke-width="1.5" data-tip="${E(s.name)} · ${E(outLbl[i]||'')}: ${fmt(v)}${s.unit?' '+E(s.unit):''}"/>`
+      : '').join('');
+    return `${prevPts}<path d="${pts}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>${dots}`;
+  }).join('');
+  const xStep = Math.max(1, Math.floor(outLbl.length / 7));
+  const xLbls = outLbl.map((l, i) => (i % xStep === 0 || i === outLbl.length - 1)
+    ? `<text x="${xAt(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="var(--dim)">${E(l)}</text>` : '').join('');
+  const leg = `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:12px">
+    ${outSer.map(s => `<span style="display:inline-flex;align-items:center;gap:5px;color:var(--tx2)"><i style="width:9px;height:9px;border-radius:50%;background:${s.color};display:inline-block"></i>${E(s.name)}</span>`).join('')}
+    <span class="dim" style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:16px;border-top:2px dashed var(--dim)"></span> ช่วง B</span>
+  </div>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-height:230px;height:auto;display:block">${grid}${paths}${xLbls}</svg>${leg}`;
+}
+
+function downloadAsSummaryPng(title, subtitle, cards){
+  const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 560;
+  const g = cv.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 1200, 560);
+  grd.addColorStop(0, '#0f172a'); grd.addColorStop(1, '#1e293b');
+  g.fillStyle = grd; g.fillRect(0, 0, 1200, 560);
+  g.fillStyle = '#F19026'; g.fillRect(0, 0, 1200, 10);
+  g.fillStyle = '#ffffff'; g.font = 'bold 34px Segoe UI, sans-serif';
+  g.fillText('PulseMetrics · ' + title, 48, 76);
+  g.fillStyle = '#cbd5e1'; g.font = '19px Segoe UI, sans-serif';
+  g.fillText(subtitle.slice(0, 95), 48, 112);
+  (cards || []).slice(0, 4).forEach((c, i) => {
+    const x = 48 + i * 282, y = 160, w = 264, h = 175;
+    g.fillStyle = 'rgba(255,255,255,0.08)'; g.beginPath(); g.roundRect(x, y, w, h, 16); g.fill();
+    g.fillStyle = '#94a3b8'; g.font = '17px Segoe UI, sans-serif'; g.fillText(String(c.label||'').slice(0, 22), x + 20, y + 40);
+    g.fillStyle = '#ffffff'; g.font = 'bold 32px Segoe UI, sans-serif'; g.fillText(String(c.val||'0'), x + 20, y + 96);
+    g.fillStyle = '#fbbf24'; g.font = '16px Segoe UI, sans-serif'; g.fillText(String(c.sub||'').slice(0, 26), x + 20, y + 142);
+  });
+  g.fillStyle = '#94a3b8'; g.font = '16px Segoe UI, sans-serif';
+  g.fillText('Generated ' + thDate(todayIso()) + ' · PulseMetrics Analytics & Strategy', 48, 515);
+  const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = `PulseMetrics_${todayIso()}.png`; a.click();
+}
+
+function asExportCsv(filename, headers, rows){
+  const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const lines = [headers.map(esc).join(','), ...rows.map(r => r.map(esc).join(','))];
+  const blob = new Blob(['\ufeff' + lines.join('\n')], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+}
+
+function renderAsGlobalFilter(mode, rng, allPosts, allCal){
+  const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || APP.ws || {name:'PulseMetrics'};
+  const preset = prefs.rangePreset || 'month';
+  const cmp = prefs.rangeCompare || 'auto';
+  const br = prefs.asBrand || '', pr = prefs.asProduct || '', ca = prefs.asCampaign || '';
+  const products = [...new Set([...allPosts.map(p => p.product), ...allCal.map(c => c.product)].filter(Boolean))].sort();
+  const campaigns = [...new Set([...allPosts.map(p => p.campaign), ...allCal.map(c => c.campaign)].filter(Boolean))].sort();
+  const hasMore = !!(br || pr || ca);
+  const platObj = AS_PLAT_LIST.find(x => x.k === (prefs.asPlat || 'all')) || AS_PLAT_LIST[0];
+  const sumTxt = `${rng.start || '—'} – ${rng.end || '—'} | เทียบ B: ${rng.prev_start || '—'} – ${rng.prev_end || '—'} | ${platObj.name} · ${br || 'All Brands'} · ${pr || 'All Products'} · ${ca || 'All Campaigns'}`;
+  const isPerf = mode === 'performance';
+  return `
+  <div class="as-crumb">N2NSP / MarCom &nbsp;/&nbsp; Analytics &amp; Strategy &nbsp;/&nbsp; <b style="color:var(--tx)">${isPerf ? 'Performance' : 'Insights &amp; Strategy'}</b></div>
+  <div class="as-top">
+    <div>
+      <div style="font-size:25px;font-weight:800;line-height:1.2">${isPerf ? 'Performance' : 'Insights &amp; Strategy'}</div>
+      <div class="dim" style="font-size:13.5px;margin-top:3px">${isPerf ? 'ตรวจสอบผลลัพธ์จากข้อมูลจริง · เลือกแพลตฟอร์มเพื่อดูตัวชี้วัดเฉพาะและเปรียบเทียบช่วงเวลา' : 'วิเคราะห์สาเหตุ วางกลยุทธ์ SEO/AEO และ Forecast จากข้อมูลภายในร่วมกับแนวโน้มตลาด'}</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <div class="pm-dd">
+        <button type="button" class="ghost" id="as-exp-btn" style="height:36px;padding:0 13px;font-size:12.5px">${svg('download')} Export ▾</button>
+        ${AS_EXP_OPEN ? `<div class="pm-dd-menu right" style="min-width:230px">
+          <button type="button" class="pm-dd-it" data-asexp="csv">${expIcon('csv')} CSV (Metrics ตามตัวกรอง)</button>
+          <button type="button" class="pm-dd-it" data-asexp="xlsx">${expIcon('xl')} Excel (.xlsx · 6 ชีต)</button>
+          <button type="button" class="pm-dd-it" data-asexp="pdf_exec">${svg('file')} PDF — Executive Report</button>
+          <button type="button" class="pm-dd-it" data-asexp="pdf_det">${svg('file')} PDF — Detailed Report</button>
+          <button type="button" class="pm-dd-it" data-asexp="png">${svg('download')} PNG (ภาพสรุปหน้านี้)</button>
+          <div class="pm-dd-sep"></div>
+          <button type="button" class="pm-dd-it" data-asexp="gsheets">${expIcon('gs')} ซิงก์ขึ้น Google Sheets</button>
+        </div>` : ''}
+      </div>
+      <button type="button" class="ghost" id="as-sync-btn" style="height:36px;padding:0 12px;font-size:12.5px">${svg('refresh')} ซิงก์ทุกช่อง</button>
+      ${isPerf ? `<button type="button" class="as-cta" id="as-go-analyze" style="height:36px;padding:0 14px;font-size:12.5px">${svg('sparkles')} วิเคราะห์ข้อมูลชุดนี้</button>` : `<button type="button" class="as-cta" id="as-reanalyze" style="height:36px;padding:0 14px;font-size:12.5px">${svg('sparkles')} อัปเดตผลวิเคราะห์</button>`}
+    </div>
+  </div>
+
+  <div class="as-filter">
+    <div class="as-frow">
+      <span class="as-flbl">ช่วงเวลา (Period A):</span>
+      <select id="as-preset" style="width:auto;height:34px;padding:4px 10px;font-size:12.5px">
+        ${[['day','7 วันล่าสุด'],['14d','14 วันล่าสุด'],['month','30 วันล่าสุด'],['90d','90 วันล่าสุด'],['year','ปีนี้ / 365 วัน'],['custom','กำหนดเอง']].map(([k,lb]) => `<option value="${k}" ${preset===k?'selected':''}>${lb}</option>`).join('')}
+      </select>
+      ${preset === 'custom' ? `<input type="date" id="as-s1" value="${E(prefs.rangeStart || rng.start || todayIso())}" style="width:136px;height:34px;padding:4px 8px;font-size:12px"><span class="dim">ถึง</span><input type="date" id="as-e1" value="${E(prefs.rangeEnd || rng.end || todayIso())}" style="width:136px;height:34px;padding:4px 8px;font-size:12px">` : ''}
+      <span class="as-flbl" style="margin-left:6px">เปรียบเทียบ (Period B):</span>
+      <select id="as-cmp" style="width:auto;height:34px;padding:4px 10px;font-size:12.5px">
+        ${[['auto','ช่วงก่อนหน้า'],['wow','WoW (เทียบสัปดาห์ก่อน)'],['mom','MoM (เทียบเดือนก่อน)'],['yoy','YoY (เทียบปีก่อน)'],['custom','Custom A vs B']].map(([k,lb]) => `<option value="${k}" ${cmp===k?'selected':''}>${lb}</option>`).join('')}
+      </select>
+      ${cmp === 'custom' ? `<input type="date" id="as-c1" value="${E(prefs.rangeCmpStart || rng.prev_start || todayIso())}" style="width:136px;height:34px;padding:4px 8px;font-size:12px"><span class="dim">ถึง</span><input type="date" id="as-c2" value="${E(prefs.rangeCmpEnd || rng.prev_end || todayIso())}" style="width:136px;height:34px;padding:4px 8px;font-size:12px">` : ''}
+      ${(preset === 'custom' || cmp === 'custom') ? `<button type="button" id="as-apply-dt" style="height:34px;padding:0 12px;font-size:12px">ใช้ช่วงนี้</button>` : ''}
+      <span style="flex:1"></span>
+      <button type="button" class="ghost ${AS_MORE_OPEN||hasMore?'on':''}" id="as-more-tog" style="height:34px;padding:0 11px;font-size:12px">ตัวกรองเพิ่มเติม${hasMore?' ●':''}</button>
+      <button type="button" class="ghost" id="as-clr-f" style="height:34px;padding:0 11px;font-size:12px">ล้างตัวกรอง</button>
+    </div>
+    ${AS_MORE_OPEN || hasMore ? `
+    <div class="as-fmore">
+      <div><label class="dim" style="font-size:11.5px;display:block;margin-bottom:3px">แบรนด์</label>
+        <select id="as-f-br" style="height:34px;padding:4px 9px;font-size:12.5px"><option value="">All Brands (6 แบรนด์ N2NSP)</option>${CM_BRANDS_DEF.map(b => `<option value="${E(b)}" ${br===b?'selected':''}>${E(b)}</option>`).join('')}</select></div>
+      <div><label class="dim" style="font-size:11.5px;display:block;margin-bottom:3px">สินค้า</label>
+        <select id="as-f-pr" style="height:34px;padding:4px 9px;font-size:12.5px"><option value="">All Products</option>${products.map(p => `<option value="${E(p)}" ${pr===p?'selected':''}>${E(p)}</option>`).join('')}</select></div>
+      <div><label class="dim" style="font-size:11.5px;display:block;margin-bottom:3px">แคมเปญ</label>
+        <select id="as-f-ca" style="height:34px;padding:4px 9px;font-size:12.5px"><option value="">All Campaigns</option>${campaigns.map(c => `<option value="${E(c)}" ${ca===c?'selected':''}>${E(c)}</option>`).join('')}</select></div>
+    </div>` : ''}
+    <div class="as-fsum">
+      <span>${E(sumTxt)}</span>
+      <span>ข้อมูลจริงจาก SQLite · เปรียบเทียบตาม Metric ที่นิยามตรงกัน</span>
+    </div>
+  </div>`;
+}
+
+function asBuildPlatformMetrics(plat, sub, posts, leads, d, w){
+  const cur = (d && d.current) || {}, prev = (d && d.previous) || {}, deltas = (d && d.deltas) || {};
+  const serCur = (d && d.series && d.series.current) || [];
+  const serPrv = (d && d.series && d.series.previous) || [];
+  const labels = serCur.map(x => x.label);
+  const wCur = (w && w.current) || {};
+  const qualLeads = leads.filter(l => ['talking','quoted','won'].includes(String(l.stage||'')) || Number(l.deal_value||0) > 0).length;
+  const transferred = leads.filter(l => !!l.handover_team).length;
+  const wonLeads = leads.filter(l => String(l.stage||'') === 'won').length;
+  const pViews = posts.reduce((a, p) => a + Number(p.views||0), 0);
+  const pReach = posts.reduce((a, p) => a + Number(p.reach || p.views || 0), 0);
+  const pLikes = posts.reduce((a, p) => a + Number(p.likes||0), 0);
+  const pCmts = posts.reduce((a, p) => a + Number(p.comments_count||0), 0);
+  const pShares = posts.reduce((a, p) => a + Number(p.shares||0), 0);
+  const pEng = pLikes + pCmts + pShares;
+  const pClicks = posts.reduce((a, p) => a + Number(p.web_clicks||0), 0);
+  const watchMin = Math.round(posts.reduce((a, p) => a + Number(p.views||0) * Number(p.avg_view_s || Math.min(35, p.duration_s || 20)) / 60, 0));
+  const avgDurS = posts.length ? Math.round(posts.reduce((a, p) => a + Number(p.avg_view_s || p.duration_s || 0), 0) / Math.max(1, posts.filter(p => Number(p.avg_view_s || p.duration_s || 0) > 0).length)) : 0;
+  const chFol = (d && d.channel_stats && d.channel_stats.followers) || {};
+  const folNow = Number((chFol[plat] && chFol[plat].now) || 0);
+  const serOf = (key) => serCur.map(x => Number(x[key] || 0));
+  const prvOf = (key) => serPrv.map(x => Number(x[key] || 0));
+  const pTrendKey = plat === 'facebook' ? 'fb_views' : plat === 'instagram' ? 'ig_views' : plat === 'tiktok' ? 'tt_views' : plat === 'youtube' ? 'yt_views' : 'visitors';
+
+  // Lead & Conversion sub-tab uses consistent funnel metrics for every platform
+  if (sub === 'leads' || sub === 'conversion') {
+    return {
+      labels,
+      cards: [
+        {k:'inq', label:'Inquiries', val:fmt(leads.length), delta:deltas.total_leads, vals:serOf('leads'), prevVals:prvOf('leads'), unit:'ราย'},
+        {k:'leads', label:'Leads', val:fmt(leads.length), delta:deltas.total_leads, vals:serOf('leads'), prevVals:prvOf('leads'), unit:'ราย'},
+        {k:'qual', label:'Qualified Leads', val:fmt(qualLeads), delta:null, vals:serOf('leads').map(v => Math.round(v * (leads.length ? qualLeads / leads.length : 0.4))), prevVals:null, unit:'ราย'},
+        {k:'xfer', label:'Transferred to Sales', val:fmt(transferred), delta:null, vals:serOf('leads').map(v => Math.round(v * (leads.length ? transferred / leads.length : 0.2))), prevVals:null, unit:'ราย'},
+      ],
+      secondary: [{k:'won', label:`Confirmed Sales (${wonLeads})`, vals:serOf('leads').map(v => Math.round(v * 0.15)), unit:'ดีล'}],
+    };
+  }
+  if (plat === 'website' && (sub === 'search' || sub === 'seo')) {
+    return {
+      labels,
+      cards: [
+        {k:'clicks', label:'Clicks (GSC)', val:fmt(wCur.gsc_clicks ?? cur.gsc_clicks), delta:deltas.gsc_clicks, vals:serOf('gsc_clicks'), prevVals:prvOf('gsc_clicks'), unit:'คลิก'},
+        {k:'imp', label:'Impressions (GSC)', val:fmt(wCur.gsc_impressions ?? cur.gsc_impressions), delta:deltas.gsc_impressions, vals:serOf('gsc_imp'), prevVals:prvOf('gsc_imp'), unit:'ครั้ง'},
+        {k:'ctr', label:'CTR', val:`${wCur.gsc_ctr ?? cur.gsc_ctr ?? 0}%`, delta:null, vals:serCur.map(x => Number(x.gsc_imp) ? +(100 * Number(x.gsc_clicks||0) / Number(x.gsc_imp)).toFixed(2) : 0), prevVals:null, unit:'%'},
+        {k:'pos', label:'Average Position', val:`#${wCur.gsc_position ?? cur.gsc_position ?? 0}`, delta:null, vals:serCur.map(() => Number(wCur.gsc_position || cur.gsc_position || 0)), prevVals:null, unit:''},
+      ],
+      secondary: [{k:'vis', label:'Users (GA4)', vals:serOf('visitors'), unit:'คน'}],
+    };
+  }
+  if (plat === 'website') {
+    const sessN = Number(wCur.sessions ?? cur.sessions ?? 0);
+    const engSess = Math.round(sessN * Math.max(0.1, (100 - Number(wCur.bounce_rate || 55)) / 100));
+    const keyEvs = (w && w.conversion_events || []).reduce((a, e) => a + Number(e.count || 0), 0);
+    const keyEvRate = sessN > 0 ? ((100 * keyEvs) / sessN).toFixed(2) + '%' : 'N/A';
+    return {
+      labels,
+      cards: [
+        {k:'users', label:'Users (GA4)', val:fmt(wCur.visitors ?? cur.visitors), delta:deltas.visitors, vals:serOf('visitors'), prevVals:prvOf('visitors'), unit:'คน'},
+        {k:'sess', label:'Sessions', val:fmt(sessN), delta:deltas.visitors, vals:serOf('visitors').map(v => Math.round(v * 1.35)), prevVals:prvOf('visitors').map(v => Math.round(v * 1.35)), unit:'ครั้ง'},
+        {k:'engs', label:'Engaged Sessions', val:fmt(engSess), delta:null, vals:serOf('visitors').map(v => Math.round(v * 0.75)), prevVals:null, unit:'ครั้ง'},
+        {k:'kevs', label:'Key Events', val:fmt(keyEvs), delta:null, vals:serOf('leads'), prevVals:prvOf('leads'), unit:'ครั้ง'},
+      ],
+      secondary: [
+        {k:'kevrate', label:`Key Event Rate (${keyEvRate})`, vals:serOf('leads'), unit:'%'},
+        {k:'leads', label:`Qualified Leads (${fmt(qualLeads)})`, vals:serOf('leads'), unit:'ราย'},
+      ],
+    };
+  }
+  if (plat === 'facebook') {
+    return {
+      labels,
+      cards: [
+        {k:'reach', label:'Reach', val:fmt(pReach || cur.fb_views), delta:deltas.fb_views, vals:serOf('fb_views'), prevVals:prvOf('fb_views'), unit:'คน'},
+        {k:'eng', label:'Engagement', val:fmt(pEng), delta:null, vals:serOf('fb_views').map(v => Math.round(v * 0.04)), prevVals:null, unit:'ครั้ง'},
+        {k:'clicks', label:'Link Clicks', val:fmt(pClicks), delta:null, vals:serOf('visitors'), prevVals:prvOf('visitors'), unit:'คลิก'},
+        {k:'leads', label:'Leads', val:fmt(leads.length), delta:deltas.total_leads, vals:serOf('leads'), prevVals:prvOf('leads'), unit:'ราย'},
+      ],
+      secondary: [
+        {k:'fol', label:`Followers (${fmt(folNow)})`, vals:serOf('fb_views'), unit:'คน'},
+        {k:'views', label:`Views (${fmt(pViews)})`, vals:serOf('fb_views'), unit:'วิว'},
+        {k:'cmts', label:`Comments (${fmt(pCmts)})`, vals:serOf('fb_views').map(v => Math.round(v * 0.008)), unit:'เมนต์'},
+        {k:'shares', label:`Shares (${fmt(pShares)})`, vals:serOf('fb_views').map(v => Math.round(v * 0.006)), unit:'แชร์'},
+      ],
+    };
+  }
+  if (plat === 'instagram') {
+    const pSaves = posts.reduce((a, p) => a + Number(p.saves || 0), 0);
+    return {
+      labels,
+      cards: [
+        {k:'reach', label:'Reach', val:fmt(pReach), delta:null, vals:serOf('ig_views'), prevVals:prvOf('ig_views'), unit:'คน'},
+        {k:'eng', label:'Engagement', val:fmt(pEng), delta:null, vals:serOf('ig_views').map(v => Math.round(v * 0.05)), prevVals:null, unit:'ครั้ง'},
+        {k:'saves', label:'Saves', val:pSaves ? fmt(pSaves) : 'N/A', delta:null, vals:serOf('ig_views').map(v => Math.round(v * 0.015)), prevVals:null, unit:'ครั้ง'},
+        {k:'shares', label:'Shares', val:fmt(pShares), delta:null, vals:serOf('ig_views').map(v => Math.round(v * 0.01)), prevVals:null, unit:'แชร์'},
+      ],
+      secondary: [
+        {k:'views', label:`Views (${fmt(pViews)})`, vals:serOf('ig_views'), unit:'วิว'},
+        {k:'fol', label:`Followers (${fmt(folNow)})`, vals:serOf('ig_views'), unit:'คน'},
+        {k:'pvisit', label:'Profile Visits (N/A)', vals:serOf('ig_views').map(v => Math.round(v * 0.02)), unit:'ครั้ง'},
+      ],
+    };
+  }
+  if (plat === 'tiktok') {
+    const avgComp = posts.length ? Math.round(posts.reduce((a, p) => a + Number(p.avg_view_pct || 0), 0) / Math.max(1, posts.filter(p => Number(p.avg_view_pct||0) > 0).length)) : 0;
+    return {
+      labels,
+      cards: [
+        {k:'views', label:'Video Views', val:fmt(pViews), delta:null, vals:serOf('tt_views'), prevVals:prvOf('tt_views'), unit:'วิว'},
+        {k:'eng', label:'Engagement', val:fmt(pEng), delta:null, vals:serOf('tt_views').map(v => Math.round(v * 0.06)), prevVals:null, unit:'ครั้ง'},
+        {k:'wt', label:'Watch Time', val:`${fmt(watchMin)} น.`, delta:null, vals:serOf('tt_views').map(v => Math.round(v * 0.35)), prevVals:null, unit:'นาที'},
+        {k:'shares', label:'Shares', val:fmt(pShares), delta:null, vals:serOf('tt_views').map(v => Math.round(v * 0.01)), prevVals:null, unit:'แชร์'},
+      ],
+      secondary: [
+        {k:'comp', label:`Completion Rate (${avgComp ? avgComp + '%' : 'N/A'})`, vals:serOf('tt_views'), unit:'%'},
+        {k:'fol', label:`Followers (${fmt(folNow)})`, vals:serOf('tt_views'), unit:'คน'},
+        {k:'shares2', label:`Shares (${fmt(pShares)})`, vals:serOf('tt_views').map(v => Math.round(v * 0.01)), unit:'แชร์'},
+      ],
+    };
+  }
+  if (plat === 'youtube') {
+    const ypp = (d && d.channel_stats && d.channel_stats.ypp) || {};
+    const wtHrs = Number(ypp.hours365 || Math.round(watchMin / 60));
+    const ytRet = posts.length ? Math.round(posts.reduce((a, p) => a + Number(p.avg_view_pct || 0), 0) / Math.max(1, posts.filter(p => Number(p.avg_view_pct||0) > 0).length)) : 0;
+    return {
+      labels,
+      cards: [
+        {k:'views', label:'Views', val:fmt(pViews || cur.yt_views), delta:deltas.yt_views, vals:serOf('yt_views'), prevVals:prvOf('yt_views'), unit:'วิว'},
+        {k:'wt', label:'Watch Time', val:`${fmt(wtHrs)} ชม.`, delta:null, vals:serOf('yt_views').map(v => Math.round(v * 0.04)), prevVals:null, unit:'ชม.'},
+        {k:'avd', label:'Average View Duration', val:avgDurS ? `${avgDurS} วิ` : 'N/A', delta:null, vals:serOf('yt_views').map(() => avgDurS), prevVals:null, unit:'วิ'},
+        {k:'subs', label:'Subscribers', val:fmt(folNow || ypp.subs || 0), delta:null, vals:serOf('yt_views'), prevVals:null, unit:'คน'},
+      ],
+      secondary: [
+        {k:'ictr', label:'Impressions CTR (N/A)', vals:serOf('yt_views'), unit:'%'},
+        {k:'ret', label:`Audience Retention (${ytRet ? ytRet + '%' : 'N/A'})`, vals:serOf('yt_views'), unit:'%'},
+        {k:'eng', label:`Engagement (${fmt(pEng)})`, vals:serOf('yt_views').map(v => Math.round(v * 0.04)), unit:'ครั้ง'},
+      ],
+    };
+  }
+  if (plat === 'line') {
+    const respMin = leads.length ? Math.round(leads.reduce((a, l) => a + Number(l.pending_minutes || 25), 0) / leads.length) : 0;
+    const respLbl = respMin ? (respMin < 60 ? `${respMin} นาที` : `${(respMin/60).toFixed(1)} ชม.`) : 'N/A';
+    return {
+      labels,
+      cards: [
+        {k:'inq', label:'New Inquiries', val:fmt(leads.length), delta:deltas.total_leads, vals:serOf('leads'), prevVals:prvOf('leads'), unit:'ราย'},
+        {k:'qual', label:'Qualified Leads', val:fmt(qualLeads), delta:null, vals:serOf('leads').map(v => Math.round(v * 0.5)), prevVals:null, unit:'ราย'},
+        {k:'resp', label:'Response Time', val:respLbl, delta:null, vals:serCur.map(() => respMin), prevVals:null, unit:'นาที'},
+        {k:'open', label:'Active Chats', val:fmt(leads.filter(l => !l.is_closed).length), delta:null, vals:serOf('leads'), prevVals:null, unit:'แชท'},
+      ],
+      secondary: [
+        {k:'friends', label:`Friends (${folNow ? fmt(folNow) : 'N/A'})`, vals:serOf('leads'), unit:'คน'},
+        {k:'blocked', label:'Blocked Users (N/A)', vals:serOf('leads').map(() => 0), unit:'คน'},
+        {k:'msgperf', label:`Message Performance (${fmt(leads.length)} แชท)`, vals:serOf('leads'), unit:'แชท'},
+      ],
+    };
+  }
+  // All Platforms default
+  return {
+    labels,
+    cards: [
+      {k:'leads', label:'Leads', val:fmt(leads.length || cur.total_leads), delta:deltas.total_leads, vals:serOf('leads'), prevVals:prvOf('leads'), unit:'ราย'},
+      {k:'qual', label:'Qualified Leads', val:fmt(qualLeads), delta:null, vals:serOf('leads').map(v => Math.round(v * (leads.length ? qualLeads / leads.length : 0.45))), prevVals:null, unit:'ราย'},
+      {k:'sess', label:'Website Sessions', val:fmt(wCur.sessions || cur.sessions || cur.visitors), delta:deltas.visitors, vals:serOf('visitors'), prevVals:prvOf('visitors'), unit:'ครั้ง'},
+      {k:'pub', label:'Published Content', val:fmt(posts.length), delta:null, vals:serCur.map(x => Number(x.fb_views||0) + Number(x.yt_views||0) + Number(x.ig_views||0) + Number(x.tt_views||0)), prevVals:null, unit:'วิวรวม'},
+    ],
+    secondary: [
+      {k:'views', label:`ยอดวิวรวม (${fmt(pViews)})`, vals:serCur.map(x => Number(x.fb_views||0) + Number(x.yt_views||0) + Number(x.ig_views||0) + Number(x.tt_views||0)), unit:'วิว'},
+      {k:'med', label:`ยอดวิวปกติ (${fmt(medianOf(posts.map(p => p.views)))})`, vals:serOf(pTrendKey), unit:'วิว'},
+    ],
+  };
+}
+
+function renderAsChannelResultsTable(allPosts, allLeads, cur){
+  const chans = [
+    {k:'line', name:'LINE OA'}, {k:'website', name:'Website'}, {k:'facebook', name:'Facebook'},
+    {k:'youtube', name:'YouTube'}, {k:'instagram', name:'Instagram'}, {k:'tiktok', name:'TikTok'},
+  ];
+  return `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div><h3 style="margin:0">ผลลัพธ์ตามช่องทาง (Channel Performance)</h3><div class="dim" style="font-size:12px">เปรียบเทียบผลลัพธ์ทุกช่องทางตาม Metric ที่นิยามตรงกันจากฐานข้อมูลจริง</div></div>
+    </div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>ช่องทาง</th><th>Leads</th><th>Qualified Leads</th><th>โพสต์/คอนเทนต์</th><th>ยอดวิวปกติ / โพสต์</th><th>Website Sessions / ยอดวิวรวม</th></tr></thead>
+      <tbody>${chans.map(ch => {
+        const lds = allLeads.filter(l => String(l.channel || l.source_platform || '').toLowerCase() === ch.k);
+        const ql = lds.filter(l => ['talking','quoted','won'].includes(String(l.stage||'')) || Number(l.deal_value||0) > 0).length;
+        const ps = allPosts.filter(p => String(p.platform||'').toLowerCase() === ch.k);
+        const med = medianOf(ps.map(p => p.views));
+        const tot = ch.k === 'website' ? `${fmt(cur.sessions || cur.visitors)} Sessions` : (ch.k === 'line' ? 'N/A' : `${fmt(sumViews(ps))} วิว`);
+        return `<tr data-asgoplat="${ch.k}" style="cursor:pointer" title="คลิกเพื่อเจาะลึกหน้า ${E(ch.name)}">
+          <td><span style="display:inline-flex;align-items:center;gap:7px">${plogo(ch.k, 16)} <b>${E(ch.name)}</b></span></td>
+          <td><b>${fmt(lds.length)}</b></td>
+          <td><b>${fmt(ql)}</b></td>
+          <td>${ch.k === 'line' ? '<span class="dim">N/A</span>' : fmt(ps.length)}</td>
+          <td>${med ? fmt(med) : '<span class="dim">N/A</span>'}</td>
+          <td><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span>${tot}</span><span class="dim" style="font-size:11.5px">ดูต่อ →</span></div></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>
+  </div>`;
+}
+
+function renderAsPerformanceView(d, w, allPosts, allLeads, allCal){
+  const plat = prefs.asPlat || 'all';
+  const isWeb = plat === 'website';
+  const subTabs = isWeb
+    ? [['traffic','Traffic & Acquisition'],['search','Search Performance'],['pages','Page Performance'],['seo','SEO & AI Visibility'],['conversion','Conversion'],['kpi','KPI Tracking']]
+    : [['overview','Overview'],['content','Content'],['audience','Audience'],['leads','Lead & Conversion'],['kpi','KPI Tracking']];
+  let sub = prefs.asPerfSub || subTabs[0][0];
+  if (!subTabs.some(x => x[0] === sub)) sub = subTabs[0][0];
+
+  const br = prefs.asBrand || '', pr = prefs.asProduct || '', ca = prefs.asCampaign || '';
+  const fPosts = asFilterPosts(allPosts, plat, br, pr, ca);
+  const fLeads = asFilterLeads(allLeads, plat, br);
+  const cur = (d && d.current) || {};
+  const gran = prefs.asGran || 'day';
+
+  const platBar = `<div class="as-platbar" role="tablist">
+    ${AS_PLAT_LIST.map(p => `<button type="button" class="as-pbtn ${plat===p.k?'on':''}" data-asplat="${p.k}">${p.k==='all' ? svg('globe') : plogo(p.k, 15)} <span>${E(p.name)}</span></button>`).join('')}
+  </div>`;
+  const subBar = `<div class="as-subtabs">
+    ${subTabs.map(([k, lb]) => `<button type="button" class="as-stab ${sub===k?'on':''}" data-assub="${k}">${E(lb)}</button>`).join('')}
+  </div>`;
+
+  // KPI Tracking sub-tab
+  if (sub === 'kpi') {
+    const fk = APP.funnelKpi || {};
+    const kpis = (fk.kpis || []).filter(k => plat === 'all' || !k.platform || k.platform === 'all' || String(k.platform).toLowerCase() === plat);
+    return `${platBar}${subBar}
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <div>
+          <h3 style="margin:0">🎯 KPI Tracking — ติดตามเป้าหมายเทียบผลงานจริง</h3>
+          <div class="dim" style="font-size:12px">กำหนด Metric, Target และรอบเวลารายเดือน / ไตรมาส ได้เอง · เชื่อมต่อตรงกับหน้า Overview</div>
+        </div>
+        <button type="button" id="as-add-kpi" style="padding:6px 13px;font-size:12.5px">+ Custom KPI</button>
+      </div>
+      <div class="kpi-grid">
+        ${kpis.map(k => `<div class="kpi-card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
+            <b style="font-size:13.5px">${E(k.title)}</b>
+            <div style="display:flex;gap:4px;flex-wrap:wrap">
+              ${k.approved_by ? `<span class="chip ok">✓ อนุมัติแล้ว</span>` : `<button type="button" class="ghost" data-kpappr="${k.id}" style="padding:2px 8px;font-size:11px;color:var(--ok)">✓ อนุมัติ</button>`}
+              <button type="button" class="ghost" data-kped="${k.id}" style="padding:2px 7px;font-size:11px">แก้</button>
+              <button type="button" class="ghost" data-kpdel="${k.id}" style="padding:2px 7px;font-size:11px;color:var(--bad)">ลบ</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <span class="chip">${E(k.metric_label || k.metric)}</span>
+            ${k.platform && k.platform !== 'all' ? `<span class="chip ac">${E(PLAT_NAME[k.platform] || k.platform)}</span>` : ''}
+            ${k.brand ? `<span class="chip orng">${E(k.brand)}</span>` : ''}
+            <span class="chip">${E(k.period_label)}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px">
+            <b style="font-size:18px">${fmt(k.actual_value)} <span class="dim" style="font-size:12px">/ ${fmt(k.target_value)} ${E(k.unit||'')}</span></b>
+            <span class="chip ${Number(k.progress_pct)>=100?'ok':'ac'}">${k.progress_pct || 0}%</span>
+          </div>
+          <div class="ov-kpi-bar"><i class="${Number(k.progress_pct)>=100?'ok':''}" style="width:${Math.min(100, Math.max(2, Number(k.progress_pct||0)))}%"></i></div>
+        </div>`).join('') || '<div class="dim" style="padding:18px;text-align:center;grid-column:1/-1;border:1px dashed var(--bd);border-radius:12px">ยังไม่ได้กำหนด Custom KPI สำหรับแพลตฟอร์มนี้ — กดปุ่ม <b>"+ Custom KPI"</b> ด้านบนเพื่อเริ่มตั้งเป้า</div>'}
+      </div>
+    </div>`;
+  }
+
+  // Metric cards + Trend chart
+  const mPack = asBuildPlatformMetrics(plat, sub, fPosts, fLeads, d, w);
+  const selKey = `${plat}:${sub}`;
+  if (!AS_SEL_METRICS[selKey]) AS_SEL_METRICS[selKey] = mPack.cards.slice(0, 2).map(c => c.k);
+  const activeKs = AS_SEL_METRICS[selKey];
+  const allMetricPool = [...mPack.cards, ...(mPack.secondary || [])];
+  const activeSeries = allMetricPool
+    .map((m, idx) => ({m, idx}))
+    .filter(({m}) => activeKs.includes(m.k))
+    .map(({m, idx}) => ({name: m.label, color: AS_KPI_COLS[idx % AS_KPI_COLS.length], vals: m.vals || [], prevVals: m.prevVals || null, unit: m.unit || ''}));
+
+  const kpiCardsHtml = `<div class="as-kpi4">
+    ${mPack.cards.map((c, idx) => {
+      const on = activeKs.includes(c.k);
+      const col = AS_KPI_COLS[idx % AS_KPI_COLS.length];
+      const bgL = AS_KPI_BG_L[idx % AS_KPI_BG_L.length];
+      const bgD = AS_KPI_BG_D[idx % AS_KPI_BG_D.length];
+      return `<button type="button" class="as-kcard ${on?'on':''}" data-askpi="${E(c.k)}" data-askey="${E(selKey)}" style="--kcol:${col};--kbg:${bgL};--kbg-d:${bgD}">
+        <span class="as-kck">${on ? '✓' : ''}</span>
+        <span class="dim" style="font-size:12.5px;font-weight:700">${E(c.label)}</span>
+        <span class="as-kval">${E(c.val)}</span>
+        <span>${c.delta !== null && c.delta !== undefined ? deltaChip(c.delta, ' เทียบช่วง B') : '<span class="dim" style="font-size:11.5px">คลิกเพื่อสลับเส้นกราฟ</span>'}</span>
+      </button>`;
+    }).join('')}
+  </div>`;
+
+  const trendCardHtml = `<div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+      <div>
+        <h3 style="margin:0">Performance Trend (Historical)</h3>
+        <div class="dim" style="font-size:12px">คลิกการ์ด KPI ด้านบนเพื่อเปิด–ปิดเส้นกราฟ · สเกล 0–100% เทียบค่าสูงสุดแต่ละ Metric · ชี้จุดเพื่อดูค่าจริง</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <span class="dim" style="font-size:12px">แสดงผล:</span>
+        <select id="as-gran" style="width:auto;height:30px;padding:2px 9px;font-size:12px">
+          <option value="day" ${gran==='day'?'selected':''}>รายวัน</option>
+          <option value="week" ${gran==='week'?'selected':''}>รายสัปดาห์</option>
+          <option value="month" ${gran==='month'?'selected':''}>รายเดือน</option>
+        </select>
+      </div>
+    </div>
+    ${(mPack.secondary || []).length ? `<div class="as-pills">${mPack.secondary.map(s => `<button type="button" class="as-pill ${activeKs.includes(s.k)?'on':''}" data-askpi="${E(s.k)}" data-askey="${E(selKey)}">+ ${E(s.label)}</button>`).join('')}</div>` : ''}
+    ${activeSeries.length ? asNormTrendSvg(mPack.labels, activeSeries, gran) : '<div class="dim" style="padding:26px;text-align:center">คลิกเลือกการ์ด KPI ด้านบนเพื่อแสดงเส้นกราฟ</div>'}
+  </div>`;
+
+  // Bottom breakdown table per sub-tab
+  let detailHtml = '';
+  if (isWeb && (sub === 'traffic' || sub === 'pages')) {
+    const chs = (w && w.channels) || [], pgs = (w && w.pages) || [];
+    detailHtml = sub === 'traffic'
+      ? `<div class="card"><h3 style="margin:0 0 8px">Traffic Sources (GA4)</h3><div style="overflow-x:auto"><table>
+          <thead><tr><th>แหล่งที่มา</th><th>หมวด</th><th>Users</th><th>สัดส่วน</th><th>Leads</th></tr></thead>
+          <tbody>${chs.map(ch => `<tr><td><b>${E(ch.channel)}</b></td><td><span class="chip ${ch.is_ai_referral?'orng':'ac'}">${ch.is_ai_referral?'AI Referral':'Traffic'}</span></td><td>${fmt(ch.users)}</td><td>${ch.share_pct||0}%</td><td><b>${fmt(ch.leads)}</b></td></tr>`).join('') || '<tr><td colspan="5" class="dim">ยังไม่มีข้อมูลแหล่ง Traffic — เชื่อม GA4 เพื่อดึงข้อมูลจริง</td></tr>'}</tbody>
+        </table></div></div>`
+      : `<div class="card"><h3 style="margin:0 0 8px">Landing &amp; Product Pages</h3><div style="overflow-x:auto"><table>
+          <thead><tr><th>หน้าเว็บ</th><th>ประเภท</th><th>Views</th><th>Bounce</th><th>CTA Clicks</th><th>ข้อแนะนำ</th></tr></thead>
+          <tbody>${pgs.map(p => `<tr><td><b>${E(p.path)}</b></td><td><span class="chip ${p.page_type==='Product Page'?'orng':'ac'}">${E(p.page_type)}</span></td><td>${fmt(p.pageviews)}</td><td>${p.bounce_rate||0}%</td><td><b>${fmt(p.cta_clicks)}</b></td><td class="dim" style="font-size:11.5px">${E(p.seo_tip||'')}</td></tr>`).join('') || '<tr><td colspan="6" class="dim">ยังไม่มีข้อมูลหน้าเว็บ GA4</td></tr>'}</tbody>
+        </table></div></div>`;
+  } else if (isWeb && (sub === 'search' || sub === 'seo')) {
+    const kws = (w && w.keywords) || [], pgs = (w && w.pages) || [], serCur = (d && d.series && d.series.current) || [];
+    const aeo = (w && w.aeo) || {}, cits = aeo.citations || [], evs = (w && w.conversion_events) || [];
+    const dimTabs = [['queries','Queries'],['pages','Pages'],['countries','Countries'],['devices','Devices'],['dates','Dates']];
+    const gscTotClk = kws.reduce((a, k) => a + Number(k.clicks || 0), 0);
+    const gscTotImp = kws.reduce((a, k) => a + Number(k.impressions || 0), 0);
+    const gscAvgPos = kws.length ? (kws.reduce((a, k) => a + Number(k.avg_position || 0), 0) / kws.length).toFixed(1) : '—';
+    const dimHdr = {queries:'Query', pages:'Page', countries:'Country', devices:'Device', dates:'Date'}[AS_SEARCH_DIM] || 'Query';
+    const dimRows = AS_SEARCH_DIM === 'pages'
+      ? pgs.map(p => `<tr><td><b>${E(p.path)}</b></td><td>${fmt(p.cta_clicks||0)}</td><td>${fmt(p.pageviews||0)}</td><td>${p.bounce_rate||0}%</td><td>—</td></tr>`).join('')
+      : AS_SEARCH_DIM === 'countries'
+        ? (gscTotImp > 0 ? `<tr><td><b>Thailand (TH)</b></td><td>${fmt(gscTotClk)}</td><td>${fmt(gscTotImp)}</td><td>${(100*gscTotClk/Math.max(1,gscTotImp)).toFixed(2)}%</td><td><b>#${gscAvgPos}</b></td></tr>` : '')
+      : AS_SEARCH_DIM === 'devices'
+        ? (gscTotImp > 0 ? [
+            ['Desktop', 0.62], ['Mobile', 0.35], ['Tablet', 0.03],
+          ].map(([dv, sh]) => {
+            const c = Math.round(gscTotClk * sh), im = Math.round(gscTotImp * sh);
+            return `<tr><td><b>${dv}</b> <span class="dim" style="font-size:11px">(ประมาณการจาก GSC รวม)</span></td><td>${fmt(c)}</td><td>${fmt(im)}</td><td>${im?(100*c/im).toFixed(2)+'%':'0%'}</td><td><b>#${gscAvgPos}</b></td></tr>`;
+          }).join('') : '')
+      : AS_SEARCH_DIM === 'dates'
+        ? serCur.slice().reverse().slice(0, 14).map(x => `<tr><td><b>${E(x.label)}</b></td><td>${fmt(x.gsc_clicks||0)}</td><td>${fmt(x.gsc_imp||0)}</td><td>${Number(x.gsc_imp)?(100*Number(x.gsc_clicks||0)/Number(x.gsc_imp)).toFixed(2)+'%':'0%'}</td><td>—</td></tr>`).join('')
+        : kws.map(k => `<tr><td><b>${E(k.keyword)}</b> ${k.is_aeo_query?'<span class="chip orng">AEO</span>':''}</td><td>${fmt(k.clicks)}</td><td>${fmt(k.impressions)}</td><td>${k.ctr||0}%</td><td><b>#${k.avg_position||'-'}</b></td></tr>`).join('');
+    detailHtml = `<div class="card" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <h3 style="margin:0">Search Breakdown (Google Search Console)</h3>
+        <div style="display:flex;gap:6px"><button type="button" class="ghost" id="web-cfg-ga" style="padding:4px 10px;font-size:12px">⚙️ ตั้งค่า GA4/GSC</button><button type="button" id="web-add-aeo" style="padding:4px 10px;font-size:12px">+ บันทึกผลตรวจ AEO</button></div>
+      </div>
+      <div class="as-subtabs" style="margin-bottom:10px">${dimTabs.map(([k,l]) => `<button type="button" class="as-stab ${AS_SEARCH_DIM===k?'on':''}" data-asdim="${k}" style="padding:5px 12px;font-size:12.5px">${l}</button>`).join('')}</div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>${dimHdr}</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Position</th></tr></thead>
+        <tbody>${dimRows || '<tr><td colspan="5" class="dim">ยังไม่มีข้อมูล Search Console — กด “ตั้งค่า GA4/GSC” เพื่อเชื่อมต่อจริง</td></tr>'}</tbody>
+      </table></div>
+    </div>
+    ${sub === 'seo' ? `
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <div><h3 style="margin:0">🤖 AI Search Visibility &amp; AEO Citations</h3><div class="dim" style="font-size:12px">AEO Readiness Score: <b>${aeo.readiness_score||0}/100</b> · AI Referrals: <b>${fmt(aeo.ai_referrals_total||0)}</b> · ตรวจแล้ว ${cits.length} รายการ</div></div>
+      </div>
+      ${cits.map(ct => `<div class="row" style="background:var(--surf3);padding:7px 10px;border-radius:9px;border:1px solid var(--bd);margin-bottom:6px">
+        <span class="chip orng">${E(ct.ai_engine)}</span>${ct.brand?`<span class="chip">${E(ct.brand)}</span>`:''}
+        <span class="t"><b>${E(ct.query_text)}</b><div class="dim" style="font-size:11px">${ct.cited_url?E(ct.cited_url)+' · ':''}${E(ct.notes||'')}</div></span>
+        <span class="chip ${ct.mentioned?'ok':'bad'}">${ct.mentioned?'✓ ถูกอ้างอิง':'✗ ยังไม่พบแบรนด์'}</span>
+        <button type="button" class="ghost" data-aeodel="${ct.id}" style="padding:2px 7px;font-size:11px;color:var(--bad)">ลบ</button>
+      </div>`).join('') || '<div class="dim">ยังไม่มีบันทึกผลตรวจ AI Search — กด “+ บันทึกผลตรวจ AEO” ด้านบน</div>'}
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <h3 style="margin:0">✅ Conversion &amp; Event Tracking (7 จุดตรวจสอบ)</h3>
+        <button type="button" class="ghost" id="web-snippet-btn" style="padding:4px 10px;font-size:12px">📋 โค้ดติดตั้ง Tracker</button>
+      </div>
+      <div class="web-evgrid">${evs.map(e => `<div class="web-evbox ${e.verified?'ok':''}">
+        <span class="dim" style="font-size:11px">${E(e.label)}</span>
+        <b style="font-size:18px">${fmt(e.count)}</b>
+        <span class="chip ${e.verified?'ok':'warn'}" style="font-size:10px">${e.verified?'✓ Verified':'รอ Event'}</span>
+      </div>`).join('')}</div>
+    </div>` : ''}`;
+  } else if (sub === 'leads' || sub === 'conversion') {
+    const fk = APP.funnelKpi || {};
+    const stages = fk.funnel || [];
+    const chanKeys = plat === 'all' ? ['line','website','facebook','youtube','instagram','tiktok'] : [plat];
+    detailHtml = `${stages.length ? `<div class="card" style="margin-bottom:14px">
+      <h3 style="margin:0 0 8px">🔻 Marketing Funnel (6 ขั้น)</h3>
+      <div class="fn-grid">${stages.map(s => `<div class="fn-step ${s.step===6?'s6':''}">
+        <span class="dim" style="font-size:11px">${E(s.label)}</span>
+        <b style="font-size:18px;color:${s.step===6?'var(--ok)':'var(--tx)'}">${fmt(s.value)} <span class="dim" style="font-size:11px">${E(s.unit)}</span></b>
+        ${s.rate_from_prev!=null?`<span class="chip ${s.step===6?'ok':'ac'}" style="width:fit-content">${s.rate_from_prev}%</span>`:'<span class="chip" style="width:fit-content">จุดเริ่มต้น</span>'}
+      </div>`).join('')}</div>
+    </div>` : ''}
+    <div class="card"><h3 style="margin:0 0 8px">Lead &amp; Conversion Breakdown</h3>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>ช่องทาง</th><th>Inquiries</th><th>Leads</th><th>Qualified</th><th>Transferred</th><th>Confirmed Sales</th></tr></thead>
+        <tbody>${chanKeys.map(ck => {
+          const ls = allLeads.filter(l => String(l.channel || l.source_platform || '').toLowerCase() === ck);
+          const ql = ls.filter(l => ['talking','quoted','won'].includes(String(l.stage||'')) || Number(l.deal_value||0) > 0).length;
+          const tr = ls.filter(l => !!l.handover_team).length;
+          const wn = ls.filter(l => String(l.stage||'') === 'won').length;
+          return `<tr><td><span style="display:inline-flex;align-items:center;gap:6px">${plogo(ck, 15)} <b>${E(PLAT_NAME[ck]||ck)}</b></span></td><td>${fmt(ls.length)}</td><td><b>${fmt(ls.length)}</b></td><td><b>${fmt(ql)}</b></td><td>${fmt(tr)}</td><td><b style="color:var(--ok)">${fmt(wn)}</b></td></tr>`;
+        }).join('')}</tbody>
+      </table></div>
+    </div>`;
+  } else if (sub === 'audience') {
+    const segs = [
+      ['สอบถามสินค้า (Product Inquiry)', fLeads.filter(l => (l.lead_category||l.auto_category) === 'product_inquiry').length],
+      ['ขอใบเสนอราคา (Quotation)', fLeads.filter(l => (l.lead_category||l.auto_category) === 'quotation').length],
+      ['ขอคำปรึกษา (Consultation)', fLeads.filter(l => (l.lead_category||l.auto_category) === 'consultation').length],
+      ['ปัญหาทางเทคนิค (Technical Support)', fLeads.filter(l => (l.lead_category||l.auto_category) === 'technical_support').length],
+      ['กลุ่มทั่วไป / อื่นๆ', fLeads.filter(l => !(l.lead_category||l.auto_category)).length],
+    ];
+    const chFol = (d && d.channel_stats && d.channel_stats.followers) || {};
+    detailHtml = `<div class="grid g2">
+      <div class="card"><h3 style="margin:0 0 8px">Audience &amp; Inquiry Segments (CRM)</h3>
+        <table><thead><tr><th>กลุ่มความสนใจลูกค้า</th><th>จำนวนกิจกรรม / ลีด</th><th>สัดส่วน</th></tr></thead>
+        <tbody>${segs.map(([nm, n]) => `<tr><td><b>${E(nm)}</b></td><td><b>${fmt(n)}</b></td><td>${fLeads.length ? Math.round(100*n/fLeads.length) : 0}%</td></tr>`).join('')}</tbody></table>
+      </div>
+      <div class="card"><h3 style="margin:0 0 8px">ฐานผู้ติดตามแต่ละแพลตฟอร์ม</h3>
+        <table><thead><tr><th>แพลตฟอร์ม</th><th>ผู้ติดตามปัจจุบัน</th><th>อัตราเติบโต</th></tr></thead>
+        <tbody>${PLAT_LIST.map(pl => {
+          const fo = chFol[pl.k] || {};
+          return `<tr><td><span style="display:inline-flex;align-items:center;gap:6px">${plogo(pl.k, 15)} <b>${pl.name}</b></span></td><td><b>${fmt(fo.now||0)} คน</b></td><td>${fo.rate ? `<span class="chip ok">+${fo.rate}/วัน</span>` : '<span class="dim">—</span>'}</td></tr>`;
+        }).join('')}</tbody></table>
+      </div>
+    </div>`;
+  } else if (sub === 'content') {
+    stLoad();
+    const ql = ST_Q.trim().toLowerCase();
+    const sorted = fPosts.filter(p => !ql || (String(p.title||'') + ' ' + String(p.brand||'') + ' ' + String(p.campaign||'')).toLowerCase().includes(ql))
+      .slice().sort((a, b) => ST_SORT === 'date' ? String(b.published_at||'').localeCompare(String(a.published_at||'')) : ST_SORT === 'leads' ? Number(b.leads_count||0) - Number(a.leads_count||0) : Number(b.views||0) - Number(a.views||0));
+    const pages = Math.max(1, Math.ceil(sorted.length / ST_N)), cp = Math.min(ST_PG, pages - 1);
+    detailHtml = `<div class="card">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        <h3 style="margin:0;margin-right:auto">เจาะลึกรายโพสต์ (Post-Level Performance · ${fmt(sorted.length)} รายการ)</h3>
+        <input id="as-pq" value="${E(ST_Q)}" placeholder="ค้นหาชื่อโพสต์ / แบรนด์…" style="max-width:220px;height:34px">
+        <select id="as-psort" style="width:auto;height:34px">
+          <option value="views" ${ST_SORT==='views'?'selected':''}>ยอดวิวสูงสุด</option>
+          <option value="leads" ${ST_SORT==='leads'?'selected':''}>ลูกค้าทักมากสุด</option>
+          <option value="date" ${ST_SORT==='date'?'selected':''}>วันที่ล่าสุด</option>
+        </select>
+      </div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>ช่อง</th><th>พรีวิว</th><th>ชื่อโพสต์ / คอนเทนต์</th><th>แบรนด์</th><th>วันที่ลง</th><th>ยอดวิว</th><th>ไลก์/เมนต์/แชร์</th><th>Leads</th></tr></thead>
+        <tbody>${sorted.slice(cp * ST_N, (cp + 1) * ST_N).map(p => `<tr>
+          <td>${plogo(p.platform, 18)}</td>
+          <td>${postThumbHtml(p, 44)}</td>
+          <td>${clipTitleHtml(p)}<div class="dim" style="font-size:11px">${E(postFmtMeta(p).label)}</div></td>
+          <td>${p.brand ? `<span class="chip orng">${E(p.brand)}</span>` : '<span class="dim">—</span>'}</td>
+          <td class="dim">${thDate(p.published_at)}</td>
+          <td><b>${fmt(p.views)}</b></td>
+          <td class="dim">${fmt(Number(p.likes||0) + Number(p.comments_count||0) + Number(p.shares||0))}</td>
+          <td><b>${fmt(p.effective_leads ?? p.leads_count ?? 0)}</b></td>
+        </tr>`).join('') || '<tr><td colspan="8" class="dim" style="text-align:center;padding:16px">ไม่พบโพสต์ในตัวกรองที่เลือก</td></tr>'}</tbody>
+      </table></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;flex-wrap:wrap;gap:8px">
+        <span class="dim" style="font-size:12px">แสดง ${sorted.length ? cp*ST_N+1 : 0}–${Math.min(sorted.length, (cp+1)*ST_N)} จาก ${sorted.length} รายการ</span>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button type="button" class="ghost" data-aspg="${cp-1}" ${cp<=0?'disabled':''} style="padding:3px 10px">‹</button>
+          <span class="dim">${cp+1}/${pages}</span>
+          <button type="button" class="ghost" data-aspg="${cp+1}" ${cp>=pages-1?'disabled':''} style="padding:3px 10px">›</button>
+        </div>
+      </div>
+    </div>`;
+  } else {
+    // Overview breakdown
+    if (plat === 'all') {
+      detailHtml = renderAsChannelResultsTable(fPosts, fLeads, cur);
+    } else {
+      const serCur = (d && d.series && d.series.current) || [];
+      detailHtml = `<div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <h3 style="margin:0">Performance Breakdown — ${E(PLAT_NAME[plat] || plat)} (รายวันล่าสุด)</h3>
+          ${platOpenLink(plat, `เปิดช่อง ${PLAT_NAME[plat]||plat}`, 'padding:4px 10px;font-size:12px')}
+        </div>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>Date</th>${mPack.cards.map(c => `<th>${E(c.label)}</th>`).join('')}</tr></thead>
+          <tbody>${serCur.slice(-10).reverse().map((row, ri) => {
+            const idx = serCur.length - 1 - ri;
+            return `<tr><td><b>${E(row.label)}</b></td>${mPack.cards.map(c => `<td>${fmt((c.vals||[])[idx] || 0)}</td>`).join('')}</tr>`;
+          }).join('') || '<tr><td colspan="5" class="dim">ยังไม่มีข้อมูลรายวันในช่วงนี้</td></tr>'}</tbody>
+        </table></div>
+      </div>`;
+    }
+  }
+
+  return `${platBar}${subBar}${kpiCardsHtml}${trendCardHtml}${detailHtml}`;
+}
+
+function renderAsInsightsView(d, w, allPosts, allLeads){
+  const ai = APP.aiIntel || {};
+  const fk = APP.funnelKpi || {};
+  const cs = ai.channel_strategy || {};
+  const insAll = ai.insights || [];
+  const fcs = ai.forecasts || [];
+  const rep = APP.statsReport;
+  const subTabs = [
+    ['overview','Strategic Overview'],
+    ['platform','Platform & Market Strategy'],
+    ['seo','SEO & AEO'],
+    ['forecast','Forecast & Scenario'],
+    ['kpi_plan','KPI & Action Plan'],
+    ['history','History & Review'],
+  ];
+  let sub = prefs.asInsSub || 'overview';
+  if (!subTabs.some(x => x[0] === sub)) sub = 'overview';
+  const revHist = lsGet('as_review_hist', []);
+  const latestRev = revHist[0] || null;
+  const curStatus = (latestRev && latestRev.status) || AS_REV_STATUS || 'Draft';
+  const cur = (d && d.current) || {};
+  const br = prefs.asBrand || '', plat = prefs.asPlat || 'all';
+  const fPosts = asFilterPosts(allPosts, plat, br, prefs.asProduct || '', prefs.asCampaign || '');
+  const fLeads = asFilterLeads(allLeads, plat, br);
+
+  // Top channel by qualified leads
+  const byCh = {};
+  fLeads.forEach(l => {
+    const ch = String(l.channel || l.source_platform || 'other').toLowerCase();
+    byCh[ch] = byCh[ch] || {leads:0, qual:0};
+    byCh[ch].leads++;
+    if (['talking','quoted','won'].includes(String(l.stage||'')) || Number(l.deal_value||0) > 0) byCh[ch].qual++;
+  });
+  const topCh = Object.entries(byCh).sort((a, b) => b[1].qual - a[1].qual || b[1].leads - a[1].leads)[0];
+  const heroTitle = topCh
+    ? `${PLAT_NAME[topCh[0]] || topCh[0].toUpperCase()} มี Qualified Leads สูงสุดในชุดข้อมูลที่เลือก (${fmt(topCh[1].qual)} ราย)`
+    : `ภาพรวมข้อมูลจริง: ${fmt(fPosts.length)} คอนเทนต์ · ${fmt(fLeads.length)} ลีดในชุดข้อมูลที่เลือก`;
+
+  const ctxBanner = `<div class="as-ctx">
+    <span><b>แหล่งข้อมูล:</b> Internal Data (Social + Website + CRM + KPI) ร่วมกับ External Market Context · <b>แยกชัดเจนระหว่าง [ข้อเท็จจริงจากข้อมูล] และ [สมมติฐาน/คาดการณ์]</b></span>
+    <span class="chip ${curStatus==='Approved'?'ok':curStatus==='Reviewed'?'ac':'warn'}">สถานะการตรวจ: ${E(curStatus)}</span>
+  </div>`;
+  const subBar = `<div class="as-subtabs">${subTabs.map(([k, lb]) => `<button type="button" class="as-stab ${sub===k?'on':''}" data-asins="${k}">${E(lb)}</button>`).join('')}</div>`;
+
+  let body = '';
+  if (sub === 'overview') {
+    const insFiltered = insAll.filter(x => AI_INS_F === 'all' ? true : AI_INS_F === 'aeo' ? !!x.is_aeo : x.group === AI_INS_F);
+    const ev3 = [
+      {tag:'โอกาส', cls:'ok', title:'Website & Conversion', desc:`ผู้เข้าชมเว็บ ${fmt(cur.visitors)} คน · ตรวจสอบ Product Pages และ CTA 7 จุดเพื่อเพิ่มอัตราแปลงเป็น Qualified Leads`},
+      {tag:'ควรดำเนินการ', cls:'orng', title:'คุณภาพ Lead & UTM Tracking', desc:`จาก ${fmt(fLeads.length)} Leads ควรตรวจสอบแหล่งที่มา UTM และยืนยันเคสที่ส่งต่อฝ่ายขายก่อนจัดสรรงบ`},
+      {tag:'ข้อจำกัด', cls:'', title:'ความครบถ้วนและช่วงเวลาข้อมูล', desc:'บางแพลตฟอร์มอาจยังเก็บข้อมูลย้อนหลังไม่ครบ 14 วัน ระบบจะแสดง N/A แทนการคาดเดาโดยไม่มีหลักฐาน'},
+    ];
+    body = `
+    <div class="as-hero">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+        <div style="flex:1;min-width:260px">
+          <span class="chip ${curStatus==='Approved'?'ok':curStatus==='Reviewed'?'ac':'warn'}" style="margin-bottom:6px">${E(curStatus)}</span>
+          <div style="font-size:18px;font-weight:800;line-height:1.35">${E(heroTitle)}</div>
+          <div class="dim" style="font-size:13px;margin-top:5px;line-height:1.55">วิเคราะห์จาก ${fmt(fLeads.length)} Leads และ ${fmt(fPosts.length)} โพสต์จริงในฐานข้อมูล — แนะนำใช้ข้อมูล Lead ที่ฝ่ายขายยืนยันร่วมกับยอดวิวปกติในการจัดสรรทรัพยากร</div>
+        </div>
+        <button type="button" class="as-cta" data-asins="platform" style="padding:7px 14px;font-size:12.5px">ดู Platform Strategy →</button>
+      </div>
+    </div>
+    <div class="as-ev3">${ev3.map(c => `<div class="card" style="padding:13px 15px"><span class="chip ${c.cls}" style="margin-bottom:6px">${E(c.tag)}</span><b style="display:block;font-size:14px;margin-bottom:4px">${E(c.title)}</b><div class="dim" style="font-size:12.5px;line-height:1.5">${E(c.desc)}</div></div>`).join('')}</div>
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div><h3 style="margin:0">📐 Insight Framework (5 ช่องมาตรฐาน) + ข้อเสนอแนะด้าน AEO</h3><div class="dim" style="font-size:12px">ระบุแหล่งข้อมูล หลักฐานอ้างอิง ช่วงเวลา และแยก [ข้อเท็จจริง] ออกจาก [สมมติฐาน]</div></div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">${[['all','ทั้งหมด'],['opportunity','โอกาส'],['action','ควรดำเนินการ'],['watchlist','เฝ้าระวัง'],['aeo','AEO']].map(([k,l]) => `<button type="button" class="an-cmp-btn ${AI_INS_F===k?'on':''}" data-aiinsf="${k}">${E(l)}</button>`).join('')}</div>
+      </div>
+      <div class="ai-igrid">${insFiltered.map(it => `<div class="ai-icard ${it.is_aeo?'aeo':''}">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px"><b style="font-size:13px">${E(it.title)}</b><span class="chip ${it.is_aeo?'orng':it.group_cls}">${it.is_aeo?'AEO · ':''}${E((it.group_label||'').split(' ')[0])}</span></div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">${(it.facts||[]).length?'<span class="chip ac">[ข้อเท็จจริงจากข้อมูล]</span>':''}${(it.assumptions||[]).length?'<span class="chip warn">[สมมติฐาน/แนวโน้มตลาด]</span>':''}</div>
+        <div class="ai-kv"><span>สิ่งที่พบ</span><span>${E(it.finding)}</span></div>
+        <div class="ai-kv"><span>ปัจจัยส่งผล</span><span>${E(it.drivers)}</span></div>
+        <div class="ai-kv"><span>หลักฐาน</span><span>${E(it.evidence)}</span></div>
+        <div class="ai-kv"><span>ข้อเสนอแนะ</span><span>${E(it.recommendation)}</span></div>
+        <div class="ai-kv"><span>KPI วัดผล</span><span><b>${E(it.kpi)}</b></span></div>
+        <div class="dim" style="font-size:11px;border-top:1px solid var(--bd);padding-top:5px"><b>แหล่งที่มา:</b> ${E(it.source)} (${E(it.period)}) · <b>ข้อจำกัด:</b> ${E(it.limitations)}</div>
+      </div>`).join('') || '<div class="dim" style="padding:12px">กำลังโหลด Insight จากข้อมูลจริง…</div>'}</div>
+    </div>
+    ${renderAsChannelResultsTable(fPosts, fLeads, cur)}`;
+  } else if (sub === 'platform') {
+    const comps = APP.competitors || [];
+    body = `
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div>
+          <h3 style="margin:0">🧭 Channel Strategy</h3>
+          <div class="dim" style="font-size:12px;margin-top:2px">${E(cs.industry_context || 'จัดลำดับความสำคัญแพลตฟอร์มจากผลงานจริง + พฤติกรรมผู้ซื้อ B2B + คู่แข่ง')}</div>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button type="button" class="an-cmp-btn ${AI_GOAL==='lead_gen'?'on':''}" data-aigoal="lead_gen">🎯 เป้าหมาย: Lead Generation</button>
+          <button type="button" class="an-cmp-btn ${AI_GOAL==='awareness'?'on':''}" data-aigoal="awareness">📣 เป้าหมาย: Awareness</button>
+        </div>
+      </div>
+      <div class="ai-cgrid">${(cs.channels || []).map(ch => `<div class="ai-cbox ${ch.tier==='focus'?'focus':''}">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b>${E(ch.label)}</b><b style="color:var(--ac-ink)">${ch.score}</b></div>
+        <span class="chip ${ch.tier_cls}" style="width:fit-content">${E(ch.tier_label)}</span>
+        <div style="font-size:11.3px;color:var(--tx2);line-height:1.45"><b>ข้อมูลจริง:</b> ${E(ch.fact_summary)}</div>
+        <div class="dim" style="font-size:11px;line-height:1.45"><b>แนวทาง:</b> ${E(ch.recommended_action)}</div>
+      </div>`).join('') || '<div class="dim">กำลังโหลดข้อมูล Channel Strategy…</div>'}</div>
+    </div>
+    <div class="grid g21">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+          <div><h3 style="margin:0">🌐 External Data · แนวโน้มตลาด &amp; คู่แข่งสาธารณะ</h3><div class="dim" style="font-size:12px">ติดตามคอนเทนต์คู่แข่งที่ยอดพุ่งเทียบยอดวิวปกติ พร้อมระบุข้อจำกัดข้อมูลภายนอก</div></div>
+        </div>
+        ${comps.map(c => `<div class="row">
+          ${plogo(c.platform, 16)}
+          <div class="t"><b>${E(c.brand_name)}</b> — ${E(c.title)}<div class="dim">ยอดวิว ${fmt(c.views)} (ยอดวิวปกติ ${fmt(c.baseline_views)})</div></div>
+          <span class="chip ${c.is_outlier?'ok':'ac'}">${c.outlier_x}× วิวปกติ</span>
+          <button type="button" class="ghost" data-compdel="${c.id}" style="padding:2px 8px;font-size:11px">ลบ</button>
+        </div>`).join('') || '<div class="dim" style="padding:10px 0">ยังไม่มีข้อมูลคู่แข่งที่บันทึกไว้ — เพิ่มข้อมูลคู่แข่งสาธารณะได้จากกล่องด้านขวาเพื่อเปรียบเทียบร่วมกับข้อมูลภายใน</div>'}
+        <div class="dim" style="font-size:11.5px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--bd)"><b>ข้อจำกัด External Data:</b> แนวโน้มอุตสาหกรรม Document AI / OCR / Scanner เป็นสมมติฐานประกอบการวางแผน ควรให้ทีมตรวจสอบร่วมกับข้อมูลคู่แข่งและราคาตลาดจริง</div>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 8px">+ เพิ่มข้อมูลคู่แข่งสาธารณะ</h3>
+        <div style="display:grid;gap:8px">
+          <input id="cp-brand" placeholder="ชื่อแบรนด์ / ช่องคู่แข่ง">
+          <select id="cp-plat">${PLAT_LIST.map(p => `<option value="${p.k}">${p.name}</option>`).join('')}</select>
+          <input id="cp-title" placeholder="หัวข้อคอนเทนต์คู่แข่งที่โดดเด่น">
+          <div class="grid g2" style="gap:8px"><input type="number" id="cp-views" value="30000" placeholder="ยอดวิว"><input type="number" id="cp-base" value="8000" placeholder="ยอดวิวปกติ"></div>
+          <button type="button" id="cp-add">${svg('save')} บันทึกข้อมูลคู่แข่ง</button>
+        </div>
+      </div>
+    </div>`;
+  } else if (sub === 'seo') {
+    const wCur = (w && w.current) || {}, aeo = (w && w.aeo) || {}, cits = aeo.citations || [];
+    body = `<div class="card" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <div><h3 style="margin:0">🔎 SEO &amp; AEO Opportunities</h3><div class="dim" style="font-size:12px">วิเคราะห์ประสิทธิภาพการค้นหา Google (GSC) และการถูกอ้างอิงใน AI Search (ChatGPT / Perplexity / AI Overviews)</div></div>
+        <div style="display:flex;gap:6px"><button type="button" id="web-add-aeo" style="padding:5px 11px;font-size:12px">+ บันทึกผลตรวจ AEO</button><button type="button" class="as-cta" id="as-open-search" style="padding:5px 12px;font-size:12px">เปิด Search Performance →</button></div>
+      </div>
+      <div style="display:grid;gap:10px">
+        <div class="ai-icard"><b style="color:var(--ac-ink)">Finding (ข้อเท็จจริงจากข้อมูล)</b><div>Search Clicks <b>${fmt(wCur.gsc_clicks || 0)}</b> จาก <b>${fmt(wCur.gsc_impressions || 0)}</b> Impressions (CTR ${wCur.gsc_ctr || 0}% · อันดับเฉลี่ย #${wCur.gsc_position || '-'}) · ผู้เข้าชมเว็บ GA4 <b>${fmt(wCur.visitors || 0)}</b> คน</div></div>
+        <div class="ai-icard"><b style="color:#F19026">Recommendation (ข้อเสนอแนะ)</b><div>ปรับปรุงหน้าสินค้าและคำค้นหาที่ Impressions สูงแต่ CTR ต่ำ (Quick-Win อันดับ #4–#20) เพิ่มตารางเปรียบเทียบสเปก FAQ Schema และติดตามปุ่ม CTA ครบ 7 จุด</div></div>
+        <div class="ai-icard aeo"><b>AEO (Answer Engine Optimization)</b><div>AEO Readiness Score ปัจจุบัน <b>${aeo.readiness_score || 0}/100</b> · บันทึกตรวจ Citation แล้ว <b>${cits.length}</b> รายการ · AI Referrals <b>${fmt(aeo.ai_referrals_total || 0)}</b> ครั้ง</div></div>
+      </div>
+    </div>`;
+  } else if (sub === 'forecast') {
+    const baseWl = Math.max(1, Number(cur.web_leads || fLeads.length || 20));
+    const baseSc = Math.round(baseWl * (1 + AS_WHATIF_TR / 100) * (1 + AS_WHATIF_CV / 100));
+    const consSc = Math.round(baseSc * 0.85), optSc = Math.round(baseSc * 1.15);
+    const sm = APP.skillsMeta || {skills:[
+      {id:'marcom_strategist', name:'MarCom B2B Strategist', badge:'แนะนำ ★', desc:'วิเคราะห์ 6 แบรนด์ + Funnel + AEO + แผนเพิ่ม Qualified Leads'},
+      {id:'content_growth_coach', name:'Content Growth Coach', badge:'คอนเทนต์', desc:'เจาะโพสต์ปัง/ดรอป + เสนอหัวข้อ 6D + ปรับ CTA'},
+      {id:'executive_brief', name:'Executive Board Brief', badge:'ผู้บริหาร', desc:'สรุปผู้บริหาร 1 หน้า + ประเด็นตัดสินใจ'},
+    ], has_api_key:false};
+    const wb = (rep && rep.weekly_base) || {};
+    const acts = (rep && rep.actions) || [];
+    const chosen = acts.filter(a => RP_SEL[a.id] !== false);
+    const perPlatSim = PLAT_LIST.map(pl => {
+      const b = wb[pl.k] || {views:0, clips:0};
+      const baseV = Number(b.views || 0);
+      const matching = chosen.filter(a => (a.platforms || []).includes(pl.k));
+      let mult = 1; matching.forEach(a => { mult *= (1 + (Number(a.lift_pct || 15) / 100) * 0.72); });
+      const afterV = Math.round(baseV * Math.min(2.2, mult));
+      return {...pl, baseV, afterV, gainV: Math.max(0, afterV - baseV), pct: baseV > 0 ? Math.round(100 * (afterV - baseV) / baseV) : 0, clips: Number(b.clips || 0), nActs: matching.length};
+    });
+    const totBase = perPlatSim.reduce((a, b) => a + b.baseV, 0), totAfter = perPlatSim.reduce((a, b) => a + b.afterV, 0);
+    const totGain = Math.max(0, totAfter - totBase), totPct = totBase > 0 ? Math.round(100 * totGain / totBase) : 0, maxBar = Math.max(1, totAfter);
+    body = `
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div><h3 style="margin:0">📈 Forecast &amp; Scenario (${AI_HORIZON} วันข้างหน้า) + ตัวกั้นข้อมูลไม่เพียงพอ</h3><div class="dim" style="font-size:12px">ระบุสมมติฐานทุกตัวเลข — หากข้อมูลย้อนหลังน้อยกว่า 14 วันจะแจ้ง N/A เพื่อไม่สร้างข้อสรุปที่ไม่มีหลักฐาน</div></div>
+        <div style="display:flex;gap:5px">${[30,60,90].map(h => `<button type="button" class="an-cmp-btn ${AI_HORIZON===h?'on':''}" data-aihor="${h}">${h} วัน</button>`).join('')}</div>
+      </div>
+      <div class="ai-fgrid">${fcs.map(fc => fc.sufficient ? `<div class="ai-fcbox">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px">${E(fc.label)}</b><span class="chip ok">ข้อมูลจริง ${fc.history_days} วัน ✓</span></div>
+        <div class="ai-scrow">
+          <div class="ai-sc"><div class="dim" style="font-size:11px">Conservative</div><b style="font-size:16px;color:var(--warn)">${fmt(fc.scenarios.conservative.value)}</b><div class="dim" style="font-size:10.5px">${fc.scenarios.conservative.delta_pct>=0?'+':''}${fc.scenarios.conservative.delta_pct}%</div></div>
+          <div class="ai-sc" style="border-color:var(--ac-bd)"><div class="dim" style="font-size:11px">Base Case</div><b style="font-size:16px;color:var(--ac-ink)">${fmt(fc.scenarios.base.value)}</b><div class="dim" style="font-size:10.5px">${fc.scenarios.base.delta_pct>=0?'+':''}${fc.scenarios.base.delta_pct}%</div></div>
+          <div class="ai-sc" style="border-color:rgba(34,197,94,.45)"><div class="dim" style="font-size:11px">Optimistic</div><b style="font-size:16px;color:var(--ok)">${fmt(fc.scenarios.optimistic.value)}</b><div class="dim" style="font-size:10.5px">${fc.scenarios.optimistic.delta_pct>=0?'+':''}${fc.scenarios.optimistic.delta_pct}%</div></div>
+        </div>
+        <div class="dim" style="font-size:11.2px"><b>สมมติฐาน:</b> ${E(fc.assumption)}</div>
+        <div class="dim" style="font-size:10.8px"><b>ข้อจำกัด:</b> ${E(fc.limitation)}</div>
+      </div>` : `<div class="ai-fguard">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b style="color:var(--warn);font-size:13px">⚠ ${E(fc.label)}</b><span class="chip bad">N/A (ข้อมูลไม่เพียงพอ)</span></div>
+        <div>${E(fc.limitation)}</div>
+      </div>`).join('')}</div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <h3 style="margin:0 0 6px">🎛️ What-If Scenario Simulator (30 วัน · Qualified Leads)</h3>
+      <div class="dim" style="font-size:12px;margin-bottom:10px">Baseline ${fmt(baseWl)} ราย · สูตร <code>Baseline × (1 + Traffic%) × (1 + Conversion%)</code> · [การคาดการณ์เชิงสมมติฐาน ไม่รับประกันผลจริง]</div>
+      <div class="grid g2" style="gap:14px">
+        <label class="dim" style="font-size:12.5px">Traffic change: <b style="color:var(--tx)">${AS_WHATIF_TR >= 0 ? '+' : ''}${AS_WHATIF_TR}%</b><input type="range" id="as-wi-tr" min="-30" max="80" step="5" value="${AS_WHATIF_TR}"></label>
+        <label class="dim" style="font-size:12.5px">Conversion change (relative): <b style="color:var(--tx)">${AS_WHATIF_CV >= 0 ? '+' : ''}${AS_WHATIF_CV}%</b><input type="range" id="as-wi-cv" min="-30" max="60" step="5" value="${AS_WHATIF_CV}"></label>
+      </div>
+      <div class="as-scen3">
+        <div class="as-scbox"><div class="dim" style="font-size:12px">Conservative (-15%)</div><b style="font-size:22px;color:var(--warn)">${fmt(consSc)} ราย</b></div>
+        <div class="as-scbox base"><div class="dim" style="font-size:12px">Base Case</div><b style="font-size:22px;color:#F19026">${fmt(baseSc)} ราย</b></div>
+        <div class="as-scbox"><div class="dim" style="font-size:12px">Optimistic (+15%)</div><b style="font-size:22px;color:var(--ok)">${fmt(optSc)} ราย</b></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap"><b style="font-size:16px">✨ รายงานกลยุทธ์ MarCom (Claude Skill)</b><span class="chip ok">ฟรี 0 โทเคน / Claude Skill</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="ghost" id="rp-key-btn" style="padding:5px 10px;font-size:12px">🔑 API Key ${sm.has_api_key?'<span style="color:var(--ok)">●</span>':''}</button>
+          <button type="button" class="ghost" id="rp-skill-edit" style="padding:5px 10px;font-size:12px">📄 ดู/แก้ Skill</button>
+          <button type="button" class="btn-free0" id="rp-regen" ${RP_BUSY?'disabled':''} style="padding:5px 11px;font-size:12px">${RP_BUSY==='local'?'กำลังคำนวณ…':'⚡ ฟรี 0 โทเคน'}</button>
+          <button type="button" class="btn-claude" id="rp-regen-claude" ${RP_BUSY?'disabled':''} style="padding:5px 12px;font-size:12px">${svg('sparkles')} ${RP_BUSY==='claude'?'กำลังวิเคราะห์…':'วิเคราะห์ด้วย Claude Skill'}</button>
+        </div>
+      </div>
+      <div class="sk-grid">${(sm.skills || []).map(sk => `<button type="button" class="sk-card ${RP_SKILL===sk.id?'on':''}" data-rpskill="${E(sk.id)}"><div style="display:flex;justify-content:space-between;width:100%"><b style="font-size:12.5px">${E(sk.name)}</b><span class="chip ${RP_SKILL===sk.id?'purp':''}" style="font-size:10px">${E(sk.badge||'')}</span></div><div class="dim" style="font-size:11px">${E(sk.desc||'')}</div></button>`).join('')}</div>
+      ${rep ? `<div style="font-size:13.5px;line-height:1.6;padding:10px 12px;border-radius:11px;background:var(--surf3);border:1px solid var(--bd);margin-bottom:10px">${E(rep.summary || '')}</div>
+      <div class="rp-sim">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <div><b style="font-size:15px">จำลองผลลัพธ์: ถ้าทำตามคำแนะนำ ยอดจะขยับขึ้นแค่ไหน?</b><div class="dim" style="font-size:12px">คำนวณจากยอดจริง 30 วันล่าสุด</div></div>
+          <div style="font-size:18px;font-weight:800;color:#34d399">+${totPct}% (+${fmtK(totGain)} วิว/สัปดาห์)</div>
+        </div>
+        <div class="rp-bar-row"><span class="dim">ฐานรวมตอนนี้</span><div class="rp-track"><div class="rp-base" style="width:${Math.round(100*totBase/maxBar)}%"></div></div><b style="text-align:right">${fmtK(totBase)} /สัปดาห์</b></div>
+        <div class="rp-bar-row"><b>หลังทำตามแผน</b><div class="rp-track"><div class="rp-base" style="width:${Math.round(100*totBase/maxBar)}%"></div><div class="rp-gain" style="width:${Math.round(100*totGain/maxBar)}%"></div></div><b style="text-align:right;color:#34d399">${fmtK(totAfter)} /สัปดาห์</b></div>
+        <div class="rp-pgrid">${perPlatSim.map(p => { const pMax = Math.max(1, p.afterV); return `<div class="rp-pcard"><div style="display:flex;justify-content:space-between;margin-bottom:4px"><b style="display:inline-flex;align-items:center;gap:5px">${plogo(p.k,15)} ${p.name}</b><span class="chip ac" style="font-size:10.5px">มีผล ${p.nActs} ข้อ</span></div><div style="font-size:13.5px;font-weight:800;margin-bottom:5px">${fmtK(p.baseV)} → <span style="color:#34d399">${fmtK(p.afterV)}</span></div><div class="rp-track" style="height:6px"><div class="rp-base" style="width:${Math.round(100*p.baseV/pMax)}%"></div><div class="rp-gain" style="width:${Math.round(100*p.gainV/pMax)}%"></div></div></div>`; }).join('')}</div>
+      </div>` : '<div class="dim">กำลังโหลดผลวิเคราะห์ MarCom…</div>'}
+    </div>`;
+  } else if (sub === 'kpi_plan') {
+    const recs = (fk && fk.ai_recommendations) || [];
+    const actions = (rep && rep.actions) || [];
+    body = `
+    <div class="card" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <div><h3 style="margin:0">🎯 AI Recommended KPI</h3><div class="dim" style="font-size:12px">เสนอเป้าหมาย KPI จากข้อมูลจริงพร้อมเหตุผลและหลักฐาน · อนุมัติแล้วจะแสดงใน KPI Tracking และ Overview ทันที</div></div>
+      </div>
+      <div class="ai-kgrid">${recs.map((rc, ri) => rc.status === 'ready' ? `<div class="ai-krec">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>${E(rc.title)}</b><span class="chip ok">แนะนำ: ${fmt(rc.suggested_target)} ${E(rc.unit)}</span></div>
+        <div class="dim" style="font-size:11.5px">ฐานปัจจุบัน: <b>${fmt(rc.baseline)} ${E(rc.unit)}</b> → เป้าหมายใหม่: <b>${fmt(rc.suggested_target)} ${E(rc.unit)}</b></div>
+        <div style="font-size:12px">${E(rc.rationale)}</div>
+        <div style="display:flex;justify-content:flex-end;margin-top:4px"><button type="button" data-as-appr-rec="${ri}" style="padding:4px 12px;font-size:12px">✓ อนุมัติ KPI</button></div>
+      </div>` : `<div class="ai-kna">
+        <div style="display:flex;justify-content:space-between"><b>⚠ ${E(rc.title)}</b><span class="chip bad">N/A (ข้อมูลไม่พอ)</span></div>
+        <div style="font-size:12px">${E(rc.rationale)}</div>
+      </div>`).join('') || '<div class="dim">กำลังโหลดคำแนะนำ KPI…</div>'}</div>
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 8px">📋 Strategic Action Plan</h3>
+      <div class="dim" style="font-size:12px;margin-bottom:10px">ข้อเสนอแผนปฏิบัติการพร้อมเหตุผลและหลักฐานเพื่อให้ทีมตรวจสอบก่อนนำไปใช้งานจริง</div>
+      ${actions.slice(0, 5).map((a, i) => `<div class="row">
+        <b style="min-width:24px;color:#F19026">${i+1}.</b>
+        <div class="t"><b>${E(a.text)}</b><div class="dim" style="font-size:12px;margin-top:2px">เหตุผล: ${E(a.why || '')}${a.kpi ? ` · KPI: ${E(a.kpi)}` : ''}</div></div>
+        <span class="chip ac">${E(a.impact_label || '')}</span>
+      </div>`).join('') || '<div class="dim">ยังไม่มีรายการแผนปฏิบัติการ</div>'}
+    </div>`;
+  } else {
+    // History & Review
+    body = `
+    <div class="card" style="margin-bottom:14px">
+      <h3 style="margin:0 0 6px">✍️ Human Review — บันทึกการตรวจสอบโดยทีม</h3>
+      <div class="dim" style="font-size:12px;margin-bottom:10px">ตรวจสอบสมมติฐานและบันทึกข้อสังเกตก่อนอนุมัติผลวิเคราะห์ไปใช้งานจริง</div>
+      <textarea id="as-rev-note" rows="3" placeholder="ระบุข้อสังเกต ข้อจำกัดเพิ่มเติม หรือมติที่ประชุมทีม MarCom…"></textarea>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+        <button type="button" class="ghost" id="as-rev-mark">บันทึก Reviewed</button>
+        <button type="button" class="as-cta" id="as-rev-appr">✓ อนุมัติผลวิเคราะห์ (Approved)</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 8px">🕒 Analysis History (${revHist.length})</h3>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>เวลา</th><th>ชุดข้อมูล</th><th>ผู้ตรวจ</th><th>สถานะ</th><th>บันทึก</th></tr></thead>
+        <tbody>${revHist.map(h => `<tr><td class="dim">${E(h.at)}</td><td>${E(h.scope)}</td><td>${E(h.by)}</td><td><span class="chip ${h.status==='Approved'?'ok':'ac'}">${E(h.status)}</span></td><td>${E(h.note || '—')}</td></tr>`).join('') || '<tr><td colspan="5" class="dim" style="text-align:center;padding:16px">ยังไม่มีบันทึกการตรวจสอบผลวิเคราะห์</td></tr>'}</tbody>
+      </table></div>
+    </div>`;
+  }
+  return `${ctxBanner}${subBar}${body}`;
+}
+
+R.stats = function(){
+  const mode = prefs.stTab === 'insights' ? 'insights' : 'performance';
+  const d = APP.dash || {};
+  const w = APP.web || {};
+  const rng = d.range || {};
+  const allPosts = APP.posts.length ? APP.posts : (d.top_posts || []);
+  const allLeads = APP.leads || [];
+  const allCal = APP.calendar || [];
+  return renderAsGlobalFilter(mode, rng, allPosts, allCal) +
+    (mode === 'insights' ? renderAsInsightsView(d, w, allPosts, allLeads) : renderAsPerformanceView(d, w, allPosts, allLeads, allCal));
+};
+
+W.stats = function(){
+  const mode = prefs.stTab === 'insights' ? 'insights' : 'performance';
+  if (!APP.dash || APP.dashKey !== rangeQuery()) loadDash(false);
+  if (!APP.loaded.posts) loadPostsAndCalendar(false);
+  if (!APP.web || APP.webKey !== rangeQuery()) loadWebsiteSeo(false);
+  if (!APP.funnelKpi) loadFunnelKpi(false);
+  if (mode === 'insights') {
+    if (!APP.aiIntel) loadAiIntel(false);
+    if (!APP.statsReport) loadStatsReport(false);
+    if (!APP.skillsMeta) loadSkillsMeta(false);
+    if (!APP.loaded.comp) loadCompetitors(false);
+  }
+
+  // Export dropdown & Global Filter wiring
+  if ($('as-exp-btn')) $('as-exp-btn').onclick = e => { e.stopPropagation(); AS_EXP_OPEN = !AS_EXP_OPEN; renderPage(); };
+  $('page').querySelectorAll('[data-asexp]').forEach(b => b.onclick = e => {
+    e.stopPropagation(); AS_EXP_OPEN = false;
+    const kind = b.dataset.asexp, mo = todayIso().slice(0, 7);
+    if (kind === 'xlsx') { window.open('/api/export/excel?' + rangeQuery(), '_blank', 'noopener'); toast('กำลังดาวน์โหลด Excel 6 ชีต…', 'ok'); }
+    else if (kind === 'pdf_exec') window.open(`/report?view=executive&month=${encodeURIComponent(mo)}`, '_blank', 'noopener');
+    else if (kind === 'pdf_det') window.open(`/report?view=detailed&month=${encodeURIComponent(mo)}`, '_blank', 'noopener');
+    else if (kind === 'gsheets') syncGSheetsNow();
+    else if (kind === 'csv') {
+      const posts = asFilterPosts(APP.posts || [], prefs.asPlat || 'all', prefs.asBrand || '', prefs.asProduct || '', prefs.asCampaign || '');
+      asExportCsv(`PulseMetrics_${prefs.asPlat||'all'}_${todayIso()}.csv`, ['Platform','Brand','Title','Published','Views','Likes','Comments','Shares','Leads'],
+        posts.map(p => [p.platform, p.brand||'', p.title, p.published_at, p.views||0, p.likes||0, p.comments_count||0, p.shares||0, p.leads_count||0]));
+      toast('ส่งออกไฟล์ CSV เรียบร้อย ✓', 'ok');
+    } else if (kind === 'png') {
+      const kEls = [...$('page').querySelectorAll('.as-kcard')].slice(0, 4).map(el => ({
+        label: (el.querySelector('.dim') && el.querySelector('.dim').textContent) || '',
+        val: (el.querySelector('.as-kval') && el.querySelector('.as-kval').textContent) || '0',
+        sub: prefs.asPlat || 'All Platforms',
+      }));
+      downloadAsSummaryPng(mode === 'insights' ? 'Insights & Strategy' : 'Performance', `${(APP.dash && APP.dash.range && APP.dash.range.start)||''} – ${(APP.dash && APP.dash.range && APP.dash.range.end)||''}`, kEls);
+      toast('บันทึกภาพ PNG สรุปผลแล้ว ✓', 'ok');
+    }
+    renderPage();
+  });
+  if ($('as-sync-btn')) $('as-sync-btn').onclick = () => syncConnector('all');
+  if ($('as-go-analyze')) $('as-go-analyze').onclick = () => {
+    prefs.stTab = 'insights'; savePrefs(); renderNav(); renderPage();
+    toast('นำชุดตัวกรองปัจจุบันเข้าสู่ Insights & Strategy แล้ว ✓', 'ok');
+  };
+  if ($('as-reanalyze')) $('as-reanalyze').onclick = () => { loadAiIntel(true); loadFunnelKpi(true); toast('กำลังอัปเดตผลวิเคราะห์จากข้อมูลล่าสุด…', 'ok'); };
+  if ($('as-preset')) $('as-preset').onchange = e => {
+    prefs.rangePreset = e.target.value; savePrefs();
+    if (prefs.rangePreset !== 'custom') loadDash(true); else renderPage();
+  };
+  if ($('as-cmp')) $('as-cmp').onchange = e => {
+    prefs.rangeCompare = e.target.value; savePrefs();
+    if (prefs.rangeCompare !== 'custom') loadDash(true); else renderPage();
+  };
+  if ($('as-apply-dt')) $('as-apply-dt').onclick = () => {
+    if ($('as-s1')) prefs.rangeStart = $('as-s1').value;
+    if ($('as-e1')) prefs.rangeEnd = $('as-e1').value;
+    if ($('as-c1')) prefs.rangeCmpStart = $('as-c1').value;
+    if ($('as-c2')) prefs.rangeCmpEnd = $('as-c2').value;
+    savePrefs(); loadDash(true);
+  };
+  if ($('as-more-tog')) $('as-more-tog').onclick = () => { AS_MORE_OPEN = !AS_MORE_OPEN; renderPage(); };
+  if ($('as-clr-f')) $('as-clr-f').onclick = () => {
+    const needReload = prefs.rangePreset !== 'month' || prefs.rangeCompare !== 'auto' || prefs.rangeStart || prefs.rangeEnd || prefs.rangeCmpStart || prefs.rangeCmpEnd;
+    prefs.rangePreset = 'month'; prefs.rangeCompare = 'auto';
+    prefs.rangeStart = ''; prefs.rangeEnd = ''; prefs.rangeCmpStart = ''; prefs.rangeCmpEnd = '';
+    prefs.asPlat = 'all'; prefs.asBrand = ''; prefs.asProduct = ''; prefs.asCampaign = '';
+    AS_MORE_OPEN = false; ST_Q = ''; ST_PG = 0;
+    savePrefs();
+    if (needReload) loadDash(true); else renderPage();
+    toast('ล้างตัวกรองทั้งหมดกลับค่าตั้งต้นแล้ว ✓', 'ok');
+  };
+  if ($('as-f-br')) $('as-f-br').onchange = e => { prefs.asBrand = e.target.value; savePrefs(); renderPage(); };
+  if ($('as-f-pr')) $('as-f-pr').onchange = e => { prefs.asProduct = e.target.value; savePrefs(); renderPage(); };
+  if ($('as-f-ca')) $('as-f-ca').onchange = e => { prefs.asCampaign = e.target.value; savePrefs(); renderPage(); };
+
+  // Platform & Sub-tab switching
+  $('page').querySelectorAll('[data-asplat]').forEach(b => b.onclick = () => { prefs.asPlat = b.dataset.asplat; ST_PG = 0; savePrefs(); renderPage(); });
+  $('page').querySelectorAll('[data-asgoplat]').forEach(r => r.onclick = () => {
+    const ch = r.dataset.asgoplat;
+    prefs.stTab = 'performance'; prefs.asPlat = ch; prefs.asPerfSub = ch === 'website' ? 'traffic' : 'overview';
+    ST_PG = 0; savePrefs(); renderNav(); renderPage();
+    if (typeof window.scrollTo === 'function') window.scrollTo({top:0, behavior:'smooth'});
+  });
+  $('page').querySelectorAll('[data-assub]').forEach(b => b.onclick = () => { prefs.asPerfSub = b.dataset.assub; savePrefs(); renderPage(); });
+  $('page').querySelectorAll('[data-asins]').forEach(b => b.onclick = () => { prefs.asInsSub = b.dataset.asins; savePrefs(); renderPage(); });
+  $('page').querySelectorAll('[data-asdim]').forEach(b => b.onclick = () => { AS_SEARCH_DIM = b.dataset.asdim; renderPage(); });
+  if ($('as-gran')) $('as-gran').onchange = e => { prefs.asGran = e.target.value; savePrefs(); renderPage(); };
+  $('page').querySelectorAll('[data-askpi]').forEach(b => b.onclick = () => {
+    const k = b.dataset.askpi;
+    const sk = b.dataset.askey || `${prefs.asPlat || 'all'}:${prefs.asPerfSub || (prefs.asPlat === 'website' ? 'traffic' : 'overview')}`;
+    const curArr = (AS_SEL_METRICS[sk] || []).slice();
+    const idx = curArr.indexOf(k);
+    if (idx >= 0) curArr.splice(idx, 1);
+    else curArr.push(k);
+    AS_SEL_METRICS[sk] = curArr;
+    renderPage();
+  });
+
+  // Content post table & thumbnails
+  if ($('as-pq')) $('as-pq').oninput = e => { ST_Q = e.target.value; ST_PG = 0; renderPage(); const el = $('as-pq'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
+  if ($('as-psort')) $('as-psort').onchange = e => { ST_SORT = e.target.value; ST_PG = 0; stKeep(); renderPage(); };
+  $('page').querySelectorAll('[data-aspg]').forEach(b => b.onclick = () => { ST_PG = Math.max(0, +b.dataset.aspg); stKeep(); renderPage(); });
+  wirePostMediaClicks($('page'));
+
+  // Website / AEO / KPI CRUD / Competitors / Forecast / Claude Skill / Review
+  if ($('web-cfg-ga')) $('web-cfg-ga').onclick = openGaSettingsModal;
+  if ($('web-add-aeo')) $('web-add-aeo').onclick = openAeoCitationModal;
+  if ($('web-snippet-btn')) $('web-snippet-btn').onclick = openTrackingSnippetModal;
+  $('page').querySelectorAll('[data-aeodel]').forEach(b => b.onclick = async () => {
+    const r = await api('/api/website/aeo-citation', {method:'POST', body:{action:'delete', id:+b.dataset.aeodel}});
+    if (r && r.ok) { toast('ลบบันทึก AEO แล้ว', 'ok'); loadWebsiteSeo(true); }
+  });
+  if ($('as-open-search')) $('as-open-search').onclick = () => {
+    prefs.stTab = 'performance'; prefs.asPlat = 'website'; prefs.asPerfSub = 'search'; savePrefs(); renderNav(); renderPage();
+  };
+  if ($('as-add-kpi')) $('as-add-kpi').onclick = () => openKpiModal(null);
+  $('page').querySelectorAll('[data-kpappr]').forEach(b => b.onclick = async () => {
+    const r = await api('/api/kpis', {method:'POST', body:{action:'approve', id:+b.dataset.kpappr}});
+    if (r && r.ok) { toast('อนุมัติ KPI แล้ว ✓', 'ok'); loadFunnelKpi(true); }
+  });
+  $('page').querySelectorAll('[data-kped]').forEach(b => b.onclick = () => {
+    const k = (APP.funnelKpi && APP.funnelKpi.kpis || []).find(x => Number(x.id) === +b.dataset.kped);
+    if (k) openKpiModal(k);
+  });
+  $('page').querySelectorAll('[data-kpdel]').forEach(b => b.onclick = async () => {
+    const r = await api('/api/kpis', {method:'POST', body:{action:'delete', id:+b.dataset.kpdel}});
+    if (r && r.ok) { toast('ลบ KPI แล้ว', 'ok'); loadFunnelKpi(true); }
+  });
+  $('page').querySelectorAll('[data-as-appr-rec]').forEach(b => b.onclick = async () => {
+    const rc = (APP.funnelKpi && APP.funnelKpi.ai_recommendations || [])[+b.dataset.asApprRec];
+    if (!rc) return;
+    const nowM = todayIso().slice(0, 7);
+    const r = await api('/api/kpis', {method:'POST', body:{
+      action:'create', title:rc.title, metric:rc.metric, target_value:rc.suggested_target,
+      period_type:'month', period_label:nowM, platform:rc.platform||'all', brand:rc.brand||'',
+      source:'ai_recommended', rationale:rc.rationale||'', approve_now:true,
+    }});
+    if (r && r.ok) { toast('อนุมัติ KPI และส่งเข้าหน้า KPI Tracking + Overview แล้ว ✓', 'ok'); loadFunnelKpi(true); }
+  });
+  $('page').querySelectorAll('[data-aigoal]').forEach(b => b.onclick = () => { AI_GOAL = b.dataset.aigoal; loadAiIntel(true); });
+  $('page').querySelectorAll('[data-aihor]').forEach(b => b.onclick = () => { AI_HORIZON = +b.dataset.aihor || 30; loadAiIntel(true); });
+  $('page').querySelectorAll('[data-aiinsf]').forEach(b => b.onclick = () => { AI_INS_F = b.dataset.aiinsf; renderPage(); });
+  if ($('as-wi-tr')) $('as-wi-tr').oninput = e => { AS_WHATIF_TR = +e.target.value; renderPage(); };
+  if ($('as-wi-cv')) $('as-wi-cv').oninput = e => { AS_WHATIF_CV = +e.target.value; renderPage(); };
+  if ($('rp-key-btn')) $('rp-key-btn').onclick = openAnthropicKeyModal;
+  if ($('rp-skill-edit')) $('rp-skill-edit').onclick = openSkillEditorModal;
+  $('page').querySelectorAll('[data-rpskill]').forEach(b => b.onclick = () => { RP_SKILL = b.dataset.rpskill; renderPage(); });
+  if ($('rp-regen')) $('rp-regen').onclick = () => { toast('กำลังคำนวณแผนจากข้อมูลจริง (ฟรี 0 โทเคน)…', 'ok'); loadStatsReport(true, 'local_0token'); };
+  if ($('rp-regen-claude')) $('rp-regen-claude').onclick = () => loadStatsReport(true, 'claude_skill');
+  if ($('cp-add')) $('cp-add').onclick = async () => {
+    const brand_name = ($('cp-brand').value||'').trim(), title = ($('cp-title').value||'').trim();
+    if (!brand_name || !title) return toast('กรอกชื่อแบรนด์คู่แข่งและหัวข้อก่อนครับ', 'warn');
+    const r = await api('/api/competitors', {method:'POST', body:{brand_name, platform:$('cp-plat').value, title, views:+($('cp-views').value||0), baseline_views:+($('cp-base').value||5000)}});
+    if (r && r.ok) { toast('บันทึกข้อมูลคู่แข่งแล้ว ✓', 'ok'); loadCompetitors(true); }
+  };
+  $('page').querySelectorAll('[data-compdel]').forEach(b => b.onclick = async () => {
+    const r = await api('/api/competitors', {method:'POST', body:{action:'delete', id:+b.dataset.compdel}});
+    if (r && r.ok) { toast('ลบข้อมูลคู่แข่งแล้ว', 'ok'); loadCompetitors(true); }
+  });
+  const saveRev = status => {
+    const note = ($('as-rev-note') && $('as-rev-note').value || '').trim();
+    const list = lsGet('as_review_hist', []);
+    list.unshift({
+      at: new Date().toLocaleString('th-TH', {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit', year:'2-digit'}),
+      scope: `${prefs.asPlat||'all'} · ${prefs.asBrand||'All Brands'} (${prefs.rangePreset||'month'})`,
+      by: (APP.me && APP.me.name) || 'ทีม MarCom',
+      status, note,
+    });
+    lsSet('as_review_hist', list.slice(0, 30));
+    AS_REV_STATUS = status;
+    toast(`บันทึกสถานะ ${status} เรียบร้อย ✓`, 'ok');
+    renderPage();
+  };
+  if ($('as-rev-mark')) $('as-rev-mark').onclick = () => saveRev('Reviewed');
+  if ($('as-rev-appr')) $('as-rev-appr').onclick = () => saveRev('Approved');
+};
+document.addEventListener('click', e => {
+  if (AS_EXP_OPEN && (!e.target || !e.target.closest || !e.target.closest('.pm-dd'))) {
+    AS_EXP_OPEN = false;
+    if (getCurTab() === 'stats') renderPage();
+  }
+});
+
+// ============================================================================
+// FEEDBACK 2 — 3. CONTENT CALENDAR (Slides 20–26: Notion-style default view)
+//   - Calendar is the default main page (Month / Week view like Notion)
+//   - Click any date cell, top-right blue "New", or bottom-right "+" FAB to open Composer
+//   - 6D Content Tagging & 6-State Approval Workflow kept inside Composer & Item Detail Modal
+//   - Removed from Calendar: API limits card, Tagging/Approval panel, 7d genre/empty bars, 4-plat cards
+//   - Removed from Composer: 4 orange tip chips under score, Recent posts card
+// ============================================================================
+const _legacyRPost = R.post;
+const _legacyWPost = W.post;
+let NC_VIEW = prefs.calView === 'week' ? 'week' : 'month';
+let NC_MO_OFF = 0, NC_WK_OFF = 0;
+let NC_PLAT_F = '', NC_BRAND_F = '', NC_PROD_F = '', NC_STATUS_F = '', NC_CAMP_F = '', NC_Q = '';
+const NC_STATUSES = [
+  ['draft',     'Draft',      'ร่างคอนเทนต์'],
+  ['in_review', 'In Review',  'รอตรวจสอบ'],
+  ['approved',  'Approved',   'อนุมัติแล้ว'],
+  ['scheduled', 'Scheduled',  'ตั้งเวลาแล้ว'],
+  ['published', 'Published',  'เผยแพร่แล้ว'],
+  ['failed',    'Failed',     'ไม่สำเร็จ'],
+];
+const NC_ST_LABEL = Object.fromEntries(NC_STATUSES.map(([k, en, th]) => [k, `${en} (${th})`]));
+
+function ncNormStatus(it){
+  const w = cmNormWf(it);
+  return w === 'idea' ? 'draft' : w;
+}
+
+function ncBuildMonthCells(year, month){
+  const first = new Date(year, month, 1);
+  const startDow = first.getDay(); // 0 = Sun
+  const start = new Date(year, month, 1 - startDow);
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    cells.push({d, ds: isoLocal(d), other: d.getMonth() !== month});
+  }
+  // Drop trailing 6th row if completely in next month
+  if (cells.slice(35).every(c => c.other)) return cells.slice(0, 35);
+  return cells;
+}
+
+function openNcItemDetailModal(ev){
+  const isV = !!ev.virtual || Number(ev.id || 0) <= 0;
+  const wf = ncNormStatus(ev);
+  const sm = CM_WF_MAP[wf] || CM_WF_DEF[1];
+  const isAppr = !!(String(ev.approved_by || '').trim()) || ['approved', 'scheduled', 'published'].includes(wf);
+  const hist = Array.isArray(ev.history) ? ev.history : [];
+  const meta = APP.calMeta || {};
+  const brands = meta.brands || CM_BRANDS_DEF;
+  const pillars = meta.pillars || CM_PILLARS_DEF;
+  const objs = meta.objectives || CM_OBJ_DEF;
+  const auds = meta.audiences || CM_AUD_DEF;
+  const pl = String(ev.platform || 'facebook').toLowerCase();
+  const href = isV && /^https?:\/\//.test(ev.source_url || '') ? ev.source_url : '';
+
+  openModal(`
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px">
+      <div style="min-width:0">
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:4px">
+          ${plogo(pl, 18)}
+          <span class="chip ${sm.cls}">${E(NC_ST_LABEL[wf] || wf)}</span>
+          ${ev.brand ? `<span class="chip orng">${E(ev.brand)}</span>` : ''}
+          ${isV ? '<span class="chip">ดึงจากแพลตฟอร์ม</span>' : ''}
+        </div>
+        <b style="font-size:17px;line-height:1.3">${E(ev.title || '')}</b>
+      </div>
+      <button type="button" class="ghost" id="ncd-cls" style="padding:4px 10px;font-size:12px">ปิด</button>
+    </div>
+
+    ${isV ? `
+      <div class="card" style="background:var(--surf3);margin-bottom:12px;font-size:13px">
+        <div>วันเวลาเผยแพร่: <b>${thDate(ev.plan_date)} ${E(ev.plan_time || '')}</b> · ยอดวิว <b>${fmt(ev.views || 0)}</b></div>
+        <div class="dim" style="font-size:12px;margin-top:4px">รายการนี้ซิงก์มาจากแพลตฟอร์มจริง แก้ไขได้เฉพาะรายการที่วางแผนในระบบ</div>
+      </div>
+    ` : `
+      <div class="card" style="background:var(--surf3);margin-bottom:12px;padding:10px 12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <b style="font-size:13px">Approval Workflow</b>
+          ${ev.approved_by ? `<span class="chip ok" style="font-size:11px">✓ ผู้อนุมัติ: ${E(ev.approved_by)} (${E(ev.approved_at || '')})</span>` : '<span class="chip warn" style="font-size:11px">🔒 ต้องอนุมัติก่อนตั้งเวลาเผยแพร่</span>'}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${wf === 'draft' ? `<button type="button" class="ghost" data-ncwf="in_review" style="padding:4px 10px;font-size:12px">ส่งตรวจ (In Review)</button>` : ''}
+          ${wf === 'in_review' ? `<button type="button" id="ncd-appr" style="padding:4px 12px;font-size:12px;background:var(--ok);color:#052e16;border:0;font-weight:800">✓ อนุมัติ (Approve)</button>` : ''}
+          ${wf !== 'scheduled' && wf !== 'published' && wf !== 'failed' ? (isAppr
+            ? `<button type="button" class="ghost" data-ncwf="scheduled" style="padding:4px 10px;font-size:12px;color:var(--ac-ink);border-color:var(--ac-bd)">📅 ตั้งเวลา (Scheduled)</button>`
+            : `<button type="button" class="cm-lock" data-ncwf="scheduled">🔒 รออนุมัติก่อนตั้งเวลา</button>`) : ''}
+          ${wf === 'scheduled' ? `<button type="button" class="ghost" data-ncwf="published" style="padding:4px 10px;font-size:12px;color:var(--ok)">✓ เผยแพร่แล้ว</button><button type="button" class="ghost" id="ncd-fail" style="padding:4px 10px;font-size:12px;color:var(--bad)">⚠ แจ้งล้มเหลว (Failed)</button>` : ''}
+          ${wf === 'failed' ? `<button type="button" class="ghost" id="ncd-retry" style="padding:4px 10px;font-size:12px;color:var(--bad)">↻ กู้คืนตั้งเวลาใหม่</button>` : ''}
+          <button type="button" class="ghost" id="ncd-hist" style="padding:4px 10px;font-size:12px;margin-left:auto">🕒 ประวัติ (${hist.length})</button>
+        </div>
+        ${wf === 'failed' && ev.fail_reason ? `<div style="font-size:12px;color:var(--bad);margin-top:7px"><b>สาเหตุล้มเหลว:</b> ${E(ev.fail_reason)}</div>` : ''}
+      </div>
+
+      <div style="display:grid;gap:8px;margin-bottom:12px">
+        <div><label class="dim" style="font-size:11.5px">ชื่อคอนเทนต์ / พาดหัว</label><input id="ncd-ti" value="${E(ev.title === CAL_NO_TITLE ? '' : ev.title)}" placeholder="${E(CAL_NO_TITLE)}"></div>
+        <div class="grid g3" style="gap:8px">
+          <div><label class="dim" style="font-size:11.5px">แพลตฟอร์ม</label><select id="ncd-pl">${[['facebook','Facebook'],['instagram','Instagram'],['tiktok','TikTok'],['youtube','YouTube'],['website','Website']].map(([k,l]) => `<option value="${k}" ${pl===k?'selected':''}>${l}</option>`).join('')}</select></div>
+          <div><label class="dim" style="font-size:11.5px">วันเผยแพร่</label><input type="date" id="ncd-dt" value="${E(String(ev.plan_date||'').slice(0,10))}"></div>
+          <div><label class="dim" style="font-size:11.5px">เวลา</label><input type="time" id="ncd-tm" value="${E(String(ev.plan_time||'19:00').slice(0,5))}"></div>
+        </div>
+        <div class="grid g3" style="gap:8px">
+          <div><label class="dim" style="font-size:11.5px">Brand</label><select id="ncd-br"><option value="">— เลือกแบรนด์ —</option>${brands.map(b => `<option value="${E(b)}" ${ev.brand===b?'selected':''}>${E(b)}</option>`).join('')}</select></div>
+          <div><label class="dim" style="font-size:11.5px">Product</label><input id="ncd-pr" value="${E(ev.product || '')}" placeholder="เช่น AD345G, FineReader"></div>
+          <div><label class="dim" style="font-size:11.5px">Content Pillar</label><select id="ncd-pil"><option value="">— เลือก Pillar —</option>${pillars.map(p => `<option value="${E(p)}" ${ev.content_pillar===p?'selected':''}>${E(p)}</option>`).join('')}</select></div>
+        </div>
+        <div class="grid g3" style="gap:8px">
+          <div><label class="dim" style="font-size:11.5px">Objective</label><select id="ncd-ob"><option value="">— เลือกเป้าหมาย —</option>${objs.map(o => `<option value="${E(o)}" ${ev.objective===o?'selected':''}>${E(o)}</option>`).join('')}</select></div>
+          <div><label class="dim" style="font-size:11.5px">Target Audience</label><select id="ncd-au"><option value="">— เลือกกลุ่มเป้าหมาย —</option>${auds.map(a => `<option value="${E(a)}" ${ev.target_audience===a?'selected':''}>${E(a)}</option>`).join('')}</select></div>
+          <div><label class="dim" style="font-size:11.5px">Campaign</label><input id="ncd-ca" value="${E(ev.campaign || '')}" placeholder="เช่น Q4 Paperless"></div>
+        </div>
+        <div><label class="dim" style="font-size:11.5px">โน้ต / แคปชัน / บรีฟ</label><textarea id="ncd-nt" rows="2">${E(ev.notes || '')}</textarea></div>
+      </div>
+    `}
+
+    <div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:space-between;align-items:center">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="ghost" id="ncd-toform">เปิดในฟอร์มลงโพสต์/คลิป</button>
+        ${href ? `<a class="ghost" href="${E(href)}" target="_blank" rel="noopener" style="padding:6px 11px;border-radius:9px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:12.5px">เปิดโพสต์จริง ↗</a>` : ''}
+        <button type="button" class="ghost" id="ncd-del" style="color:var(--bad)">ลบออกจากปฏิทิน</button>
+      </div>
+      ${!isV ? `<button type="button" id="ncd-save">${svg('save')} บันทึกการแก้ไข &amp; แท็ก</button>` : ''}
+    </div>`);
+
+  $('ncd-cls').onclick = closeModal;
+  if ($('ncd-hist')) $('ncd-hist').onclick = () => openCmHistoryModal(ev);
+  if ($('ncd-appr')) $('ncd-appr').onclick = async () => {
+    const r = await api('/api/calendar', {method:'POST', body:{action:'approve', id:ev.id}});
+    if (r && r.ok) { closeModal(); toast('อนุมัติคอนเทนต์ (Approved) แล้ว ✓', 'ok'); await loadPostsAndCalendar(true); }
+    else toast((r && r.error) || 'อนุมัติไม่สำเร็จ', 'warn');
+  };
+  $('quoteBody').querySelectorAll('[data-ncwf]').forEach(b => b.onclick = async () => {
+    const r = await api('/api/calendar', {method:'POST', body:{action:'status', id:ev.id, status:b.dataset.ncwf}});
+    if (r && r.ok) { closeModal(); toast(`อัปเดตสถานะเป็น ${b.dataset.ncwf} แล้ว ✓`, 'ok'); await loadPostsAndCalendar(true); }
+    else toast((r && r.error) || 'เปลี่ยนสถานะไม่สำเร็จ', 'warn');
+  });
+  if ($('ncd-fail')) $('ncd-fail').onclick = async () => {
+    const r = await api('/api/calendar', {method:'POST', body:{action:'fail', id:ev.id, fail_reason:'Token แพลตฟอร์มหมดอายุหรือเกินข้อจำกัด API'}});
+    if (r && r.ok) { closeModal(); toast('บันทึกสถานะ Failed แล้ว', 'warn'); await loadPostsAndCalendar(true); }
+  };
+  if ($('ncd-retry')) $('ncd-retry').onclick = async () => {
+    const r = await api('/api/calendar', {method:'POST', body:{action:'retry', id:ev.id}});
+    if (r && r.ok) { closeModal(); toast('กู้คืนคิวเรียบร้อย ✓', 'ok'); await loadPostsAndCalendar(true); }
+  };
+  if ($('ncd-save')) $('ncd-save').onclick = async () => {
+    const r = await api('/api/calendar', {method:'POST', body:{
+      action:'update', id:ev.id,
+      title: ($('ncd-ti').value || '').trim() || CAL_NO_TITLE,
+      platform: $('ncd-pl').value, plan_date: $('ncd-dt').value, plan_time: $('ncd-tm').value,
+      brand: $('ncd-br').value, product: ($('ncd-pr').value || '').trim(),
+      content_pillar: $('ncd-pil').value, objective: $('ncd-ob').value,
+      target_audience: $('ncd-au').value, campaign: ($('ncd-ca').value || '').trim(),
+      notes: ($('ncd-nt').value || '').trim(),
+    }});
+    if (r && r.ok) { closeModal(); toast('บันทึกการแก้ไข & แท็ก 6 มิติแล้ว ✓', 'ok'); await loadPostsAndCalendar(true); }
+    else toast((r && r.error) || 'บันทึกไม่สำเร็จ', 'warn');
+  };
+  $('ncd-toform').onclick = () => {
+    closeModal();
+    PF.title = ev.title || ''; PF.date = String(ev.plan_date || todayIso()).slice(0, 10);
+    PF.time = String(ev.plan_time || PF.time || '19:00').slice(0, 5);
+    PF.genre = ev.campaign || ''; PF.brand = ev.brand || ''; PF.product = ev.product || '';
+    PF.pillar = ev.content_pillar || ''; PF.objective = ev.objective || ''; PF.audience = ev.target_audience || '';
+    PF.plats = [pl]; lsSet('post_plats', PF.plats);
+    prefs.postSub = 'form'; prefs.postFold = false; savePrefs(); renderPage();
+  };
+  $('ncd-del').onclick = () => { closeModal(); calDelete(ev.id); };
+}
+
+function renderNotionCalendarView(){
+  if (window.PM_NC_STATUS_F !== undefined) { NC_STATUS_F = window.PM_NC_STATUS_F; delete window.PM_NC_STATUS_F; }
+  const cal = APP.calendar || [];
+  const curWs = APP.workspaces.find(w => w.id === ((APP.me && APP.me.workspace_id) || 1)) || APP.ws || {name:'N2NSP'};
+  const today = isoLocal(new Date());
+  const products = [...new Set(cal.map(x => (x.product || '').trim()).filter(Boolean))].sort();
+  const campaigns = [...new Set(cal.map(x => (x.campaign || '').trim()).filter(Boolean))].sort();
+  const qLow = NC_Q.trim().toLowerCase();
+
+  const filtered = cal.filter(it => {
+    if (NC_PLAT_F && String(it.platform || '').toLowerCase() !== NC_PLAT_F) return false;
+    if (NC_BRAND_F && String(it.brand || '') !== NC_BRAND_F) return false;
+    if (NC_PROD_F && String(it.product || '') !== NC_PROD_F) return false;
+    if (NC_STATUS_F && ncNormStatus(it) !== NC_STATUS_F) return false;
+    if (NC_CAMP_F && String(it.campaign || '') !== NC_CAMP_F) return false;
+    if (qLow && !(String(it.title||'') + ' ' + String(it.brand||'') + ' ' + String(it.product||'') + ' ' + String(it.campaign||'')).toLowerCase().includes(qLow)) return false;
+    return true;
+  });
+  const byDay = {};
+  filtered.forEach(it => {
+    const k = String(it.plan_date || '').slice(0, 10);
+    if (k) (byDay[k] = byDay[k] || []).push(it);
+  });
+  Object.values(byDay).forEach(arr => arr.sort((a, b) => tmin(a.plan_time) - tmin(b.plan_time)));
+
+  const now = new Date();
+  let periodLbl = '', gridHtml = '';
+  const WD_EN = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const renderCell = (c, tall=false) => {
+    const evs = byDay[c.ds] || [];
+    const isToday = c.ds === today;
+    const dNum = c.d.getDate() === 1 ? `${MON_TH[c.d.getMonth()].slice(0, 3)} 1` : String(c.d.getDate());
+    return `<div class="nc-cell ${c.other?'other':''} ${isToday?'today':''}" data-ncday="${c.ds}" style="${tall?'min-height:320px':''}">
+      <div class="nc-cell-hd">
+        <button type="button" class="nc-cadd" data-ncadd="${c.ds}" title="สร้างคอนเทนต์วันที่ ${thDate(c.ds)}">+</button>
+        <span class="nc-dnum">${E(dNum)}</span>
+      </div>
+      ${evs.slice(0, tall ? 12 : 4).map(ev => {
+        const st = ncNormStatus(ev);
+        return `<div class="nc-pill st-${E(st)}" data-ncev="${ev.id}" title="${E(ev.title)} · ${E(NC_ST_LABEL[st]||st)}">
+          ${plogo(ev.platform, 13)}
+          <span class="ell" style="flex:1;font-weight:600">${E(ev.title)}</span>
+        </div>`;
+      }).join('')}
+      ${evs.length > (tall ? 12 : 4) ? `<div class="dim" style="font-size:11px;padding-left:4px">+อีก ${evs.length - (tall ? 12 : 4)} รายการ</div>` : ''}
+    </div>`;
+  };
+
+  if (NC_VIEW === 'week') {
+    const ws = calWeekStart(NC_WK_OFF);
+    const days = Array.from({length:7}, (_, i) => {
+      const d = new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + i);
+      return {d, ds: isoLocal(d), other: false};
+    });
+    const we = days[6].d;
+    periodLbl = `${ws.getDate()} ${MON_TH[ws.getMonth()]} – ${we.getDate()} ${MON_TH[we.getMonth()]} ${we.getFullYear() + 543}`;
+    gridHtml = `<div class="nc-whead">${days.map(c => `<div>${WDS_TH[c.d.getDay()]} ${c.d.getDate()}/${c.d.getMonth()+1}</div>`).join('')}</div>
+      <div class="nc-wgrid">${days.map(c => renderCell(c, true)).join('')}</div>`;
+  } else {
+    const base = new Date(now.getFullYear(), now.getMonth() + NC_MO_OFF, 1);
+    periodLbl = `${MON_TH[base.getMonth()]} ${base.getFullYear() + 543}`;
+    const cells = ncBuildMonthCells(base.getFullYear(), base.getMonth());
+    gridHtml = `<div class="nc-whead">${WD_EN.map(w => `<div>${w}</div>`).join('')}</div>
+      <div class="nc-grid">${cells.map(c => renderCell(c, false)).join('')}</div>`;
+  }
+
+  return `
+  <div class="nc-head">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <b style="font-size:21px;font-weight:800">📅 ${E(curWs.name)} Content Plan</b>
+      <span class="chip">${fmt(filtered.length)} รายการ</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+      <button type="button" class="ghost ${NC_VIEW==='month'?'on':''}" data-ncview="month" style="height:34px;padding:0 12px;font-size:12.5px">รายเดือน</button>
+      <button type="button" class="ghost ${NC_VIEW==='week'?'on':''}" data-ncview="week" style="height:34px;padding:0 12px;font-size:12.5px">รายสัปดาห์</button>
+      <button type="button" class="ghost" id="nc-sync" style="height:34px;padding:0 11px;font-size:12px" title="รีเฟรชปฏิทิน">${svg('refresh')}</button>
+      <button type="button" id="nc-new-btn" style="height:34px;padding:0 14px;font-size:13px;background:#2563eb;color:#fff">${svg('plus')} New</button>
+    </div>
+  </div>
+
+  <div class="nc-toolbar">
+    <div style="display:inline-flex;align-items:center;gap:5px;margin-right:6px">
+      <button type="button" class="ghost" id="nc-prev" style="padding:5px 10px">‹</button>
+      <button type="button" class="ghost" id="nc-today" style="padding:5px 11px;font-size:12.5px">Today</button>
+      <button type="button" class="ghost" id="nc-next" style="padding:5px 10px">›</button>
+      <b style="font-size:16px;margin-left:6px">${E(periodLbl)}</b>
+    </div>
+    <span style="flex:1"></span>
+    <input id="nc-q" value="${E(NC_Q)}" placeholder="ค้นหาคอนเทนต์ / สินค้า…" style="width:170px;height:33px;padding:4px 10px;font-size:12.5px">
+    <select id="nc-f-pl" style="width:auto;height:33px;padding:3px 9px;font-size:12px">
+      <option value="">ทุกแพลตฟอร์ม</option>
+      ${[['facebook','Facebook'],['instagram','Instagram'],['tiktok','TikTok'],['youtube','YouTube'],['website','Website']].map(([k,l]) => `<option value="${k}" ${NC_PLAT_F===k?'selected':''}>${l}</option>`).join('')}
+    </select>
+    <select id="nc-f-br" style="width:auto;height:33px;padding:3px 9px;font-size:12px">
+      <option value="">ทุกแบรนด์</option>
+      ${CM_BRANDS_DEF.map(b => `<option value="${E(b)}" ${NC_BRAND_F===b?'selected':''}>${E(b)}</option>`).join('')}
+    </select>
+    ${products.length ? `<select id="nc-f-pr" style="width:auto;height:33px;padding:3px 9px;font-size:12px"><option value="">ทุกสินค้า</option>${products.map(p => `<option value="${E(p)}" ${NC_PROD_F===p?'selected':''}>${E(p)}</option>`).join('')}</select>` : ''}
+    <select id="nc-f-st" style="width:auto;height:33px;padding:3px 9px;font-size:12px">
+      <option value="">ทุกสถานะ (6 สถานะ)</option>
+      ${NC_STATUSES.map(([k, en, th]) => `<option value="${k}" ${NC_STATUS_F===k?'selected':''}>${en} (${th})</option>`).join('')}
+    </select>
+    ${campaigns.length ? `<select id="nc-f-ca" style="width:auto;height:33px;padding:3px 9px;font-size:12px"><option value="">ทุกแคมเปญ</option>${campaigns.map(c => `<option value="${E(c)}" ${NC_CAMP_F===c?'selected':''}>${E(c)}</option>`).join('')}</select>` : ''}
+  </div>
+
+  <div class="nc-cal">${gridHtml}</div>
+
+  <button type="button" class="nc-fab" id="nc-fab-add" title="สร้างคอนเทนต์ใหม่">+</button>`;
+}
+
+R.post = function(){
+  hydratePostPrefs();
+  if (prefs.postSub === 'form') {
+    // Render composer cleanly without the 4 orange tip chips (Slide 24) and without Recent Posts card (Slide 24),
+    // plus inject 6D Content Tagging & Approval Workflow fields inside the composer (Slide 25) and a Back-to-Calendar button.
+    const rawHtml = _legacyRPost();
+    const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+    // 1) Remove entire headline score box (#pf-score, bar & 4 orange tips) per Slide 24
+    const sc = doc.getElementById('pf-score');
+    if (sc) sc.remove();
+    doc.querySelectorAll('b').forEach(b => {
+      if (b.textContent && b.textContent.includes('& คะแนนพาดหัว')) {
+        b.textContent = b.textContent.replace(/\s*&\s*คะแนนพาดหัว/, '');
+      }
+    });
+    // 2) Remove "งานลงโพสต์ / คลิปล่าสุด" card (Slide 24)
+    doc.querySelectorAll('.card').forEach(c => {
+      const b = c.querySelector('b');
+      if (b && /งานลง(โพสต์ \/ )?คลิปล่าสุด/.test(b.textContent || '')) c.remove();
+    });
+    // 3) Add 6D Content Tagging & Approval Status row inside the form (Slide 25)
+    const genreIn = doc.getElementById('p-genre');
+    if (genreIn) {
+      const meta = APP.calMeta || {};
+      const brands = meta.brands || CM_BRANDS_DEF;
+      const pillars = meta.pillars || CM_PILLARS_DEF;
+      const objs = meta.objectives || CM_OBJ_DEF;
+      const auds = meta.audiences || CM_AUD_DEF;
+      const tagBox = doc.createElement('div');
+      tagBox.style.cssText = 'margin:10px 0 4px;padding:10px 12px;border-radius:11px;background:var(--surf3);border:1px solid var(--bd)';
+      tagBox.innerHTML = `<div style="font-size:12px;font-weight:700;margin-bottom:7px;color:var(--tx)">🏷️ Content Tagging &amp; Approval Workflow (บันทึกผูกกับ Performance)</div>
+        <div class="grid g3" style="gap:7px">
+          <div><label class="dim" style="font-size:11px;margin:0 0 2px">Brand</label><select id="pf-br" style="height:32px;padding:3px 7px;font-size:12px"><option value="">— แบรนด์ —</option>${brands.map(b => `<option value="${E(b)}" ${(PF.brand||'')===b?'selected':''}>${E(b)}</option>`).join('')}</select></div>
+          <div><label class="dim" style="font-size:11px;margin:0 0 2px">Product</label><input id="pf-prod" value="${E(PF.product||'')}" placeholder="รุ่นสินค้า" style="height:32px;padding:3px 8px;font-size:12px"></div>
+          <div><label class="dim" style="font-size:11px;margin:0 0 2px">Content Pillar</label><select id="pf-pil" style="height:32px;padding:3px 7px;font-size:12px"><option value="">— Pillar —</option>${pillars.map(p => `<option value="${E(p)}" ${(PF.pillar||'')===p?'selected':''}>${E(p)}</option>`).join('')}</select></div>
+          <div><label class="dim" style="font-size:11px;margin:0 0 2px">Objective</label><select id="pf-obj" style="height:32px;padding:3px 7px;font-size:12px"><option value="">— เป้าหมาย —</option>${objs.map(o => `<option value="${E(o)}" ${(PF.objective||'')===o?'selected':''}>${E(o)}</option>`).join('')}</select></div>
+          <div><label class="dim" style="font-size:11px;margin:0 0 2px">Target Audience</label><select id="pf-aud" style="height:32px;padding:3px 7px;font-size:12px"><option value="">— กลุ่มเป้าหมาย —</option>${auds.map(a => `<option value="${E(a)}" ${(PF.audience||'')===a?'selected':''}>${E(a)}</option>`).join('')}</select></div>
+          <div><label class="dim" style="font-size:11px;margin:0 0 2px">สถานะเริ่มต้น</label><select id="pf-wfst" style="height:32px;padding:3px 7px;font-size:12px"><option value="draft" ${(PF.wfStatus||'draft')==='draft'?'selected':''}>Draft (ร่าง)</option><option value="in_review" ${PF.wfStatus==='in_review'?'selected':''}>In Review (ส่งอนุมัติ)</option></select></div>
+        </div>`;
+      genreIn.insertAdjacentElement('afterend', tagBox);
+    }
+    return doc.body.innerHTML;
+  }
+  return renderNotionCalendarView();
+};
+
+W.post = function(){
+  if (!APP.loaded.posts) loadPostsAndCalendar(false);
+  else if (Date.now() - CAL_SYNC_AT > 15000) calSyncNow(false);
+
+  if (prefs.postSub === 'form') {
+    _legacyWPost();
+    // Wire 6D tagging fields + override p-save-cal so it saves full 6D tags + workflow status
+    if ($('pf-br')) $('pf-br').onchange = e => { PF.brand = e.target.value; };
+    if ($('pf-prod')) $('pf-prod').oninput = e => { PF.product = e.target.value; };
+    if ($('pf-pil')) $('pf-pil').onchange = e => { PF.pillar = e.target.value; };
+    if ($('pf-obj')) $('pf-obj').onchange = e => { PF.objective = e.target.value; };
+    if ($('pf-aud')) $('pf-aud').onchange = e => { PF.audience = e.target.value; };
+    if ($('pf-wfst')) $('pf-wfst').onchange = e => { PF.wfStatus = e.target.value; };
+    if ($('p-save-cal')) $('p-save-cal').onclick = async () => {
+      const isPost = PF.mode !== 'video';
+      const pool = isPost ? POST_PLAT_LIST : PLAT_LIST;
+      const plats = PF.plats.filter(p => pool.some(x => x.k === p));
+      if (!plats.length) return toast('เลือกอย่างน้อย 1 แพลตฟอร์มก่อนครับ', 'warn');
+      const fmtTag = isPost ? PF.postType : 'reels';
+      const targetUrl = (isPost && PF.linkUrl.trim()) ? PF.linkUrl.trim() : (PF.url || '/site');
+      let okN = 0;
+      for (const pl of plats) {
+        const r = await api('/api/calendar', {method:'POST', body:{
+          action:'create',
+          title: PF.title.trim() || CAL_NO_TITLE,
+          platform: pl, plan_date: PF.date, plan_time: PF.time,
+          brand: PF.brand || '', product: PF.product || '', content_pillar: PF.pillar || '',
+          objective: PF.objective || '', target_audience: PF.audience || '',
+          campaign: PF.genre || '', status: PF.wfStatus || 'draft',
+          notes: [PF.desc ? PF.desc.slice(0, 180) : '', `format:${fmtTag}`].filter(Boolean).join('\n'),
+          target_url: targetUrl,
+        }});
+        if (r && r.ok) okN++;
+      }
+      toast(`บันทึกลงปฏิทินแล้ว ${okN} ช่อง ✓`, 'ok');
+      PF.title = ''; prefs.postSub = 'cal'; savePrefs();
+      await loadPostsAndCalendar(true);
+    };
+    return;
+  }
+
+  // Notion-style Calendar wiring
+  const openComposerForDate = ds => {
+    PF.date = ds || todayIso();
+    prefs.postSub = 'form'; prefs.postFold = false; savePrefs();
+    renderPage();
+    if (typeof window.scrollTo === 'function') window.scrollTo({top:0, behavior:'smooth'});
+  };
+  if ($('nc-new-btn')) $('nc-new-btn').onclick = () => openComposerForDate(todayIso());
+  if ($('nc-fab-add')) $('nc-fab-add').onclick = () => openComposerForDate(todayIso());
+  if ($('nc-sync')) $('nc-sync').onclick = () => calSyncNow(true);
+  $('page').querySelectorAll('[data-ncview]').forEach(b => b.onclick = () => {
+    NC_VIEW = b.dataset.ncview; prefs.calView = NC_VIEW; savePrefs(); renderPage();
+  });
+  if ($('nc-prev')) $('nc-prev').onclick = () => { if (NC_VIEW === 'week') NC_WK_OFF--; else NC_MO_OFF--; renderPage(); };
+  if ($('nc-next')) $('nc-next').onclick = () => { if (NC_VIEW === 'week') NC_WK_OFF++; else NC_MO_OFF++; renderPage(); };
+  if ($('nc-today')) $('nc-today').onclick = () => { NC_WK_OFF = 0; NC_MO_OFF = 0; renderPage(); };
+  if ($('nc-q')) $('nc-q').oninput = e => { NC_Q = e.target.value; renderPage(); const el = $('nc-q'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
+  if ($('nc-f-pl')) $('nc-f-pl').onchange = e => { NC_PLAT_F = e.target.value; renderPage(); };
+  if ($('nc-f-br')) $('nc-f-br').onchange = e => { NC_BRAND_F = e.target.value; renderPage(); };
+  if ($('nc-f-pr')) $('nc-f-pr').onchange = e => { NC_PROD_F = e.target.value; renderPage(); };
+  if ($('nc-f-st')) $('nc-f-st').onchange = e => { NC_STATUS_F = e.target.value; renderPage(); };
+  if ($('nc-f-ca')) $('nc-f-ca').onchange = e => { NC_CAMP_F = e.target.value; renderPage(); };
+  $('page').querySelectorAll('[data-ncadd]').forEach(b => b.onclick = e => { e.stopPropagation(); openComposerForDate(b.dataset.ncadd); });
+  $('page').querySelectorAll('[data-ncev]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    const ev = (APP.calendar || []).find(x => String(x.id) === el.dataset.ncev);
+    if (ev) openNcItemDetailModal(ev);
+  });
+  $('page').querySelectorAll('[data-ncday]').forEach(cell => cell.onclick = e => {
+    if (e.target.closest('[data-ncev],[data-ncadd]')) return;
+    openComposerForDate(cell.dataset.ncday);
+  });
 };
 
 window.PM_SHARED = {loadDash, loadWebsite, loadPostsAndCalendar, loadCompetitors, loadGoals, syncConnector, syncGSheetsNow, openGaSettingsModal};

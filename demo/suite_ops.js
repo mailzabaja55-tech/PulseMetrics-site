@@ -104,6 +104,7 @@ async function loadComments(force=false){
     const [rc, rqr] = await Promise.all([api('/api/comments' + q), api('/api/quick-replies')]);
     if (rc && rc.ok) {
       APP.comments = rc.comments || [];
+      APP.commentSummary = rc.summary || APP.commentSummary;
       if (rc.sla_minutes) APP.inboxSla = Number(rc.sla_minutes);
     }
     if (rqr && rqr.ok) APP.quickReplies = rqr.replies || [];
@@ -729,6 +730,13 @@ async function ibMeta(id, patch){
       sla_overdue: UI_CLOSED.has(r.work_status) || r.work_status === 'waiting_customer' ? false : c.sla_overdue,
     });
   }
+  const cmAll = APP.comments || [];
+  APP.commentSummary = Object.assign(APP.commentSummary || {}, {
+    total: cmAll.length,
+    open: cmAll.filter(x => !UI_CLOSED.has(uiWsOf(x, true))).length,
+    unread: cmAll.filter(x => uiIsUnread(x, true)).length,
+    overdue: cmAll.filter(x => x.sla_overdue && !UI_CLOSED.has(uiWsOf(x, true)) && uiWsOf(x, true) !== 'waiting_customer').length,
+  });
   renderNav(); renderPage(); return true;
 }
 function dmWsKey(k){ return 'pm_ws' + ((APP.me && APP.me.workspace_id) || 1) + '_' + k; }
@@ -803,8 +811,11 @@ async function dmMeta(id, patch){
     });
   }
   if (APP.leadSummary) {
-    APP.leadSummary.open = (APP.leads || []).filter(x => !UI_CLOSED.has(uiWsOf(x, false))).length;
-    APP.leadSummary.unread = (APP.leads || []).filter(x => uiIsUnread(x, false)).length;
+    const allL = APP.leads || [];
+    APP.leadSummary.open = allL.filter(x => !UI_CLOSED.has(uiWsOf(x, false))).length;
+    APP.leadSummary.unread = allL.filter(x => uiIsUnread(x, false)).length;
+    APP.leadSummary.overdue = allL.filter(x => x.sla_overdue && !UI_CLOSED.has(uiWsOf(x, false)) && uiWsOf(x, false) !== 'waiting_customer').length;
+    APP.leadSummary.new = allL.filter(x => uiWsOf(x, false) === 'new').length;
   }
   renderNav(); renderPage(); return true;
 }
@@ -1010,17 +1021,20 @@ R.dm = function(){
   const quicks = dmLsGet('dm_quicks', DM_QUICK_DEFAULT);
   const rc = dmLsGet('ratecard', RC_DEFAULT);
   const stLbl = {new:'ทักใหม่', talking:'กำลังคุย', quoted:'เสนอราคาแล้ว', won:'ปิดงานแล้ว', lost:'ไม่ปิด'};
-  const openCnt = leads.filter(l => !UI_CLOSED.has(uiWsOf(l, false))).length;
-  const unreadCnt = leads.filter(l => uiIsUnread(l, false)).length;
-  const workCnt = leads.filter(isWorkLead).length;
-  const dealLeads = leads.filter(l => isWorkLead(l) || Number(l.deal_value || 0) > 0 || l.stage === 'quoted' || l.stage === 'won');
-  window.PM_SUB_STATE = Object.assign(window.PM_SUB_STATE || {}, {dmF: DM_F, dmWorkCnt: workCnt, dmDealsCnt: dealLeads.length});
-  const slaList = leads.filter(l => l.sla_overdue);
   const byPlat = {}, byWs = {};
   leads.forEach(l => {
     const p = (l.channel||'facebook').toLowerCase(); byPlat[p] = (byPlat[p]||0) + 1;
+  });
+  const scopedLeads = DM_P ? leads.filter(l => String(l.channel||'').toLowerCase() === DM_P) : leads;
+  scopedLeads.forEach(l => {
     const w = uiWsOf(l, false); byWs[w] = (byWs[w]||0) + 1;
   });
+  const openCnt = scopedLeads.filter(l => !UI_CLOSED.has(uiWsOf(l, false))).length;
+  const unreadCnt = scopedLeads.filter(l => uiIsUnread(l, false)).length;
+  const workCnt = scopedLeads.filter(isWorkLead).length;
+  const dealLeads = scopedLeads.filter(l => isWorkLead(l) || Number(l.deal_value || 0) > 0 || l.stage === 'quoted' || l.stage === 'won');
+  window.PM_SUB_STATE = Object.assign(window.PM_SUB_STATE || {}, {dmF: DM_F, dmWorkCnt: workCnt, dmDealsCnt: dealLeads.length});
+  const slaList = scopedLeads.filter(l => l.sla_overdue && !UI_CLOSED.has(uiWsOf(l, false)) && uiWsOf(l, false) !== 'waiting_customer');
 
   const q = (APP.dmQ || '').trim().toLowerCase();
   const rows = leads.filter(l => {
@@ -1047,7 +1061,7 @@ R.dm = function(){
   const dmPlatLbl = DM_P ? (dmPlatMap[DM_P] || DM_P) : 'ทุกช่อง';
   const dmPlatCnt = DM_P ? (byPlat[DM_P] || 0) : leads.length;
   const dmStLbl = DM_F === 'open' ? `งานค้าง (Open) (${openCnt})`
-    : DM_F === 'all' ? `ทั้งหมด (${leads.length})`
+    : DM_F === 'all' ? `ทั้งหมด (${scopedLeads.length})`
     : UI_STATUS_MAP[DM_F] ? `${UI_STATUS_MAP[DM_F].en} (${byWs[DM_F]||0})`
     : ({work:'ติดต่องาน', followup:'ต้องติดตาม', deals:'ดีลลูกค้าองค์กร'}[DM_F] || `งานค้าง (${openCnt})`);
   const dmCatLbl = DM_CAT ? (UI_CAT_MAP[DM_CAT] || DM_CAT) : 'หมวดความต้องการ';
@@ -1067,7 +1081,7 @@ R.dm = function(){
       <button type="button" class="pm-dd-btn ${DM_DD==='st'?'open':''} ${DM_F!=='all'?'has-f':''}" data-dmdd="st"><span class="pm-dd-lbl">${E(dmStLbl)}</span>${DM_IC_CHEV}</button>
       ${DM_DD==='st' ? `<div class="pm-dd-menu">
         <button type="button" class="pm-dd-it ${DM_F==='open'?'on':''}" data-dmf="open">งานค้างทั้งหมด (Open) <span class="bd">${openCnt}</span></button>
-        <button type="button" class="pm-dd-it ${DM_F==='all'?'on':''}" data-dmf="all">ทั้งหมด <span class="bd">${leads.length}</span></button>
+        <button type="button" class="pm-dd-it ${DM_F==='all'?'on':''}" data-dmf="all">ทั้งหมด <span class="bd">${scopedLeads.length}</span></button>
         <div class="pm-dd-sep"></div>
         ${UI_STATUSES.map(s => `<button type="button" class="pm-dd-it ${DM_F===s.id?'on':''}" data-dmf="${s.id}">${E(s.en)} (${E(s.th)}) <span class="bd">${byWs[s.id]||0}</span></button>`).join('')}
       </div>` : ''}
@@ -1749,6 +1763,9 @@ R.inbox = function(){
   all.forEach(c => {
     const a = (c.author||'').trim(); if (a && a !== 'ผู้ชม') authorCnt[a] = (authorCnt[a]||0) + 1;
     const p = String(c.platform||'').toLowerCase(); if (p) byPlat[p] = (byPlat[p]||0) + 1;
+  });
+  const scopedCmts = IB_P ? all.filter(c => String(c.platform||'').toLowerCase() === IB_P) : all;
+  scopedCmts.forEach(c => {
     const w = uiWsOf(c, true); byWs[w] = (byWs[w]||0) + 1;
   });
   const fans = Object.entries(authorCnt).map(([name, count]) => {
@@ -1757,9 +1774,9 @@ R.inbox = function(){
     return {name, count, avatar: av, plats:[...new Set(items.map(x=>x.platform))], last:(items[0]&&items[0].created_at)||'', items};
   }).sort((a,b) => b.count - a.count);
 
-  const slaList = all.filter(c => c.sla_overdue);
-  const openCnt = all.filter(c => !UI_CLOSED.has(uiWsOf(c, true))).length;
-  const unreadCnt = all.filter(c => uiIsUnread(c, true)).length;
+  const slaList = scopedCmts.filter(c => c.sla_overdue && !UI_CLOSED.has(uiWsOf(c, true)) && uiWsOf(c, true) !== 'waiting_customer');
+  const openCnt = scopedCmts.filter(c => !UI_CLOSED.has(uiWsOf(c, true))).length;
+  const unreadCnt = scopedCmts.filter(c => uiIsUnread(c, true)).length;
   const qLow = IB_SEARCH.trim().toLowerCase();
   const rows = all.filter(c => {
     const ws = uiWsOf(c, true);
@@ -1785,8 +1802,8 @@ R.inbox = function(){
   const ibViewLbl = IB_VIEW === 'miner' ? `ขุดไอเดีย (${mined.length})`
     : IB_VIEW === 'viplb' ? `VIP (${fans.length})`
     : IB_F === 'open' ? `งานค้าง (Open) (${openCnt})`
-    : IB_F === 'all' ? `ทั้งหมด (${all.length})`
-    : IB_F === 'done' ? `ปิดแล้ว (${all.length - openCnt})`
+    : IB_F === 'all' ? `ทั้งหมด (${scopedCmts.length})`
+    : IB_F === 'done' ? `ปิดแล้ว (${scopedCmts.length - openCnt})`
     : UI_STATUS_MAP[IB_F] ? `${UI_STATUS_MAP[IB_F].en} (${byWs[IB_F]||0})`
     : `งานค้าง (${openCnt})`;
   const ibPlatMap = {tiktok:'TikTok', instagram:'Instagram', facebook:'Facebook', youtube:'YouTube'};
@@ -1809,7 +1826,7 @@ R.inbox = function(){
       <button type="button" class="pm-dd-btn ${IB_DD==='view'?'open':''} ${(IB_VIEW!=='list'||IB_F!=='all')?'has-f':''}" data-ibdd="view"><span class="pm-dd-lbl">${E(ibViewLbl)}</span>${DM_IC_CHEV}</button>
       ${IB_DD==='view' ? `<div class="pm-dd-menu">
         <button type="button" class="pm-dd-it ${IB_VIEW==='list'&&IB_F==='open'?'on':''}" data-ibf="open">งานค้างทั้งหมด (Open) <span class="bd">${openCnt}</span></button>
-        <button type="button" class="pm-dd-it ${IB_VIEW==='list'&&IB_F==='all'?'on':''}" data-ibf="all">ทั้งหมด <span class="bd">${all.length}</span></button>
+        <button type="button" class="pm-dd-it ${IB_VIEW==='list'&&IB_F==='all'?'on':''}" data-ibf="all">ทั้งหมด <span class="bd">${scopedCmts.length}</span></button>
         <div class="pm-dd-sep"></div>
         ${UI_STATUSES.map(s => `<button type="button" class="pm-dd-it ${IB_VIEW==='list'&&IB_F===s.id?'on':''}" data-ibf="${s.id}">${E(s.en)} (${E(s.th)}) <span class="bd">${byWs[s.id]||0}</span></button>`).join('')}
       </div>` : ''}

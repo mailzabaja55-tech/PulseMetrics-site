@@ -33,7 +33,7 @@
       nextId: 500,
       settings: {
         brand_name: 'PulseMetrics',
-        brand_tagline: 'MKT & Lead Intelligence',
+        brand_tagline: 'N2NSP / MarCom',
         brand_logo_text: 'PM',
         brand_accent: '#2563eb',
         contact_email: (window.PM_SITE_CONFIG && window.PM_SITE_CONFIG.email) || 'mailzabaja55@gmail.com',
@@ -771,15 +771,30 @@
         saveDB(); return jsonResp({ ok: true, id });
       }
       const q = (u.searchParams.get('q') || '').toLowerCase(), sf = u.searchParams.get('stage') || '', cf = u.searchParams.get('channel') || '';
-      let rows = DB.leads.map(l => {
+      const _closedSt = new Set(['resolved', 'no_reply', 'spam']);
+      const enrichLead = l => {
         const p = DB.posts.find(x => x.id === l.post_id);
-        return { ...l, post_title: p ? p.title : '', post_url: p ? p.source_url : '', notes_count: (DB.leadNotes[l.id] || []).length, sla_overdue: l.stage === 'new' };
-      });
+        const ws = l.work_status || (l.resolved || l.stage === 'won' || l.stage === 'lost' ? 'resolved' : (l.stage === 'talking' || l.stage === 'quoted' ? 'in_progress' : 'new'));
+        const isClosed = _closedSt.has(ws) || !!l.resolved;
+        const isRead = l.unread_count !== undefined ? (Number(l.unread_count) > 0 ? 0 : 1) : (isClosed || ws !== 'new' ? 1 : 0);
+        return { ...l, work_status: ws, is_closed: isClosed, is_read: isRead, post_title: p ? p.title : '', post_url: p ? p.source_url : '', notes_count: (DB.leadNotes[l.id] || []).length, sla_overdue: !isClosed && ws === 'new' };
+      };
+      const allEnriched = DB.leads.map(enrichLead);
+      let rows = allEnriched;
       if (sf) rows = rows.filter(r => r.stage === sf);
       if (cf) rows = rows.filter(r => r.channel === cf);
       if (q) rows = rows.filter(r => `${r.customer_name} ${r.contact} ${r.message} ${r.assignee}`.toLowerCase().includes(q));
+      const bySt = {};
+      allEnriched.forEach(r => { bySt[r.work_status] = (bySt[r.work_status] || 0) + 1; });
+      const openCnt = allEnriched.filter(r => !r.is_closed).length;
+      const unreadCnt = allEnriched.filter(r => !r.is_closed && !r.is_read).length;
+      const overdueCnt = allEnriched.filter(r => r.sla_overdue).length;
+      const waitCnt = Number(bySt.waiting_customer || 0);
       const summary = {
         total: DB.leads.length, filtered: rows.length,
+        open: openCnt, unread: unreadCnt, overdue: overdueCnt, waiting_customer: waitCnt,
+        action_needed: Math.max(0, openCnt - waitCnt),
+        by_status: bySt,
         new: DB.leads.filter(r => r.stage === 'new').length,
         talking: DB.leads.filter(r => r.stage === 'talking' || r.stage === 'quoted').length,
         won: DB.leads.filter(r => r.stage === 'won').length,
@@ -820,12 +835,27 @@
         return jsonResp({ ok: true });
       }
       const intF = u.searchParams.get('intent') || '';
-      const rows = DB.comments.filter(c => !intF || c.intent === intF).map(c => {
+      const allC = DB.comments.map(c => {
         const p = DB.posts.find(x => x.id === c.post_id);
         const ws = c.work_status || (c.replied ? 'resolved' : 'new');
-        return { ...c, work_status: ws, is_closed: ['resolved', 'no_reply', 'spam'].includes(ws), is_read: c.is_read !== undefined ? c.is_read : (c.replied ? 1 : 0), post_title: p ? p.title : '', post_code: p ? p.tracking_code : '' };
+        const isClosed = ['resolved', 'no_reply', 'spam'].includes(ws);
+        const isRead = c.is_read !== undefined ? c.is_read : (c.replied ? 1 : 0);
+        return { ...c, work_status: ws, is_closed: isClosed, is_read: isRead, sla_overdue: !isClosed && ws === 'new', post_title: p ? p.title : '', post_code: p ? p.tracking_code : '' };
       });
-      return jsonResp({ ok: true, comments: rows, sla_minutes: DB.inboxSla || 120 });
+      const rows = allC.filter(c => !intF || c.intent === intF);
+      const cBySt = {};
+      allC.forEach(c => { cBySt[c.work_status] = (cBySt[c.work_status] || 0) + 1; });
+      const cOpen = allC.filter(c => !c.is_closed).length;
+      const cWait = Number(cBySt.waiting_customer || 0);
+      const cSummary = {
+        total: allC.length, open: cOpen,
+        unread: allC.filter(c => !c.is_closed && !c.is_read).length,
+        overdue: allC.filter(c => c.sla_overdue).length,
+        waiting_customer: cWait,
+        action_needed: Math.max(0, cOpen - cWait),
+        by_status: cBySt,
+      };
+      return jsonResp({ ok: true, comments: rows, summary: cSummary, sla_minutes: DB.inboxSla || 120 });
     }
     if (path === '/api/comments/convert-lead') {
       const cm = DB.comments.find(x => x.id === Number(body.comment_id));
