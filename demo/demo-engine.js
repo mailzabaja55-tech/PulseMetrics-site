@@ -955,7 +955,15 @@
       };
       if (method === 'POST') {
         const act = body.action || 'create';
-        if (act === 'delete') DB.calendar = DB.calendar.filter(x => x.id !== Number(body.id));
+        if (act === 'delete') {
+          const delId = Number(body.id);
+          if (delId < 0) {
+            DB.hiddenPostIds = DB.hiddenPostIds || [];
+            if (!DB.hiddenPostIds.includes(-delId)) DB.hiddenPostIds.push(-delId);
+          } else {
+            DB.calendar = DB.calendar.filter(x => x.id !== delId);
+          }
+        }
         else if (act === 'delete_day') DB.calendar = DB.calendar.filter(x => String(x.plan_date || '').slice(0, 10) !== String(body.plan_date || '').slice(0, 10));
         else if (act === 'approve') {
           const it = DB.calendar.find(x => x.id === Number(body.id));
@@ -983,12 +991,57 @@
           if (it) { it.plan_date = body.plan_date; if (body.plan_time) it.plan_time = body.plan_time; if (body.title) it.title = body.title; }
         } else {
           const code = body.tracking_code || ('pm-' + (++DB.nextId));
-          DB.calendar.unshift({ id: ++DB.nextId, plan_date: body.plan_date || addD(1), plan_time: body.plan_time || '10:30', platform: body.platform || 'facebook', title: body.title || 'คอนเทนต์ใหม่', brand: body.brand || '', product: body.product || '', pillar: body.pillar || '', objective: body.objective || '', audience: body.audience || '', campaign: body.campaign || 'แคมเปญ', assignee: body.assignee || curUser().name, due_date: body.due_date || body.plan_date || addD(1), tracking_code: code, target_url: body.target_url || '../', status: body.status || 'draft', notes: body.notes || '', history: [{ at: nowStr(), by: curUser().name, action: 'สร้างแผนคอนเทนต์ใหม่' }] });
+          DB.calendar.unshift({ id: ++DB.nextId, plan_date: body.plan_date || addD(1), plan_time: body.plan_time || '10:30', platform: body.platform || 'facebook', title: body.title || 'คอนเทนต์ใหม่', brand: body.brand || '', product: body.product || '', content_pillar: body.content_pillar || body.pillar || '', pillar: body.pillar || body.content_pillar || '', objective: body.objective || '', target_audience: body.target_audience || body.audience || '', audience: body.audience || body.target_audience || '', campaign: body.campaign || 'แคมเปญ', assignee: body.assignee || curUser().name, due_date: body.due_date || body.plan_date || addD(1), tracking_code: code, target_url: body.target_url || '../', status: body.status || 'draft', notes: body.notes || '', history: [{ at: nowStr(), by: curUser().name, action: 'สร้างแผนคอนเทนต์ใหม่' }] });
           saveDB(); return jsonResp({ ok: true, tracking_url: '/go/' + code });
         }
         saveDB(); return jsonResp({ ok: true });
       }
-      return jsonResp({ ok: true, items: DB.calendar, meta: calMeta });
+      // Merge DB.calendar + all DB.posts (mirroring app.py _calendar_with_posts) so every published/scheduled post appears on the calendar
+      const normKey = t => String(t || '').toLowerCase().replace(/[^a-z0-9\u0E00-\u0E7F]+/g, '');
+      const dayDiff = (a, b) => {
+        const ta = Date.parse(String(a || '').slice(0, 10)), tb = Date.parse(String(b || '').slice(0, 10));
+        return (isNaN(ta) || isNaN(tb)) ? 99 : Math.abs(Math.round((ta - tb) / 86400000));
+      };
+      const hiddenSet = new Set(DB.hiddenPostIds || []);
+      const nowCmp = nowStr();
+      const calOut = (DB.calendar || []).map(x => ({ ...x }));
+      const byPlat = {};
+      calOut.forEach(it => {
+        const pl = String(it.platform || '').toLowerCase();
+        (byPlat[pl] = byPlat[pl] || []).push(it);
+      });
+      (DB.posts || []).forEach(p => {
+        const pid = Number(p.id || 0);
+        if (pid > 0 && hiddenSet.has(pid)) return;
+        const plat = String(p.platform || '').toLowerCase();
+        const pa = String(p.published_at || '').trim();
+        if (!plat || pa.length < 10) return;
+        const rawTitle = String(p.title || '').trim();
+        const key = normKey(rawTitle);
+        let hit = null;
+        if (key) {
+          for (const it of (byPlat[plat] || [])) {
+            const k2 = normKey(it.title);
+            if (k2 && dayDiff(pa, it.plan_date) <= 1 && (k2 === key || (Math.min(k2.length, key.length) >= 8 && k2.slice(0, 16) === key.slice(0, 16)))) {
+              hit = it; break;
+            }
+          }
+        }
+        if (hit) return;
+        const past = pa.slice(0, 16).replace('T', ' ') <= nowCmp;
+        calOut.push({
+          id: -pid, workspace_id: DB.workspace_id, plan_date: pa.slice(0, 10),
+          plan_time: (pa.length >= 16 ? pa.slice(11, 16) : '') || '00:00',
+          platform: plat, title: rawTitle || '(ไม่มีชื่อโพสต์)',
+          brand: p.brand || '', product: p.product || '', content_pillar: p.content_pillar || p.pillar || '',
+          objective: p.objective || '', target_audience: p.target_audience || p.audience || '', campaign: p.campaign || '',
+          tracking_code: p.tracking_code || '', target_url: p.source_url || '',
+          status: past ? 'published' : 'scheduled', notes: '', virtual: true,
+          source_url: p.source_url || '', views: Number(p.views || 0),
+        });
+      });
+      calOut.sort((a, b) => String(a.plan_date || '').localeCompare(String(b.plan_date || '')) || String(a.plan_time || '').localeCompare(String(b.plan_time || '')));
+      return jsonResp({ ok: true, items: calOut, meta: calMeta });
     }
     if (path === '/api/evergreen') {
       return jsonResp({ ok: true, posts: DB.posts.map(p => ({ ...p, age_days: 38, repost_tip: 'รีโพสต์ซ้ำได้เลย (>30 วัน)' })) });

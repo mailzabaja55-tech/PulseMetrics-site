@@ -6772,6 +6772,43 @@ function openNcItemDetailModal(ev){
   $('ncd-del').onclick = () => { closeModal(); calDelete(ev.id); };
 }
 
+function openNcDayModal(ds, evs){
+  openModal(`
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
+      <div>
+        <b style="font-size:17px">📅 ${thDate(ds)}</b>
+        <span class="chip" style="margin-left:6px">${fmt(evs.length)} รายการ</span>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button type="button" id="ncdm-add" style="padding:5px 11px;font-size:12px;background:#2563eb;color:#fff">${svg('plus')} เพิ่มคอนเทนต์วันนี้</button>
+        <button type="button" class="ghost" id="ncdm-cls" style="padding:5px 10px;font-size:12px">ปิด</button>
+      </div>
+    </div>
+    <div style="display:grid;gap:6px;max-height:62vh;overflow-y:auto">
+      ${evs.map(ev => {
+        const st = ncNormStatus(ev);
+        const sm = CM_WF_MAP[st] || CM_WF_DEF[1];
+        return `<div class="row" data-ncdm-ev="${ev.id}" style="cursor:pointer;padding:8px 10px;border-radius:10px;border:1px solid var(--bd);background:var(--surf3)">
+          ${plogo(ev.platform, 18)}
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:700;font-size:13.5px" class="ell">${E(ev.title || '(ไม่มีชื่อโพสต์)')}</div>
+            <div class="dim" style="font-size:11.5px">${E(ev.plan_time || '00:00')}${ev.views ? ` · ${fmt(ev.views)} วิว` : ''}${ev.brand ? ` · ${E(ev.brand)}` : ''}</div>
+          </div>
+          <span class="chip ${sm.cls}" style="font-size:11px">${E(NC_ST_LABEL[st] || st)}</span>
+        </div>`;
+      }).join('')}
+    </div>`);
+  $('ncdm-cls').onclick = closeModal;
+  $('ncdm-add').onclick = () => {
+    closeModal();
+    PF.date = ds; prefs.postSub = 'form'; prefs.postFold = false; savePrefs(); renderPage();
+  };
+  $('quoteBody').querySelectorAll('[data-ncdm-ev]').forEach(row => row.onclick = () => {
+    const ev = evs.find(x => String(x.id) === row.dataset.ncdmEv);
+    if (ev) openNcItemDetailModal(ev);
+  });
+}
+
 function renderNotionCalendarView(){
   if (window.PM_NC_STATUS_F !== undefined) { NC_STATUS_F = window.PM_NC_STATUS_F; delete window.PM_NC_STATUS_F; }
   const cal = APP.calendar || [];
@@ -6798,25 +6835,26 @@ function renderNotionCalendarView(){
   Object.values(byDay).forEach(arr => arr.sort((a, b) => tmin(a.plan_time) - tmin(b.plan_time)));
 
   const now = new Date();
-  let periodLbl = '', gridHtml = '';
+  let periodLbl = '', gridHtml = '', periodCount = 0;
   const WD_EN = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   const renderCell = (c, tall=false) => {
     const evs = byDay[c.ds] || [];
     const isToday = c.ds === today;
     const dNum = c.d.getDate() === 1 ? `${MON_TH[c.d.getMonth()].slice(0, 3)} 1` : String(c.d.getDate());
+    const maxShow = tall ? 12 : 4;
     return `<div class="nc-cell ${c.other?'other':''} ${isToday?'today':''}" data-ncday="${c.ds}" style="${tall?'min-height:320px':''}">
       <div class="nc-cell-hd">
         <button type="button" class="nc-cadd" data-ncadd="${c.ds}" title="สร้างคอนเทนต์วันที่ ${thDate(c.ds)}">+</button>
-        <span class="nc-dnum">${E(dNum)}</span>
+        <span class="nc-dnum" ${evs.length ? `data-ncmore="${c.ds}" title="ดูทั้งหมด ${evs.length} รายการในวันนี้" style="cursor:pointer"` : ''}>${E(dNum)}</span>
       </div>
-      ${evs.slice(0, tall ? 12 : 4).map(ev => {
+      ${evs.slice(0, maxShow).map(ev => {
         const st = ncNormStatus(ev);
         return `<div class="nc-pill st-${E(st)}" data-ncev="${ev.id}" title="${E(ev.title)} · ${E(NC_ST_LABEL[st]||st)}">
           ${plogo(ev.platform, 13)}
           <span class="ell" style="flex:1;font-weight:600">${E(ev.title)}</span>
         </div>`;
       }).join('')}
-      ${evs.length > (tall ? 12 : 4) ? `<div class="dim" style="font-size:11px;padding-left:4px">+อีก ${evs.length - (tall ? 12 : 4)} รายการ</div>` : ''}
+      ${evs.length > maxShow ? `<button type="button" class="ghost" data-ncmore="${c.ds}" style="padding:2px 6px;font-size:11px;justify-content:flex-start;border-style:dashed;color:var(--ac-ink)">+ดูอีก ${evs.length - maxShow} รายการ (รวม ${evs.length})</button>` : ''}
     </div>`;
   };
 
@@ -6826,6 +6864,7 @@ function renderNotionCalendarView(){
       const d = new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + i);
       return {d, ds: isoLocal(d), other: false};
     });
+    periodCount = days.reduce((s, c) => s + ((byDay[c.ds] || []).length), 0);
     const we = days[6].d;
     periodLbl = `${ws.getDate()} ${MON_TH[ws.getMonth()]} – ${we.getDate()} ${MON_TH[we.getMonth()]} ${we.getFullYear() + 543}`;
     gridHtml = `<div class="nc-whead">${days.map(c => `<div>${WDS_TH[c.d.getDay()]} ${c.d.getDate()}/${c.d.getMonth()+1}</div>`).join('')}</div>
@@ -6834,6 +6873,7 @@ function renderNotionCalendarView(){
     const base = new Date(now.getFullYear(), now.getMonth() + NC_MO_OFF, 1);
     periodLbl = `${MON_TH[base.getMonth()]} ${base.getFullYear() + 543}`;
     const cells = ncBuildMonthCells(base.getFullYear(), base.getMonth());
+    periodCount = cells.filter(c => !c.other).reduce((s, c) => s + ((byDay[c.ds] || []).length), 0);
     gridHtml = `<div class="nc-whead">${WD_EN.map(w => `<div>${w}</div>`).join('')}</div>
       <div class="nc-grid">${cells.map(c => renderCell(c, false)).join('')}</div>`;
   }
@@ -6842,7 +6882,8 @@ function renderNotionCalendarView(){
   <div class="nc-head">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <b style="font-size:21px;font-weight:800">📅 ${E(curWs.name)} Content Plan</b>
-      <span class="chip">${fmt(filtered.length)} รายการ</span>
+      <span class="chip ac">${NC_VIEW==='week'?'สัปดาห์นี้':'เดือนนี้'} ${fmt(periodCount)} รายการ</span>
+      <span class="chip">ทั้งหมด ${fmt(filtered.length)} รายการ</span>
     </div>
     <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
       <button type="button" class="ghost ${NC_VIEW==='month'?'on':''}" data-ncview="month" style="height:34px;padding:0 12px;font-size:12.5px">รายเดือน</button>
@@ -6992,6 +7033,22 @@ W.post = function(){
   if ($('nc-f-st')) $('nc-f-st').onchange = e => { NC_STATUS_F = e.target.value; renderPage(); };
   if ($('nc-f-ca')) $('nc-f-ca').onchange = e => { NC_CAMP_F = e.target.value; renderPage(); };
   $('page').querySelectorAll('[data-ncadd]').forEach(b => b.onclick = e => { e.stopPropagation(); openComposerForDate(b.dataset.ncadd); });
+  $('page').querySelectorAll('[data-ncmore]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    const ds = el.dataset.ncmore;
+    const qLow = NC_Q.trim().toLowerCase();
+    const evs = (APP.calendar || []).filter(it => {
+      if (String(it.plan_date || '').slice(0, 10) !== ds) return false;
+      if (NC_PLAT_F && String(it.platform || '').toLowerCase() !== NC_PLAT_F) return false;
+      if (NC_BRAND_F && String(it.brand || '') !== NC_BRAND_F) return false;
+      if (NC_PROD_F && String(it.product || '') !== NC_PROD_F) return false;
+      if (NC_STATUS_F && ncNormStatus(it) !== NC_STATUS_F) return false;
+      if (NC_CAMP_F && String(it.campaign || '') !== NC_CAMP_F) return false;
+      if (qLow && !(String(it.title||'') + ' ' + String(it.brand||'') + ' ' + String(it.product||'') + ' ' + String(it.campaign||'')).toLowerCase().includes(qLow)) return false;
+      return true;
+    }).sort((a, b) => tmin(a.plan_time) - tmin(b.plan_time));
+    if (evs.length) openNcDayModal(ds, evs);
+  });
   $('page').querySelectorAll('[data-ncev]').forEach(el => el.onclick = e => {
     e.stopPropagation();
     const ev = (APP.calendar || []).find(x => String(x.id) === el.dataset.ncev);
