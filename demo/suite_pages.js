@@ -277,7 +277,7 @@ async function calDelete(id){
   if (!(r && r.ok)) return toast('ลบไม่สำเร็จ: ' + ((r && r.error) || 'เซิร์ฟเวอร์ไม่ตอบ — ลองปิดแล้วเปิดแอปใหม่'), 'bad');
   await loadPostsAndCalendar(true);
   if ((APP.calendar || []).some(x => x.id === id)) toast('สั่งลบแล้วแต่รายการยังอยู่ — ให้ปิดแล้วเปิดแอป PulseMetrics ใหม่ 1 ครั้ง (เซิร์ฟเวอร์ยังเป็นเวอร์ชันเก่า)', 'warn');
-  else toast(id < 0 ? 'ลบออกจากปฏิทินแล้ว (คลิปยังอยู่บนแพลตฟอร์ม)' : 'ลบรายการปฏิทินแล้ว', 'ok');
+  else toast((r && r.message) || (id < 0 ? 'ลบออกจากปฏิทินแล้ว (คลิปยังอยู่บนแพลตฟอร์ม)' : 'ลบรายการปฏิทินแล้ว'), 'ok');
 }
 async function calSyncNow(manual){
   if (CAL_SYNCING || !hasPerm('calendar')) return;
@@ -1358,8 +1358,8 @@ async function loadPublishCaps(force=false){
 }
 function renderMetaApiStatusBar(activePlats){
   const c = PF_CAPS || {};
-  const needFb = activePlats.includes('facebook'), needIg = activePlats.includes('instagram');
-  if (!needFb && !needIg) return '';
+  const needFb = activePlats.includes('facebook'), needIg = activePlats.includes('instagram'), needTt = activePlats.includes('tiktok');
+  if (!needFb && !needIg && !needTt) return '';
   const badges = [];
   if (needFb) {
     badges.push(c.facebook_api
@@ -1371,10 +1371,15 @@ function renderMetaApiStatusBar(activePlats){
       ? `<span class="chip ok" style="font-size:11px">● Instagram: Meta Graph API ✓ (เบื้องหลัง ไม่เปิด Chrome)</span>`
       : `<span class="chip warn" style="font-size:11px">○ Instagram: ยังไม่เชื่อม IG Business Token (จะใช้โหมดเบราว์เซอร์)</span>`);
   }
-  const needSet = (needFb && !c.facebook_api) || (needIg && !c.instagram_api);
+  if (needTt) {
+    badges.push(c.tiktok_api
+      ? `<span class="chip ok" style="font-size:11px">● TikTok: Content Posting API ✓ (เบื้องหลัง ไม่เปิด Chrome)</span>`
+      : `<span class="chip warn" style="font-size:11px">○ TikTok: ยังไม่เชื่อม TikTok API Token (จะใช้โหมดเบราว์เซอร์)</span>`);
+  }
+  const needSet = (needFb && !c.facebook_api) || (needIg && !c.instagram_api) || (needTt && !c.tiktok_api);
   return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--surf3);border:1px solid var(--bd);display:flex;gap:6px;flex-wrap:wrap;align-items:center">
     ${badges.join('')}
-    ${needSet ? `<button type="button" class="ghost" id="p-go-meta-set" style="padding:2px 8px;font-size:11px;margin-left:auto">ตั้งค่า Meta API →</button>` : ''}
+    ${needSet ? `<button type="button" class="ghost" id="p-go-meta-set" style="padding:2px 8px;font-size:11px;margin-left:auto">ตั้งค่า API →</button>` : ''}
   </div>`;
 }
 
@@ -2733,13 +2738,18 @@ W.post = function(){
           const ps = job.platforms[pl] || {};
           const col = ps.state === 'ok' ? 'var(--ok)' : ps.state === 'failed' ? 'var(--bad)' : 'var(--ac-ink)';
           const ic = ps.state === 'ok' ? '✓' : ps.state === 'failed' ? '✗' : ps.state === 'running' ? '⏳' : '•';
-          const viaTag = ps.via === 'meta_api' ? ' <span class="chip ok" style="font-size:10px;padding:0 6px">Meta API</span>' : ps.via === 'youtube_api' ? ' <span class="chip ok" style="font-size:10px;padding:0 6px">YouTube API</span>' : '';
+          const viaTag = ps.via === 'meta_api' ? ' <span class="chip ok" style="font-size:10px;padding:0 6px">Meta API</span>' : ps.via === 'youtube_api' ? ' <span class="chip ok" style="font-size:10px;padding:0 6px">YouTube API</span>' : ps.via === 'tiktok_api' ? ' <span class="chip ok" style="font-size:10px;padding:0 6px">TikTok API</span>' : '';
           const lnk = ps.url ? ` <a href="${E(ps.url)}" target="_blank" rel="noopener" style="color:var(--ok);text-decoration:underline">${E(ps.url)}</a>` : '';
           return `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;color:${col}">${plogo(pl,14)} <b>${E(PLAT_NAME[pl] || pl)}</b>${viaTag}<span>: ${ic} ${E(ps.msg || '')}${lnk}</span></div>`;
         }).join('');
+        const isSchedJob = job.mode === 'schedule';
         const hdr = job.done
-          ? (job.state === 'ok' ? '<b style="color:var(--ok)">✓ ลงคลิปครบทุกแพลตฟอร์มที่เลือกแล้ว</b>' : job.state === 'partial' ? '<b style="color:var(--warn)">ลงคลิปสำเร็จบางแพลตฟอร์ม (ดูรายละเอียดด้านล่าง)</b>' : '<b style="color:var(--bad)">ลงคลิปไม่สำเร็จ (ดูสาเหตุด้านล่าง)</b>')
-          : '<b style="color:var(--ac-ink)">⏳ กำลังอัปโหลดคลิปอัตโนมัติทีละแพลตฟอร์ม… (ห้ามปิดแอปจนกว่าจะเสร็จ)</b>';
+          ? (job.state === 'ok'
+              ? (isSchedJob ? `<b style="color:var(--ok)">✓ ตั้งเวลาลงคลิปครบทุกแพลตฟอร์มที่เลือกแล้ว (${E(job.when || '')})</b>` : '<b style="color:var(--ok)">✓ ลงคลิปครบทุกแพลตฟอร์มที่เลือกแล้ว</b>')
+              : job.state === 'partial'
+                ? `<b style="color:var(--warn)">${isSchedJob ? 'ตั้งเวลา' : 'ลงคลิป'}สำเร็จบางแพลตฟอร์ม (ดูรายละเอียดด้านล่าง)</b>`
+                : `<b style="color:var(--bad)">${isSchedJob ? 'ตั้งเวลา' : 'ลงคลิป'}ไม่สำเร็จ (ดูสาเหตุด้านล่าง)</b>`)
+          : `<b style="color:var(--ac-ink)">⏳ กำลัง${isSchedJob ? 'ตั้งเวลา' : 'อัปโหลด'}คลิปอัตโนมัติทีละแพลตฟอร์ม… (ห้ามปิดแอปจนกว่าจะเสร็จ)</b>`;
         return hdr + rows;
       };
 
@@ -2806,7 +2816,8 @@ W.post = function(){
               setSt(renderJobHtml(sr.job));
               if (sr.job.done) {
                 if ($('p-publish-now')) $('p-publish-now').disabled = false;
-                toast(sr.job.state === 'ok' ? 'ลงคลิปครบทุกแพลตฟอร์มแล้ว ✓' : 'งานลงคลิปเสร็จสิ้น — ตรวจสอบผลลัพธ์ด้านล่าง', sr.job.state === 'ok' ? 'ok' : 'warn');
+                const okMsg = sr.job.mode === 'schedule' ? 'ตั้งเวลาลงคลิปครบทุกแพลตฟอร์มแล้ว ✓' : 'ลงคลิปครบทุกแพลตฟอร์มแล้ว ✓';
+                toast(sr.job.state === 'ok' ? okMsg : 'งานอัปโหลดเสร็จสิ้น — ตรวจสอบผลลัพธ์ด้านล่าง', sr.job.state === 'ok' ? 'ok' : 'warn');
                 loadPostsAndCalendar(true);
                 return;
               }

@@ -2471,10 +2471,12 @@ R.settings = function(){
         </div>
         <div><div style="display:flex;justify-content:space-between;margin-bottom:4px"><label class="dim">YouTube Data API v3 Key</label>${badgeCfg('yt_api_key')}</div><input type="password" id="c-ytkey" placeholder="AIza... (เว้นว่าง = ใช้ของเดิม)"></div>
         <div><div style="display:flex;justify-content:space-between;margin-bottom:4px"><label class="dim">LINE OA Channel Secret (Webhook)</label>${badgeCfg('line_channel_secret')}</div><input type="password" id="c-linesec" placeholder="เว้นว่าง = ใช้ของเดิม"></div>
+        <div><div style="display:flex;justify-content:space-between;margin-bottom:4px"><label class="dim">LINE OA Channel Access Token (ส่งแชท API ไม่เปิด Chrome)</label>${badgeCfg('line_channel_access_token')}</div><input type="password" id="c-linetok" placeholder="เว้นว่าง = ใช้ของเดิม"></div>
         <div><div style="display:flex;justify-content:space-between;margin-bottom:4px"><label class="dim">Meta App Secret (Webhook Facebook)</label>${badgeCfg('fb_app_secret')}</div><input type="password" id="c-fbsec" placeholder="เว้นว่าง = ใช้ของเดิม"></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button type="button" class="ghost" data-ctest="facebook">ทดสอบ FB</button>
           <button type="button" class="ghost" data-ctest="youtube">ทดสอบ YT</button>
+          <button type="button" class="ghost" data-ctest="line">ทดสอบ LINE</button>
         </div>
       </div>
     </div>
@@ -2501,6 +2503,13 @@ R.settings = function(){
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <button type="button" class="ghost" id="c-ig-sync" style="padding:4px 10px;font-size:12px">${plogo('ig',14)} ซิงก์ Instagram API</button>
+      </div>
+      <div style="border-top:1px solid var(--bd);padding-top:8px;display:grid;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><label class="dim">TikTok Content Posting Access Token (ลงคลิป API ไม่เปิด Chrome)</label>${badgeCfg('tiktok_access_token')}</div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="password" id="c-tttok" placeholder="act.xxx... (เว้นว่าง = ใช้ของเดิม)" style="flex:1">
+          <button type="button" class="ghost" data-ctest="tiktok" style="padding:5px 10px;font-size:12px;flex:none">ทดสอบ TikTok</button>
+        </div>
       </div>
       <div class="dim" style="border-top:1px solid var(--bd);padding-top:8px;font-size:12px">นำเข้าไฟล์ TikTok/YouTube/Meta/GA4 ได้ที่กล่อง “ลากวาง CSV / Excel” ด้านบน</div>
     </div>
@@ -2778,10 +2787,12 @@ W.settings = function(){
     if ($('c-fbtok') && $('c-fbtok').value.trim()) body.api_credentials.fb_page_token = $('c-fbtok').value.trim();
     if ($('c-ytkey') && $('c-ytkey').value.trim()) body.api_credentials.yt_api_key = $('c-ytkey').value.trim();
     if ($('c-linesec') && $('c-linesec').value.trim()) body.api_credentials.line_channel_secret = $('c-linesec').value.trim();
+    if ($('c-linetok') && $('c-linetok').value.trim()) body.api_credentials.line_channel_access_token = $('c-linetok').value.trim();
     if ($('c-fbsec') && $('c-fbsec').value.trim()) body.api_credentials.fb_app_secret = $('c-fbsec').value.trim();
     if ($('c-ytoauth') && $('c-ytoauth').value.trim()) body.api_credentials.yt_oauth_client_json = $('c-ytoauth').value.trim();
     if ($('c-igid') && $('c-igid').value.trim()) body.api_credentials.ig_account_id = $('c-igid').value.trim();
     if ($('c-igtok') && $('c-igtok').value.trim()) body.api_credentials.ig_access_token = $('c-igtok').value.trim();
+    if ($('c-tttok') && $('c-tttok').value.trim()) body.api_credentials.tiktok_access_token = $('c-tttok').value.trim();
     if ($('c-maildir') && $('c-maildir').value.trim()) body.api_credentials.mail_stats_dir = $('c-maildir').value.trim();
     const r = await api('/api/workspace', {method:'POST', body});
     if (r && r.ok) { toast('บันทึกการตั้งค่า API เรียบร้อย ✓', 'ok'); loadSettingsData(true); }
