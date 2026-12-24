@@ -2505,10 +2505,20 @@ R.settings = function(){
         <button type="button" class="ghost" id="c-ig-sync" style="padding:4px 10px;font-size:12px">${plogo('ig',14)} ซิงก์ Instagram API</button>
       </div>
       <div style="border-top:1px solid var(--bd);padding-top:8px;display:grid;gap:6px">
-        <div style="display:flex;justify-content:space-between;align-items:center"><label class="dim">TikTok Content Posting Access Token (ลงคลิป API ไม่เปิด Chrome)</label>${badgeCfg('tiktok_access_token')}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <label class="dim"><b>TikTok Content Posting API</b> (ลงคลิปตรงไม่เปิด Chrome)</label>
+          ${cs.tiktok_refresh_token && cs.tiktok_refresh_token.configured ? '<span class="chip ok">OAuth ต่ออายุอัตโนมัติ ✓</span>' : badgeCfg('tiktok_access_token')}
+        </div>
+        <div class="grid g2" style="gap:7px">
+          <div><div style="display:flex;justify-content:space-between"><label class="dim">TikTok Client Key</label>${badgeCfg('tiktok_client_key')}</div><input id="c-ttkey" value="${E((cs.tiktok_client_key && cs.tiktok_client_key.preview) || '')}" placeholder="sbaw... หรือ aw..."></div>
+          <div><div style="display:flex;justify-content:space-between"><label class="dim">TikTok Client Secret</label>${badgeCfg('tiktok_client_secret')}</div><input type="password" id="c-ttsec" placeholder="เว้นว่าง = ใช้ของเดิม"></div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button type="button" id="c-tt-oauth" style="padding:5px 12px;font-size:12px">${plogo('tt',14)} เชื่อมต่อ TikTok 1 คลิก (OAuth)</button>
+          <button type="button" class="ghost" data-ctest="tiktok" style="padding:5px 10px;font-size:12px">ทดสอบ TikTok</button>
+        </div>
         <div style="display:flex;gap:6px;align-items:center">
-          <input type="password" id="c-tttok" placeholder="act.xxx... (เว้นว่าง = ใช้ของเดิม)" style="flex:1">
-          <button type="button" class="ghost" data-ctest="tiktok" style="padding:5px 10px;font-size:12px;flex:none">ทดสอบ TikTok</button>
+          <input type="password" id="c-tttok" placeholder="หรือวาง Access Token เอง (เว้นว่าง = ใช้จาก OAuth / ของเดิม)" style="flex:1">
         </div>
       </div>
       <div class="dim" style="border-top:1px solid var(--bd);padding-top:8px;font-size:12px">นำเข้าไฟล์ TikTok/YouTube/Meta/GA4 ได้ที่กล่อง “ลากวาง CSV / Excel” ด้านบน</div>
@@ -2792,6 +2802,8 @@ W.settings = function(){
     if ($('c-ytoauth') && $('c-ytoauth').value.trim()) body.api_credentials.yt_oauth_client_json = $('c-ytoauth').value.trim();
     if ($('c-igid') && $('c-igid').value.trim()) body.api_credentials.ig_account_id = $('c-igid').value.trim();
     if ($('c-igtok') && $('c-igtok').value.trim()) body.api_credentials.ig_access_token = $('c-igtok').value.trim();
+    if ($('c-ttkey') && $('c-ttkey').value.trim()) body.api_credentials.tiktok_client_key = $('c-ttkey').value.trim();
+    if ($('c-ttsec') && $('c-ttsec').value.trim()) body.api_credentials.tiktok_client_secret = $('c-ttsec').value.trim();
     if ($('c-tttok') && $('c-tttok').value.trim()) body.api_credentials.tiktok_access_token = $('c-tttok').value.trim();
     if ($('c-maildir') && $('c-maildir').value.trim()) body.api_credentials.mail_stats_dir = $('c-maildir').value.trim();
     const r = await api('/api/workspace', {method:'POST', body});
@@ -2832,6 +2844,27 @@ W.settings = function(){
     if ($('c-igtok') && $('c-igtok').value.trim()) creds.ig_access_token = $('c-igtok').value.trim();
     if (Object.keys(creds).length) await api('/api/workspace', {method:'POST', body:{api_credentials:creds}});
     syncConnector('instagram');
+  };
+  if ($('c-tt-oauth')) $('c-tt-oauth').onclick = async () => {
+    const body = {};
+    if ($('c-ttkey') && $('c-ttkey').value.trim()) body.client_key = $('c-ttkey').value.trim();
+    if ($('c-ttsec') && $('c-ttsec').value.trim()) body.client_secret = $('c-ttsec').value.trim();
+    const r = await api('/api/oauth/tiktok/start', {method:'POST', body});
+    if (!r || !r.ok || !r.auth_url) return toast((r && r.error) || 'เริ่มเชื่อมต่อ TikTok ไม่สำเร็จ', 'warn');
+    const pop = window.open(r.auth_url, 'pm_tiktok_oauth', 'width=560,height=740');
+    if (!pop) toast('กรุณาอนุญาตป๊อปอัปเพื่อเปิดหน้าล็อกอิน TikTok', 'warn');
+    else toast('เปิดหน้าอนุญาต TikTok แล้ว — กดยอมรับในหน้าต่างป๊อปอัปครับ', 'ok');
+    const onMsg = (ev) => {
+      if (!ev || !ev.data || ev.data.type !== 'tiktok_oauth_done') return;
+      window.removeEventListener('message', onMsg);
+      if (ev.data.ok) {
+        toast('เชื่อมต่อ TikTok OAuth สำเร็จ (ต่ออายุอัตโนมัติ) ✓', 'ok');
+        loadSettingsData(true);
+      } else {
+        toast(ev.data.error || 'เชื่อมต่อ TikTok ไม่สำเร็จ', 'warn');
+      }
+    };
+    window.addEventListener('message', onMsg);
   };
   $('page').querySelectorAll('[data-plsync]').forEach(b => b.onclick = () => syncConnector(b.dataset.plsync));
   $('page').querySelectorAll('[data-plfreq]').forEach(sel => sel.onchange = async () => {
