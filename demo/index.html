@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-theme="dark" data-dark="1" data-font="noto" data-size="md" data-density="normal" data-dock="1">
+<html lang="th" class="nav-pinned" data-theme="dark" data-dark="1" data-font="noto" data-size="md" data-density="normal" data-dock="1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -67,20 +67,19 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ac-bd);border-co
 ::-webkit-scrollbar-track{background:transparent}
 svg.ic{display:inline-block!important;width:17px;height:17px;flex:none;vertical-align:-.18em}
 
-/* Unified Collapsible Icon Rail (56px <-> 256px on click only — no hover pop-open) */
-:root{--rail-w:56px;--rail-exp:256px}
+/* Always-Expanded Main Sidebar (256px on desktop, slide-over drawer on mobile <= 920px) */
+:root{--rail-w:256px;--rail-exp:256px}
 .app{
-  display:flex;min-height:100vh;padding-left:var(--rail-w);
+  display:flex;min-height:100vh;padding-left:var(--rail-exp);
   position:relative;z-index:1;
 }
 html.nav-pinned .app{padding-left:var(--rail-exp)}
 
-/* 1) Collapsible Icon-only Sidebar (Click-only Toggle) */
+/* 1) Main Sidebar (Always Expanded on Desktop) */
 nav#nav.sb-rail{
-  position:fixed;top:0;left:0;bottom:0;width:var(--rail-w);z-index:62;
+  position:fixed;top:0;left:0;bottom:0;width:var(--rail-exp);z-index:62;
   background:var(--surf3);border-right:1px solid var(--bd);
-  display:flex;flex-direction:column;overflow:hidden;will-change:width;
-  transition:width .13s cubic-bezier(.22,1,.36,1),box-shadow .13s ease;
+  display:flex;flex-direction:column;overflow:hidden;
 }
 html[data-theme="supabase"] nav#nav.sb-rail{background:#141414;border-right-color:#262626}
 html.nav-pinned nav#nav.sb-rail{
@@ -158,9 +157,9 @@ html.focus-on .nbadge,html.focus-on #bell-n{display:none!important}
   font-size:13px;font-weight:600;white-space:nowrap;box-shadow:none!important;
 }
 .sb-act:hover{border-color:var(--ac-bd);color:var(--ac-ink);background:var(--ac-soft)}
-.sb-act .sb-lbl{opacity:0;transition:opacity .16s ease}
-.sb-act .sb-lbl,.foot-meta{display:none!important}  /* the refresh button is icon-only */
-.sb-act{justify-content:center;padding:0}
+.sb-act .sb-lbl{opacity:1}
+.foot-meta{display:none!important}
+.sb-act{justify-content:center;gap:8px;padding:0 12px}
 html.nav-pinned nav#nav.sb-rail .sb-act .sb-lbl{opacity:1}
 .foot-meta{text-align:center;font-size:10.5px;color:var(--dim);white-space:nowrap;opacity:0;height:0;overflow:hidden;transition:opacity .16s}
 html.nav-pinned nav#nav.sb-rail .foot-meta{opacity:1;height:16px}
@@ -207,25 +206,12 @@ nav#nav.sb-rail:not(.is-pinned):not(.open) .sb-subwrap{display:none!important}
 .sb-subit.on svg.ic{color:var(--ac-ink)}
 .sb-subit .sbd{margin-left:auto;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--surf2);color:var(--dim);flex:none}
 .sb-subit.on .sbd{background:var(--ac);color:var(--on-ac)}
-/* Flyout sub-menu beside the collapsed rail */
-#subfly{position:fixed;top:0;bottom:0;left:var(--rail-w);width:224px;z-index:61;background:var(--surf3);border-right:1px solid var(--bd);padding:14px 10px;display:none;flex-direction:column;gap:4px;overflow-y:auto;opacity:1;transform:none;pointer-events:none}
-#subfly.on{display:flex;pointer-events:auto}
-#subfly .fly-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:var(--dim);padding:0 4px 10px 8px;min-height:44px}
-#subfly .fly-it{display:flex!important;justify-content:flex-start!important;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 10px!important;border-radius:9px!important;border:0!important;background:transparent!important;color:var(--tx)!important;font-size:13.5px;font-weight:600;box-shadow:none!important;filter:none!important;transform:none!important;cursor:pointer}
-#subfly .fly-it svg.ic{width:17px;height:17px;flex:none;color:var(--dim)}
-#subfly .fly-it{transition:background .15s ease,color .15s ease}
-#subfly .fly-it:hover{background:var(--surf2)!important}
-#subfly .fly-it.on{background:var(--ac)!important;color:var(--on-ac)!important}
-#subfly .fly-it.on svg.ic{color:var(--on-ac)}
-html.fly-open .app{padding-left:calc(var(--rail-w) + 224px)}
-@media(min-width:921px){#mtog{display:none!important}.top-row{display:none}}  /* desktop: the rail is folded by the logo / hover instead of this button */
+/* Flyout sub-menu retired: nested sub-items render directly inside the always-expanded main sidebar */
+#subfly{display:none!important}
+html.fly-open .app{padding-left:var(--rail-exp)}
+@media(min-width:921px){#mtog{display:none!important}.top-row{display:none}}
 html.no-pad-tr .app{transition:none!important}
-#subfly{will-change:transform,opacity}
-html.nav-hover .app{padding-left:var(--rail-w)}
-html.nav-hover.fly-open .app{padding-left:calc(var(--rail-w) + 224px)}
-html.nav-hover #subfly.on{transform:translateX(calc(var(--rail-exp) - var(--rail-w)))}  /* the opened rail pushes the panel aside instead of covering it */
-html.nav-hover nav#nav.sb-rail{box-shadow:6px 0 24px rgba(0,0,0,.28)}
-@media(max-width:900px){#subfly{display:none!important}html.fly-open .app{padding-left:var(--rail-w)}}
+@media(max-width:900px){#subfly{display:none!important}html.fly-open .app{padding-left:0}}
 
 /* Main area */
 main{flex:1;min-width:0;padding:16px 24px 24px;position:relative}
@@ -1306,9 +1292,9 @@ html[data-dark="0"] .nc-pill{background:#fefce8;border-color:#fde68a}
 <body>
 <canvas id="mailThemeFx" aria-hidden="true"></canvas>
 <div class="app">
-  <nav id="nav" class="sb-rail" aria-label="เมนูหลัก">
+  <nav id="nav" class="sb-rail is-pinned" aria-label="เมนูหลัก">
     <div class="sb-brand">
-      <div class="sb-logo" id="sb-logo-btn" role="button" tabindex="0" title="ขยาย / ย่อแถบเมนู"><img src="./logo.png?v=587" alt="PulseMetrics" style="width:100%;height:100%;object-fit:contain;display:block"></div>
+      <div class="sb-logo" id="sb-logo-btn" role="button" tabindex="0" title="กลับหน้าภาพรวม (Overview)"><img src="./logo.png?v=587" alt="PulseMetrics" style="width:100%;height:100%;object-fit:contain;display:block"></div>
       <div class="sb-btx"><b id="brand-name">PulseMetrics</b><small id="brand-sub">N2NSP / MarCom</small></div>
     </div>
     <div id="nav-items" class="sb-list"></div>
@@ -1367,7 +1353,7 @@ html[data-dark="0"] .nc-pill{background:#fefce8;border-color:#fde68a}
 <script src="../site-config.js?v=545"></script>
 <script src="./demo-engine.js?v=588"></script>
 <script src="./theme_fx.js?v=463"></script>
-<script src="./suite_core.js?v=545"></script>
+<script src="./suite_core.js?v=546"></script>
 <script src="./suite_pages.js?v=588"></script>
 <script src="./suite_ops.js?v=490"></script>
 </body>

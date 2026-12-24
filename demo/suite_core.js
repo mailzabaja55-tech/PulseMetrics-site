@@ -430,7 +430,8 @@ function applyPrefs(){
   h.setAttribute('data-ripple', prefs.theme_ripple !== false ? '1' : '0');
   h.setAttribute('data-land', prefs.card_land !== false ? '1' : '0');
   h.classList.toggle('nav-mini', !!prefs.mini);
-  h.classList.toggle('nav-pinned', !!prefs.rail_pin && !h.classList.contains('fly-open'));  // the sub-menu panel keeps the rail at icons only
+  h.classList.add('nav-pinned');
+  h.classList.remove('nav-hover', 'fly-open');
   h.classList.toggle('sub-closed', prefs.sub_open === false);
   const stg = $('subtog');
   if (stg) {
@@ -439,7 +440,7 @@ function applyPrefs(){
     const lbl = stg.querySelector('.subtog-lbl');
     if (lbl) lbl.style.display = closed ? 'inline' : 'none';
   }
-  if ($('nav')) $('nav').classList.toggle('is-pinned', !!prefs.rail_pin && !h.classList.contains('fly-open'));
+  if ($('nav')) $('nav').classList.add('is-pinned');
   h.classList.toggle('focus-on', !!prefs.focus);
   applyCustomAc(prefs.accent, !!curObj.dark);
   if (FX && typeof FX.sync === 'function') FX.sync(curObj.id, !!curObj.anim, prefs.fx_mouse !== false);
@@ -880,67 +881,16 @@ const PAGE_SUB = {
 };
 const CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
-// The current page's sub-menu is a docked column beside the rail (narrow screens keep the inline list in the drawer)
-let _flyKey = '';
+// Main sidebar stays always expanded on desktop; nested sub-items render directly inside #nav-items (no separate #subfly panel)
 function renderFly(){
-  let el = $('subfly');
-  const mod = getSubNavModel(curTab), map = getItemsMap();
-  const show = !!(window.innerWidth > 900 && mod && mod.sections && mod.sections.length && map[curTab]);
   const hh = document.documentElement;
-  hh.classList.toggle('fly-open', show);
-  const pin = (!!prefs.rail_pin && !show) || hh.classList.contains('nav-hover');
-  hh.classList.toggle('nav-pinned', pin);
-  if ($('nav')) $('nav').classList.toggle('is-pinned', pin);
-  if (!el) {
-    if (!show) return;
-    el = document.createElement('div'); el.id = 'subfly'; document.body.appendChild(el);
-    el.onclick = e => { const b = e.target.closest('[data-flyact]'); if (b) { handleSubAction(b.dataset.flyact); renderFly(); } };
-  }
-  if (!show) { el.classList.remove('on'); return; }
-  const items = mod.sections.flatMap(sec => sec.items);
-  const key = curTab + '|' + items.map(x => x.id).join();
-  if (key !== _flyKey) {
-    _flyKey = key;
-    el.innerHTML = `<div class="fly-hd">${E(mod.title)}</div>` + items.map(sub =>
-      `<button type="button" class="fly-it" data-flyact="${E(sub.id)}">${svg(sub.ic)}<span class="ell">${E(sub.label)}</span></button>`).join('');
-  }
-  const onId = new Set(items.filter(x => x.on).map(x => x.id));
-  el.querySelectorAll('[data-flyact]').forEach(b => b.classList.toggle('on', onId.has(b.dataset.flyact)));
-  el.classList.add('on');
+  hh.classList.remove('fly-open', 'nav-hover');
+  hh.classList.add('nav-pinned');
+  if ($('nav')) $('nav').classList.add('is-pinned');
+  const el = $('subfly');
+  if (el) el.classList.remove('on');
 }
-
-// Hovering the icon-only rail opens it (over the page, no layout shift); leaving or clicking an item folds it back cleanly
-(function(){
-  const navEl = $('nav'); if (!navEl) return;
-  let t = 0, clickWaitLeave = false;
-  const hh = document.documentElement;
-  window.__cancelNavHover = (fromClick = false) => {
-    if (t) { clearTimeout(t); t = 0; }
-    if (fromClick) clickWaitLeave = true;
-    hh.classList.remove('nav-hover');
-    const pin = !!prefs.rail_pin && !hh.classList.contains('fly-open');
-    hh.classList.toggle('nav-pinned', pin);
-    navEl.classList.toggle('is-pinned', pin);
-    setTimeout(() => syncNavPill(false), 160);
-  };
-  const arm = e => {
-    if (clickWaitLeave || window.innerWidth <= 920 || navEl.offsetWidth > 100 || t) return;
-    const ft = navEl.querySelector('.sb-foot');   // the refresh button area never opens the rail
-    if (ft && e && e.clientY >= ft.getBoundingClientRect().top) return;
-    t = setTimeout(() => { t = 0; if (clickWaitLeave || (prefs.rail_pin && !hh.classList.contains('fly-open'))) return; hh.classList.add('nav-hover', 'nav-pinned'); navEl.classList.add('is-pinned'); setTimeout(() => syncNavPill(false), 220); }, 120);
-  };
-  navEl.addEventListener('mouseenter', e => { clickWaitLeave = false; arm(e); });
-  navEl.addEventListener('mousemove', e => { if (!clickWaitLeave && Date.now() > (window.__navLock || 0)) arm(e); });
-  navEl.addEventListener('mouseleave', () => {
-    clickWaitLeave = false;
-    clearTimeout(t); t = 0;
-    if (!hh.classList.contains('nav-hover')) return;
-    hh.classList.remove('nav-hover');
-    const pin = !!prefs.rail_pin && !hh.classList.contains('fly-open');
-    hh.classList.toggle('nav-pinned', pin); navEl.classList.toggle('is-pinned', pin);
-    setTimeout(() => syncNavPill(false), 220);
-  });
-})();
+window.__cancelNavHover = () => {};
 
 let _navStructKey = '';
 let _deferNavPill = false;
@@ -951,10 +901,14 @@ function renderNavItems(){
   const gst = navGrpState();
   const wu = String(((APP.dash && APP.dash.workspace) || APP.ws || {}).website_url || '');
   const isDesk = window.innerWidth > 900;
+  const openSubs = Object.keys(map).filter(k => {
+    const mod = getSubNavModel(k);
+    return !!(mod && mod.sections && mod.sections.length) && (_navOpen[k] !== undefined ? !!_navOpen[k] : k === curTab);
+  });
   const structKey = isDesk
-    ? JSON.stringify([groups.map(([gn, its]) => [gn || 'ทางลัดหลัก', gst[gn || 'ทางลัดหลัก'] !== undefined ? !!gst[gn || 'ทางลัดหลัก'] : true, its.map(x => x[0])]), /^https?:\/\//i.test(wu) ? wu : ''])
+    ? JSON.stringify([groups.map(([gn, its]) => [gn || 'ทางลัดหลัก', gst[gn || 'ทางลัดหลัก'] !== undefined ? !!gst[gn || 'ทางลัดหลัก'] : true, its.map(x => x[0])]), openSubs, /^https?:\/\//i.test(wu) ? wu : ''])
     : '';
-  // On desktop, update active class and badges in-place when structure is unchanged so #pmNavPill and icons never flicker.
+  // On desktop, update active class, sub-item active state, and badges in-place when structure is unchanged so #pmNavPill and icons never flicker.
   if (isDesk && structKey === _navStructKey && host.querySelector('a[data-nav]')) {
     host.querySelectorAll('a[data-nav]').forEach(a => {
       const k = a.dataset.nav;
@@ -965,12 +919,19 @@ function renderNavItems(){
         if (!elBd) {
           elBd = document.createElement('span');
           elBd.className = 'nbadge';
-          a.appendChild(elBd);
+          const chev = a.querySelector('.sb-chev');
+          if (chev) a.insertBefore(elBd, chev);
+          else a.appendChild(elBd);
         }
         if (elBd.textContent !== bd) elBd.textContent = bd;
       } else if (elBd) {
         elBd.remove();
       }
+    });
+    const curMod = getSubNavModel(curTab);
+    const onSubIds = new Set((curMod && curMod.sections ? curMod.sections.flatMap(s => s.items) : []).filter(x => x.on).map(x => x.id));
+    host.querySelectorAll('[data-subact]').forEach(b => {
+      b.classList.toggle('on', b.dataset.subtab === curTab && onSubIds.has(b.dataset.subact));
     });
     if (!_deferNavPill) syncNavPill(true);
     renderFly();
@@ -981,7 +942,7 @@ function renderNavItems(){
     const it = map[k]; if (!it) return '';
     const bd = badgeOf(k);
     const mod = getSubNavModel(k);
-    const hasSub = !!(mod && mod.sections && mod.sections.length) && window.innerWidth <= 900;
+    const hasSub = !!(mod && mod.sections && mod.sections.length);
     const isOpen = hasSub && (_navOpen[k] !== undefined ? !!_navOpen[k] : k === curTab);
     let out = `<a class="${k===curTab?'on':''}" data-nav="${k}" title="${E(it.title)}">${svg(it.ic)}<span class="sb-lbl">${E(it.title)}</span>${bd?`<span class="nbadge">${bd}</span>`:''}${hasSub?`<span class="sb-chev ${isOpen?'open':''}" data-chev="${k}" title="${isOpen?'พับเมนูย่อย':'เปิดเมนูย่อย'}">${CHEV_SVG}</span>`:''}</a>`;
     if (isOpen) {
@@ -1030,7 +991,6 @@ function renderNavItems(){
       if (k === curTab) { _navOpen[k] = true; renderNav(); renderPage(); return; }
     }
     if (k === curTab) {
-      if (window.innerWidth > 900) return;
       const mod = getSubNavModel(k);
       if (mod && mod.sections && mod.sections.length) {
         const cur = _navOpen[k] !== undefined ? !!_navOpen[k] : true;
@@ -1470,10 +1430,7 @@ window.PM = {
 // ---------- Shell Event Listeners ----------
 const toggleLeftNav = () => {
   if (window.innerWidth <= 920) { $('nav').classList.toggle('open'); return; }
-  document.documentElement.classList.remove('nav-hover');
-  prefs.rail_pin = !prefs.rail_pin;
-  applyPrefs();
-  toast(prefs.rail_pin ? 'ขยายแถบเมนูซ้ายแล้ว' : 'ย่อแถบเมนูซ้ายเป็นไอคอนแล้ว', 'ok');
+  nav('home');
 };
 if ($('sb-logo-btn')) $('sb-logo-btn').onclick = toggleLeftNav;
 if ($('subtog')) $('subtog').onclick = () => { prefs.sub_open = !(prefs.sub_open !== false); applyPrefs(); };
