@@ -1008,9 +1008,10 @@ function renderNavItems(){
     if (subtab && subtab !== curTab) {
       _navOpen = { [subtab]: true };
       nav(subtab, true);
-      setTimeout(() => handleSubAction(subact), 10);
+      setTimeout(() => { handleSubAction(subact); renderNavItems(); }, 10);
     } else {
       handleSubAction(subact);
+      renderNavItems();
     }
   });
 }
@@ -1039,8 +1040,7 @@ function getSubNavModel(tabKey = curTab){
 }
 
 function renderSubNav(){
-  if (window.innerWidth <= 900) renderNavItems();
-  else renderFly();
+  renderNavItems();
 }
 
 function handleSubAction(act){
