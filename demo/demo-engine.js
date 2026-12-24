@@ -1209,6 +1209,39 @@
       if (cm) { cm.replied = 1; cm.reply_text = txt; saveDB(); }
       return jsonResp({ ok: true, message: 'โหมด Demo ออนไลน์ — จำลองการตอบคอมเมนต์เรียบร้อย ✓ (เวอร์ชันติดตั้งจริงจะส่งใต้คอมเมนต์จริง)' });
     }
+    if (path === '/api/publish/capabilities') {
+      return jsonResp({
+        ok: true,
+        capabilities: {
+          facebook: 'meta_api',
+          instagram: 'meta_api',
+          youtube: 'youtube_api',
+          tiktok: 'browser',
+          facebook_api: true,
+          instagram_api: true,
+          fb_page_id: curWs().fb_page_id || '10293847561029',
+          fb_page_name: curWs().fb_page_name || 'N2NSP Official Page',
+          ig_account_id: '17841403006597638',
+        },
+      });
+    }
+    if (path === '/api/publish/meta-post' && method === 'POST') {
+      const isSched = body.mode === 'schedule' && !!body.plan_date;
+      const pdate = (body.plan_date || fmtD(today)).slice(0, 10);
+      const ptime = (body.plan_time || '19:00').slice(0, 5);
+      DB.calendar.unshift({
+        id: ++DB.nextId, plan_date: pdate, plan_time: ptime, platform: 'facebook',
+        title: String(body.title || body.message || 'Facebook Post').slice(0, 150),
+        campaign: '', tracking_code: 'fb-' + DB.nextId, target_url: body.link || '../',
+        status: isSched ? 'scheduled' : 'published', notes: 'เผยแพร่ผ่าน Meta Graph API (Demo)',
+      });
+      saveDB();
+      return jsonResp({
+        ok: true, via: 'meta_api', post_id: 'demo_meta_' + DB.nextId,
+        url: 'https://www.facebook.com/', scheduled: isSched,
+        message: isSched ? `ตั้งเวลาโพสต์ Facebook ผ่าน Meta API (${pdate} ${ptime}) เรียบร้อย ✓ (โหมด Demo)` : 'โพสต์ขึ้น Facebook Page ผ่าน Meta API เรียบร้อย ✓ (โหมด Demo)',
+      });
+    }
     if (path === '/api/connectors/status') return jsonResp({ ok: true, status: { google: true, google_oauth: true, ga4: true, gsc: true } });
     if (path === '/api/connectors/browser/status') {
       return jsonResp({ ok: true, playwright_ready: true, platforms: { tiktok: { logged_in: true }, facebook: { logged_in: true }, instagram: { logged_in: true }, line: { logged_in: true } } });

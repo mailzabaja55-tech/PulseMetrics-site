@@ -1343,6 +1343,41 @@ function setClipFile(file) {
   }
 }
 
+let PF_CAPS = null, PF_CAPS_LOADED = false;
+async function loadPublishCaps(force=false){
+  if (PF_CAPS_LOADED && !force) return PF_CAPS;
+  PF_CAPS_LOADED = true;
+  try {
+    const r = await api('/api/publish/capabilities');
+    if (r && r.ok && r.capabilities) {
+      PF_CAPS = r.capabilities;
+      if (getCurTab() === 'post' && prefs.postSub === 'form') renderPage();
+    }
+  } catch(e) {}
+  return PF_CAPS;
+}
+function renderMetaApiStatusBar(activePlats){
+  const c = PF_CAPS || {};
+  const needFb = activePlats.includes('facebook'), needIg = activePlats.includes('instagram');
+  if (!needFb && !needIg) return '';
+  const badges = [];
+  if (needFb) {
+    badges.push(c.facebook_api
+      ? `<span class="chip ok" style="font-size:11px">● Facebook: Meta Graph API ✓ (เบื้องหลัง ไม่เปิด Chrome)</span>`
+      : `<span class="chip warn" style="font-size:11px">○ Facebook: ยังไม่เชื่อม Meta Page Token (จะใช้โหมดเบราว์เซอร์)</span>`);
+  }
+  if (needIg) {
+    badges.push(c.instagram_api
+      ? `<span class="chip ok" style="font-size:11px">● Instagram: Meta Graph API ✓ (เบื้องหลัง ไม่เปิด Chrome)</span>`
+      : `<span class="chip warn" style="font-size:11px">○ Instagram: ยังไม่เชื่อม IG Business Token (จะใช้โหมดเบราว์เซอร์)</span>`);
+  }
+  const needSet = (needFb && !c.facebook_api) || (needIg && !c.instagram_api);
+  return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--surf3);border:1px solid var(--bd);display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+    ${badges.join('')}
+    ${needSet ? `<button type="button" class="ghost" id="p-go-meta-set" style="padding:2px 8px;font-size:11px;margin-left:auto">ตั้งค่า Meta API →</button>` : ''}
+  </div>`;
+}
+
 function clearClipFile() {
   if (PF_FILE_URL) { try { URL.revokeObjectURL(PF_FILE_URL); } catch(e){} }
   PF_FILE = null;
@@ -2306,6 +2341,7 @@ R.post = function(){
       <div class="plats">
         ${platPool.map(pl=>`<label class="plat" style="margin:0"><input type="checkbox" class="p-pl" value="${pl.k}" ${PF.plats.includes(pl.k)?'checked':''}> ${plogo(pl.k,17)} ${pl.name}</label>`).join('')}
       </div>
+      ${renderMetaApiStatusBar(activePlats)}
       <label>วันและเวลาที่จะลง</label>
       <div class="grid g2" style="gap:8px">
         <input type="date" id="p-date" value="${E(PF.date)}">
@@ -2336,7 +2372,8 @@ R.post = function(){
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           ${isPost ? `
-            <button type="button" id="p-save-cal" style="opacity:${readyToPost ? '1' : '.72'}">${svg('calendar')} วางแผนลงปฏิทิน</button>
+            ${activePlats.includes('facebook') ? `<button type="button" id="p-meta-post" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:0;opacity:${readyToPost ? '1' : '.72'}">${svg('upload')} โพสต์ Facebook ผ่าน Meta API…</button>` : ''}
+            <button type="button" class="${activePlats.includes('facebook') ? 'ghost' : ''}" id="p-save-cal" style="opacity:${readyToPost ? '1' : '.72'}">${svg('calendar')} วางแผนลงปฏิทิน</button>
             <button type="button" class="ghost" id="p-post-open" title="คัดลอกแคปชันและเปิดหน้าโพสต์จริงของแพลตฟอร์มที่เลือก">${svg('copy')} คัดลอกแคปชัน &amp; เปิดหน้าโพสต์</button>
             <button type="button" class="ghost" id="p-save-pub" style="font-size:12px">บันทึกเป็นโพสต์ที่ลงแล้ว</button>
           ` : `
@@ -2696,8 +2733,9 @@ W.post = function(){
           const ps = job.platforms[pl] || {};
           const col = ps.state === 'ok' ? 'var(--ok)' : ps.state === 'failed' ? 'var(--bad)' : 'var(--ac-ink)';
           const ic = ps.state === 'ok' ? '✓' : ps.state === 'failed' ? '✗' : ps.state === 'running' ? '⏳' : '•';
+          const viaTag = ps.via === 'meta_api' ? ' <span class="chip ok" style="font-size:10px;padding:0 6px">Meta API</span>' : ps.via === 'youtube_api' ? ' <span class="chip ok" style="font-size:10px;padding:0 6px">YouTube API</span>' : '';
           const lnk = ps.url ? ` <a href="${E(ps.url)}" target="_blank" rel="noopener" style="color:var(--ok);text-decoration:underline">${E(ps.url)}</a>` : '';
-          return `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;color:${col}">${plogo(pl,14)} <b>${E(PLAT_NAME[pl] || pl)}:</b> <span>${ic} ${E(ps.msg || '')}${lnk}</span></div>`;
+          return `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;color:${col}">${plogo(pl,14)} <b>${E(PLAT_NAME[pl] || pl)}</b>${viaTag}<span>: ${ic} ${E(ps.msg || '')}${lnk}</span></div>`;
         }).join('');
         const hdr = job.done
           ? (job.state === 'ok' ? '<b style="color:var(--ok)">✓ ลงคลิปครบทุกแพลตฟอร์มที่เลือกแล้ว</b>' : job.state === 'partial' ? '<b style="color:var(--warn)">ลงคลิปสำเร็จบางแพลตฟอร์ม (ดูรายละเอียดด้านล่าง)</b>' : '<b style="color:var(--bad)">ลงคลิปไม่สำเร็จ (ดูสาเหตุด้านล่าง)</b>')
@@ -2781,6 +2819,73 @@ W.post = function(){
         setSt(`<span style="color:var(--bad)">✗ เกิดข้อผิดพลาด: ${E(String(e))}</span>`);
         toast('ลงคลิปไม่สำเร็จ', 'bad');
         if (btn) btn.disabled = false;
+      }
+    };
+  };
+  if ($('p-go-meta-set')) $('p-go-meta-set').onclick = () => {
+    prefs.setSub = 'connectors'; savePrefs(); nav('settings');
+  };
+  if ($('p-meta-post')) $('p-meta-post').onclick = () => {
+    const cap = buildClipCaption('facebook').trim();
+    const lnk = (PF.linkUrl || '').trim();
+    if (!cap && !PF_IMGS.length && !lnk) return toast('กรุณาใส่พาดหัว/แคปชัน รูปภาพ หรือลิงก์ก่อนโพสต์ครับ', 'warn');
+    if (PF_CAPS && !PF_CAPS.facebook_api && !window.PM_DEMO) {
+      toast('ยังไม่ได้ตั้งค่า Facebook Page ID และ Meta Page Access Token — ไปที่ ตั้งค่า › เชื่อมต่อ API ก่อนครับ', 'warn');
+      return;
+    }
+    const nowDt = new Date(), schedDt = new Date(`${PF.date || todayIso()}T${(PF.time || '19:00').slice(0,5)}:00`);
+    const isFut = isFinite(schedDt.getTime()) && schedDt.getTime() > nowDt.getTime() + 600000;
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+        <div><b style="font-size:16px">โพสต์ขึ้น Facebook Page ผ่าน Meta Graph API</b><div class="dim" style="font-size:12px">ทำงานเบื้องหลังตรงเข้า Meta API 100% — ไม่เปิดหน้าต่าง Chrome</div></div>
+        <button type="button" class="ghost" id="mp-no" style="padding:4px 10px">ปิด</button>
+      </div>
+      <div style="font-size:13px;background:var(--surf3);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-bottom:12px;display:grid;gap:6px">
+        <div><b>พาดหัว:</b> ${E(PF.title || '(ใช้แคปชัน)')}</div>
+        <div><b>สื่อแนบ:</b> ${PF_IMGS.length ? `รูปภาพ ${PF_IMGS.length} รูป (${PF_IMGS.length > 1 ? 'อัลบั้ม' : 'รูปเดี่ยว'})` : lnk ? `ลิงก์ (${E(lnk)})` : 'ข้อความล้วน'}</div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;padding-top:6px;border-top:1px dashed var(--bd)">
+          <label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-weight:700"><input type="radio" name="mp-mode" value="now" ${isFut ? '' : 'checked'} style="width:auto;margin:0"> โพสต์ทันทีตอนนี้</label>
+          <label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;font-weight:700"><input type="radio" name="mp-mode" value="schedule" ${isFut ? 'checked' : ''} style="width:auto;margin:0"> ตั้งเวลาบน Meta (${thDate(PF.date)} ${E(PF.time)})</label>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="ghost" id="mp-cancel">ยกเลิก</button>
+        <button type="button" id="mp-go" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:0">${svg('upload')} ยืนยันโพสต์ผ่าน Meta API</button>
+      </div>
+    `);
+    $('mp-no').onclick = $('mp-cancel').onclick = closeModal;
+    $('mp-go').onclick = async () => {
+      const mEl = $('quoteBody').querySelector('input[name="mp-mode"]:checked');
+      const mode = mEl ? mEl.value : 'now';
+      closeModal();
+      const setSt = (html) => {
+        PF_UP_MSG = html;
+        const box = $('p-up-st');
+        if (box) { box.style.display = 'block'; box.style.padding = '9px 11px'; box.style.borderRadius = '10px'; box.style.background = 'var(--surf3)'; box.style.border = '1px solid var(--bd)'; box.innerHTML = html; }
+      };
+      setSt('<b style="color:var(--ac-ink)">⏳ กำลังส่งโพสต์ตรงไปยัง Facebook Page ผ่าน Meta Graph API…</b>');
+      try {
+        const fd = new FormData();
+        fd.append('title', PF.title.trim());
+        fd.append('message', cap || PF.title.trim());
+        if (lnk) fd.append('link', lnk);
+        fd.append('mode', mode);
+        fd.append('plan_date', PF.date || todayIso());
+        fd.append('plan_time', PF.time || '19:00');
+        PF_IMGS.forEach(im => { if (im && im.file) fd.append('images', im.file, im.name || 'photo.jpg'); });
+        const resp = await fetch('/api/publish/meta-post', { method: 'POST', body: fd });
+        const r = await resp.json().catch(() => null);
+        if (r && r.ok) {
+          const lnkHtml = r.url ? ` · <a href="${E(r.url)}" target="_blank" rel="noopener" style="color:var(--ok);text-decoration:underline">เปิดโพสต์ ↗</a>` : '';
+          setSt(`<span style="color:var(--ok)">✓ ${E(r.message || (r.scheduled ? `ตั้งเวลาโพสต์ Facebook ผ่าน Meta API (${thDate(PF.date)} ${PF.time}) เรียบร้อย` : 'โพสต์ขึ้น Facebook Page ผ่าน Meta API สำเร็จ'))}${lnkHtml}</span>`);
+          toast(r.scheduled ? 'ตั้งเวลาโพสต์ Facebook ผ่าน Meta API แล้ว ✓' : 'โพสต์ขึ้น Facebook ผ่าน Meta API สำเร็จ ✓', 'ok');
+          loadPostsAndCalendar(true);
+        } else {
+          setSt(`<span style="color:var(--bad)">✗ ${E((r && r.error) || 'โพสต์ผ่าน Meta API ไม่สำเร็จ')}</span>`);
+          toast((r && r.error) || 'โพสต์ไม่สำเร็จ', 'bad');
+        }
+      } catch (e) {
+        setSt(`<span style="color:var(--bad)">✗ เกิดข้อผิดพลาด: ${E(String(e))}</span>`);
       }
     };
   };
@@ -6974,6 +7079,7 @@ W.post = function(){
   else if (Date.now() - CAL_SYNC_AT > 15000) calSyncNow(false);
 
   if (prefs.postSub === 'form') {
+    loadPublishCaps(false);
     _legacyWPost();
     // Wire 6D tagging fields + override p-save-cal so it saves full 6D tags + workflow status
     if ($('pf-br')) $('pf-br').onchange = e => { PF.brand = e.target.value; };
