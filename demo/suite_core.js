@@ -994,10 +994,8 @@ function renderNavItems(){
   };
   let html = '';
   groups.forEach(([gname, items], gi) => {
-    const gKey = gname || 'ทางลัดหลัก';
-    const open = gst[gKey] !== undefined ? !!gst[gKey] : true;
-    if (gi > 0) html += `<div class="sb-sep ${open?'':'sb-sep-shut'}"></div>`;
-    html += `<div class="sb-grp ${gi>0?'fold':''} ${open?'':'shut'}"><div class="sb-glabel" ${gi>0?`data-grp="${E(gKey)}" data-open="${open?1:0}"`:''}>${E(gKey)}${gi>0?'<span class="sb-gch">›</span>':''}</div><div class="sb-gbody">${items.map(x => itemHtml(x[0])).join('')}</div></div>`;
+    if (gi > 0) html += `<div class="sb-sep"></div>`;
+    html += `<div class="sb-grp"><div class="sb-gbody">${items.map(x => itemHtml(x[0])).join('')}</div></div>`;
   });
   // external link to the workspace's own website (opens a new tab, no in-app page)
   if (/^https?:\/\//i.test(wu)) html += `<div class="sb-sep"></div><a href="${E(wu)}" target="_blank" rel="noopener" title="เปิดเว็บหลัก ${E(wu)}">${svg('globe')}<span class="sb-lbl">เปิดเว็บหลัก ↗</span></a>`;
